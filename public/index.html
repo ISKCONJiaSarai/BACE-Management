@@ -17318,7 +17318,7 @@
         box-shadow: 0 2px 12px rgba(232, 195, 74, 0.45) !important;
       }
 
-      /* Mobile Card Switching in dash-quad-grid */
+      /* Mobile: hide repetitive expandable Management/Preaching hub cards (replaced by smooth drawer under switcher) */
       .dash-quad-grid {
         display: flex !important;
         flex-direction: column !important;
@@ -17326,26 +17326,54 @@
         margin: 0 !important;
       }
 
-      .dash-quad-grid[data-active-tab="mgmt"]>[data-mob-card="preach"],
-      .dash-bento-grid[data-active-tab="mgmt"] .dash-bento-preach {
+      .dash-quad-grid > [data-mob-card="mgmt"],
+      .dash-quad-grid > [data-mob-card="preach"],
+      .dash-bento-grid .dash-bento-mgmt,
+      .dash-bento-grid .dash-bento-preach {
         display: none !important;
       }
 
-      .dash-quad-grid[data-active-tab="mgmt"]>[data-mob-card="mgmt"],
-      .dash-bento-grid[data-active-tab="mgmt"] .dash-bento-mgmt {
-        display: flex !important;
-        order: 1 !important;
+      .mob-dash-drawer {
+        display: grid !important;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), margin-bottom 0.28s ease;
+        margin-bottom: 0;
       }
-
-      .dash-quad-grid[data-active-tab="preach"]>[data-mob-card="mgmt"],
-      .dash-bento-grid[data-active-tab="preach"] .dash-bento-mgmt {
-        display: none !important;
+      .mob-dash-drawer.open {
+        grid-template-rows: 1fr;
+        margin-bottom: 12px;
       }
-
-      .dash-quad-grid[data-active-tab="preach"]>[data-mob-card="preach"],
-      .dash-bento-grid[data-active-tab="preach"] .dash-bento-preach {
-        display: flex !important;
-        order: 1 !important;
+      .mob-dash-drawer-inner {
+        overflow: hidden;
+      }
+      .mob-dash-drawer-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        box-shadow: var(--sh-card);
+      }
+      .mob-quick-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        text-decoration: none;
+        color: var(--ink);
+        background: var(--surface-2);
+        border: 1px solid var(--line-2);
+        min-height: 44px;
+        font-weight: 700;
+        font-size: 14px;
+        transition: background 0.15s ease, transform 0.15s ease;
+      }
+      .mob-quick-row:active {
+        transform: scale(0.985);
       }
 
       .dash-quad-grid>[data-mob-card="calendar"],
@@ -23664,6 +23692,65 @@
       }
     }
 
+    function getNoticeboardItems() {
+      try {
+        const raw = localStorage.getItem('bace_noticeboard_store');
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) return arr;
+        }
+      } catch (e) {}
+      return [
+        {
+          id: 'nb_welcome',
+          title: 'Welcome to ISKCON BACE Jia Sarai',
+          summary: 'Check your daily seva, morning program attendance, and upcoming preaching classes.',
+          badge: 'Notice',
+          buttonText: 'Open Calendar',
+          link: '#/calendar',
+          active: true,
+          showFrom: '',
+          showUntil: ''
+        }
+      ];
+    }
+
+    function saveNoticeboardItems(list) {
+      try { localStorage.setItem('bace_noticeboard_store', JSON.stringify(list || [])); } catch (e) {}
+    }
+
+    function noticeboardHomeCard() {
+      const today = iso(TODAY);
+      const items = getNoticeboardItems().filter(n => {
+        if (!n.active) return false;
+        if (n.showFrom && today < n.showFrom) return false;
+        if (n.showUntil && today > n.showUntil) return false;
+        return true;
+      });
+      return `
+      <div class="card pad" data-mob-card="noticeboard" style="border:1px solid var(--line);border-radius:18px;margin-bottom:0">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line-2)">
+          <div style="display:flex;align-items:center;gap:7px">
+            <span style="font-size:16px">📌</span>
+            <span style="font-family:var(--f-head);font-weight:700;font-size:14.5px;color:var(--ink)">Noticeboard</span>
+          </div>
+          ${can('admin') ? `<a href="#/admin" onclick="APP.tab.admin='Noticeboard';" class="tiny" style="font-weight:700;color:var(--accent);text-decoration:none">Manage →</a>` : ''}
+        </div>
+        ${items.length ? `<div style="display:flex;flex-direction:column;gap:8px">
+          ${items.slice(0, 3).map(n => `
+            <div style="padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line-2)">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
+                <b style="font-size:13.5px;color:var(--ink)">${esc(n.title)}</b>
+                ${n.badge ? badge(n.badge, 'saffron') : ''}
+              </div>
+              ${n.summary ? `<div class="tiny" style="color:var(--ink-2);line-height:1.4">${esc(n.summary)}</div>` : ''}
+              ${n.link ? `<div style="margin-top:8px"><a class="btn sm pri" href="${esc(n.link)}">${esc(n.buttonText || 'Open →')}</a></div>` : ''}
+            </div>
+          `).join('')}
+        </div>` : `<div class="tiny" style="color:var(--ink-3);padding:6px 0">No active notices right now.</div>`}
+      </div>`;
+    }
+
     function prabhupadaNectarCard() {
       if (typeof APP.nectarIdx !== 'number') {
         const todayNum = Math.abs(iso(TODAY).split('').reduce((acc, c) => acc + c.charCodeAt(0), 0));
@@ -24614,10 +24701,32 @@
       </div>
     `;
 
+      const mobExpanded = APP.mobDashExpanded || null;
       const mobSegmentBarHtml = `
       <div class="mobile-dash-segment-bar hide-desktop">
-        <button type="button" class="dash-seg-btn ${mobTab === 'mgmt' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="mgmt">🛕 Management</button>
-        <button type="button" class="dash-seg-btn ${mobTab === 'preach' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="preach">📖 Preaching</button>
+        <button type="button" class="dash-seg-btn ${mobExpanded === 'mgmt' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="mgmt">🛕 Management</button>
+        <button type="button" class="dash-seg-btn ${mobExpanded === 'preach' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="preach">📖 Preaching</button>
+      </div>
+      <div class="mob-dash-drawer hide-desktop ${mobExpanded ? 'open' : ''}" id="mobDashDrawer">
+        <div class="mob-dash-drawer-inner">
+          <div class="mob-dash-drawer-card">
+            <div id="mobDashMgmtList" style="display:${mobExpanded === 'mgmt' ? 'flex' : 'none'};flex-direction:column;gap:4px">
+              ${deptConfigs.map(c => {
+                const data = getDeptData(c.dept);
+                return `<a href="${data.route}" class="mob-quick-row">
+                  <span style="display:flex;align-items:center;gap:10px"><span class="btn-badge" style="background:${c.badgeTint};color:${c.badgeColor}">${c.code}</span><span>${c.name}</span></span>
+                  <span style="color:var(--ink-3);font-size:15px">→</span>
+                </a>`;
+              }).join('')}
+            </div>
+            <div id="mobDashPreachList" style="display:${mobExpanded === 'preach' ? 'flex' : 'none'};flex-direction:column;gap:4px">
+              ${lvlConfigs.map(c => `<a href="#/batches" class="mob-quick-row">
+                <span style="display:flex;align-items:center;gap:10px"><span class="btn-badge" style="background:${c.badgeTint};color:${c.badgeColor}">L${c.lvl}</span><span>${c.name}</span></span>
+                <span style="color:var(--ink-3);font-size:15px">→</span>
+              </a>`).join('')}
+            </div>
+          </div>
+        </div>
       </div>
     `;
 
@@ -24716,6 +24825,7 @@
         </div>
         <div class="dash-bento-col dash-bento-side-stack" data-mob-card="side-stack">
           ${dashboardCalendarWidget()}
+          ${noticeboardHomeCard()}
           ${prabhupadaNectarCard()}
         </div>
       </div>
@@ -40913,35 +41023,56 @@ label {
       <td data-l="Action">${badge(a.action, 'grey')}</td><td data-l="Record"><span class="tiny">${esc(a.record)}</span></td>
       <td data-l="When"><span class="tiny">${esc(a.at)}</span></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm" data-act="export-audit">${ic('download')}Export</button>`),
-        Data: `<div class="grid g2">
-     ${section('Data model', `<div class="card-b"><div class="note">One devotee record powers all three pillars. Departments, batches and groups are relationships, not copies.</div>
-       <div class="list" style="margin-top:12px;border:1px solid var(--line);border-radius:12px">
-        ${[['Devotees', DB.devotees.length], ['Departments', DB.departments.length], ['Batches', DB.batches.length],
-          ['Activities (seva, classes, events, tasks)', DB.activities.length], ['Recurring templates', DB.templates.length],
-          ['Assignments', DB.assignments.length], ['Attendance records', DB.attendance.length], ['Contacts', DB.contacts.length],
-          ['Follow-ups', DB.followups.length], ['Care groups', DB.careGroups.length], ['Inventory items', DB.inventory.length],
-          ['Inventory requests', DB.invRequests.length], ['SOPs', DB.sops.length], ['Chat threads', DB.threads.length],
-          ['Audit entries', DB.audit.length]].map(([l, v]) => `<div class="li"><span class="grow"><span class="t">${l}</span></span><b>${v}</b></div>`).join('')}</div></div>`)}
-     ${section('Retention & privacy', `<div class="card-b"><div class="list" style="border:1px solid var(--line);border-radius:12px">
-       <div class="li"><span class="grow"><span class="t">Cleaning proof photos</span><span class="d">Deleted after 30 days; metadata retained for reports</span></span>${badge('30 days', 'teal')}</div>
-       <div class="li"><span class="grow"><span class="t">Personal meeting notes</span><span class="d">Care roles and the assigned facilitator only</span></span>${badge('Restricted', 'red')}</div>
-       <div class="li"><span class="grow"><span class="t">Historical records</span><span class="d">Departments and batches are archived, never deleted</span></span>${badge('Permanent', 'grey')}</div>
-       <div class="li"><span class="grow"><span class="t">Attendance corrections</span><span class="d">Administrator only, written to the audit log</span></span>${badge('Audited', 'sky')}</div></div>
-       <div class="note" style="margin-top:12px">This demo stores everything in memory. In production, swap the data layer for an authenticated API with row-level permissions.</div></div>`)}</div>`
+        Noticeboard: section('📌 Home Noticeboard', `
+          <div style="margin-bottom:12px;font-size:13px;color:var(--ink-2)">Create and toggle announcements shown on the BACE Home Noticeboard (above Prabhupada Nectar).</div>
+          <div class="list" style="border:1px solid var(--line);border-radius:12px">
+            ${getNoticeboardItems().map(n => `
+              <div class="li">
+                <span class="grow">
+                  <span class="t">${esc(n.title)} ${n.badge ? badge(n.badge, 'saffron') : ''}</span>
+                  <span class="d">${esc(n.summary || 'No summary')}${n.link ? ' · Link: ' + esc(n.link) : ''}</span>
+                </span>
+                <button class="btn sm ${n.active ? 'pri' : ''}" data-act="toggle-noticeboard" data-id="${esc(n.id)}">${n.active ? 'Visible on Home' : 'Hidden'}</button>
+                <button class="btn sm" style="color:var(--danger)" data-act="delete-noticeboard" data-id="${esc(n.id)}">${ic('trash')}</button>
+              </div>
+            `).join('') || '<div class="li tiny">No noticeboard cards yet.</div>'}
+          </div>`, `<button class="btn sm pri" data-act="add-noticeboard">${ic('plus')}New Notice</button>`),
+        Notifications: section('🔔 Send Notification', `
+          <div class="card-b">
+            <div style="margin-bottom:12px;font-size:13px;color:var(--ink-2)">Send an instant notification to BACE devotees (stored in MongoDB and shown in everyone’s notification bell).</div>
+            <div style="display:grid;gap:10px;max-width:560px">
+              <div class="field"><label>Title</label><input id="admNotifTitle" placeholder="e.g., Sunday Feast &amp; Mangala Aarti update"></div>
+              <div class="field"><label>Message</label><textarea id="admNotifBody" rows="3" placeholder="Write the notification message..."></textarea></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div class="field"><label>Category</label>
+                  <select id="admNotifCat">
+                    <option value="Community">Community</option>
+                    <option value="Management">Management</option>
+                    <option value="Preaching">Preaching</option>
+                    <option value="Care">Care</option>
+                  </select>
+                </div>
+                <div class="field"><label>Link (optional)</label><input id="admNotifLink" placeholder="#/calendar or #/mgmt"></div>
+              </div>
+              <div>
+                <button class="btn pri" data-act="send-admin-notif">${ic('check')}Send Notification</button>
+              </div>
+            </div>
+          </div>`)
       }[tab] || section('Administration', emptyState('Select a tab', 'Choose an administration section from above.'));
       const adminTabs = [
-        { k: 'Approvals', l: `People: Approvals ${pendingDevs.length ? `<span class="cnt hot" style="margin-left:4px">${pendingDevs.length}</span>` : ''}` },
+        { k: 'Approvals', l: `Approvals ${pendingDevs.length ? `<span class="cnt hot" style="margin-left:4px">${pendingDevs.length}</span>` : ''}` },
         { k: 'Users', l: 'People & Roles' },
-        { k: 'Permissions', l: 'Permission Matrix' },
-        { k: 'Departments', l: 'Batches & Departments' },
-        { k: 'Audit', l: 'Audit Trail' },
-        { k: 'Data', l: 'Imports & Data' }
+        { k: 'Noticeboard', l: '📌 Noticeboard' },
+        { k: 'Notifications', l: '🔔 Notifications' },
+        { k: 'Departments', l: 'Departments' },
+        { k: 'Audit', l: 'Audit Trail' }
       ];
       const adminScopeBanner = `<div class="note" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-left-color:var(--indigo)">
         <span><b>Protected Admin Console</b> · Signed in as <b>${esc(nameOf(APP.user.devotee))}</b> (${esc(ROLES[APP.user.role]?.name || APP.user.role)}) · Same BACE session</span>
         <a class="btn sm" href="#/">← Back to BACE Home</a>
       </div>`;
-      return head('⚙️ Administration', 'Admin Console', 'Protected people & roles, batches & departments, audit, and imports & exports') +
+      return head('⚙️ Administration', 'Admin Console', 'Approvals, people & roles, home noticeboard, notifications, departments and audit') +
         adminScopeBanner +
         `<div class="tabs">${adminTabs.map(t => `<button class="${tab === t.k ? 'on' : ''}" data-act="tab" data-k="admin" data-v="${t.k}">${t.l}</button>`).join('')}</div>${body}`;
     }
@@ -43718,12 +43849,67 @@ label {
         case 'switch-mob-dash': {
           stop();
           const tab = t.dataset.tab || 'mgmt';
-          APP.mobDashTab = tab;
-          const quad = document.querySelector('.dash-bento-grid, .dash-quad-grid');
-          if (quad) quad.dataset.activeTab = tab;
+          const next = (APP.mobDashExpanded === tab) ? null : tab;
+          APP.mobDashExpanded = next;
+          APP.mobDashTab = next || tab;
           document.querySelectorAll('.dash-seg-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.tab === tab);
+            b.classList.toggle('active', next && b.dataset.tab === next);
           });
+          const drawer = document.getElementById('mobDashDrawer');
+          if (drawer) {
+            drawer.classList.toggle('open', !!next);
+            const mgmtList = document.getElementById('mobDashMgmtList');
+            const preachList = document.getElementById('mobDashPreachList');
+            if (mgmtList) mgmtList.style.display = next === 'mgmt' ? 'flex' : 'none';
+            if (preachList) preachList.style.display = next === 'preach' ? 'flex' : 'none';
+          }
+          break
+        }
+        case 'add-noticeboard': {
+          stop();
+          openForm('New Noticeboard Card', [
+            FLD('title', 'Title', 'text', { req: true, ph: 'e.g., Janmashtami Seva Registration' }),
+            FLD('summary', 'Summary', 'textarea', { ph: 'Short description shown on Home...' }),
+            FLD('badge', 'Badge (optional)', 'text', { ph: 'e.g., Notice, Urgent, Event' }),
+            FLD('buttonText', 'Button Text (optional)', 'text', { ph: 'e.g., Open Calendar' }),
+            FLD('link', 'Link (optional)', 'text', { ph: 'e.g., #/calendar or #/mgmt' })
+          ], v => {
+            const list = getNoticeboardItems();
+            list.unshift({ id: uid('nb'), title: v.title, summary: v.summary || '', badge: v.badge || '', buttonText: v.buttonText || '', link: v.link || '', active: true, showFrom: '', showUntil: '' });
+            saveNoticeboardItems(list);
+            toast('Noticeboard card published', '📌');
+            render();
+          });
+          break
+        }
+        case 'toggle-noticeboard': {
+          stop();
+          const list = getNoticeboardItems().map(n => n.id === id ? { ...n, active: !n.active } : n);
+          saveNoticeboardItems(list);
+          render();
+          break
+        }
+        case 'delete-noticeboard': {
+          stop();
+          const list = getNoticeboardItems().filter(n => n.id !== id);
+          saveNoticeboardItems(list);
+          toast('Notice removed');
+          render();
+          break
+        }
+        case 'send-admin-notif': {
+          stop();
+          const title = (document.getElementById('admNotifTitle')?.value || '').trim();
+          const body = (document.getElementById('admNotifBody')?.value || '').trim();
+          const category = document.getElementById('admNotifCat')?.value || 'Community';
+          const link = (document.getElementById('admNotifLink')?.value || '').trim();
+          if (!title || !body) { toast('Please enter both a title and a message'); break; }
+          if (typeof addRealNotification === 'function') {
+            addRealNotification({ title, body, category, link, em: '📢' });
+          } else {
+            fetch('/api/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body, category, link, em: '📢' }) }).catch(() => {});
+          }
+          toast('Notification sent to BACE community', '🔔');
           break
         }
         case 'toggle-hub-card': {
