@@ -22373,8 +22373,9 @@
       ];
       const bottomItems = [
         { t: 'Calendar', em: '📅', r: '#/calendar', on: route === 'calendar' },
+        { t: 'Reports', em: '📊', r: '#/reports', on: route === 'reports', m: 'reports' },
         { t: 'Notifications', em: '🔔', r: '#/notifications' },
-        { t: 'Administration', em: '⚙️', r: '#/admin', m: 'admin' },
+        { t: 'Administration', em: '⚙️', r: '#/admin', on: route === 'admin', m: 'admin' },
       ];
       const chevronSvg = `<svg class="mnav-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
 
@@ -22687,12 +22688,12 @@
       const calRoutes = ['calendar', 'today'];
       const preachRoutes = ['preaching', 'batches', 'batch', 'contacts', 'followups', 'classes', 'batch-attendance', 'preaching-reports'];
       const devRoutes = ['devotees', 'devotee'];
-      const moreRoutes = ['more', 'mgmt', 'depts', 'dept', 'assign', 'attendance', 'dept-reports', 'inventory', 'sops', 'accounts', 'reports', 'admin'];
+      const mgmtRoutes = ['mgmt', 'depts', 'dept', 'assign', 'attendance', 'dept-reports', 'inventory', 'sops', 'accounts'];
       const onHome = route === '';
       const onCal = calRoutes.includes(route);
       const onPreach = preachRoutes.includes(route);
       const onDev = devRoutes.includes(route);
-      const onMore = moreRoutes.includes(route);
+      const onMgmt = mgmtRoutes.includes(route);
       const fuOverdue = (DB.followups || []).filter(f => f.kind === 'Preaching' && isOverdue(f)).length;
       function btn(t, em, isOn, r, badge) {
         return `<button class="${isOn ? 'on' : ''}" data-act="go" data-r="${r}" title="${t}" aria-label="${t}">
@@ -22704,7 +22705,7 @@
     ${btn('Calendar', '📅', onCal, '#/calendar')}
     ${can('preaching') ? btn('Preaching', '📖', onPreach, '#/preaching', fuOverdue) : ''}
     ${can('directory') ? btn('Devotees', '👥', onDev, '#/devotees') : btn('My Profile', '👤', onDev, '#/devotee/' + (APP.user.devotee || ''))}
-    ${btn('More', '☰', onMore, '#/more')}
+    ${can('management') ? btn('Dept. Hub', '🛕', onMgmt, '#/mgmt') : ''}
   </nav>`;
     }
 
@@ -24364,7 +24365,6 @@
     }
 
     function viewDashboard() {
-      return renderSimplerHome();
       const s = STATS();
       // Management overview
       const tot = activeDepts().reduce((o, d) => { const m = deptMetrics(d.id); o.done += m.done; o.missed += m.missed; o.vol += m.volunteers; return o }, { done: 0, missed: 0, vol: 0 });
@@ -24706,7 +24706,6 @@
       return hero() +
         (attnItems.length ? `<div class="dash-alert-strip reveal-section">&#x23F0; <strong>${attnItems.length}</strong>&nbsp;item${attnItems.length > 1 ? 's' : ''} need${attnItems.length === 1 ? 's' : ''} attention <a class="btn sm" href="#/followups" style="margin-left:auto;flex-shrink:0">View &#x2192;</a></div>` : '') +
         `<div class="reveal-section" style="margin-top:8px">
-      ${ashramPulseHtml}
       ${mobSegmentBarHtml}
       <div class="dash-bento-grid dash-quad-grid" data-active-tab="${mobTab}">
         <div class="dash-bento-col dash-bento-mgmt" data-mob-card="mgmt">
@@ -43136,7 +43135,8 @@ label {
       </div>
       ${globalTodayPanel()}
     </div>
-    ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}`;
+    ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}
+    <button class="mobile-today-btn" data-act="open-mobile-today">⚡ Today's Updates</button>`;
       document.body.classList.toggle('mobile-today-open', !!APP.mobileTodayOpen);
       const newDrawerBody = document.querySelector('.drawer .modal-b');
       if (newDrawerBody && prevDrawerScroll > 0) {
