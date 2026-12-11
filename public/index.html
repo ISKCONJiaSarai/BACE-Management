@@ -27304,9 +27304,12 @@
         ], 'dept-swipe-wrap');
       }
 
-      const deptRows = [
-        (() => {
-          const dtDept = activeList.find(d => d.id === 'dp3' || d.module === 'deity');
+      const deptRows = activeList.map(d => {
+        const mod = (d.module || '').toLowerCase();
+        const nm = (d.name || '').toLowerCase();
+        const [gFrom, gTo] = (colorMap[d.color] || colorMap.saffron);
+
+        if (mod === 'deity' || d.id === 'dp3' || nm.includes('deity')) {
           const r = APP.deityRoster;
           const svcs = r?.services || [];
           const todayStr = iso(TODAY);
@@ -27320,19 +27323,18 @@
           const statusTxt = svcs.length
             ? `${assigned}/${svcs.length} covered${unassigned > 0 ? ` · ${unassigned} unassigned` : ''}`
             : 'No sevas configured';
-          const badgeCls = unassigned > 0 ? 'b-amber' : 'b-green';
-          const badgeTxt = unassigned > 0 ? `${unassigned} open` : 'Covered';
-          return `<a class="li click" href="#/dept/${dtDept ? dtDept.id : 'dp3'}" style="padding:12px 14px">
-            <span class="av m" style="background:linear-gradient(135deg,#EA580C,#C2410C);border-radius:11px;font-size:18px">🪔</span>
+          return `<a class="li click" href="#/dept/${d.id}" style="padding:12px 14px">
+            <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🪔'}</span>
             <span class="grow" style="min-width:0">
-              <span class="t" style="font-size:14.5px;font-weight:700">Deity (DT)</span>
+              <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
               <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
             </span>
-            <span class="badge ${badgeCls}">${esc(badgeTxt)}</span>
+            <span class="badge ${unassigned > 0 ? 'b-amber' : 'b-green'}">${unassigned > 0 ? `${unassigned} open` : 'Covered'}</span>
             ${ic('arrow')}
           </a>`;
-        })(),
-        (() => {
+        }
+
+        if (mod === 'morning' || nm.includes('morning')) {
           const md = APP.morningData;
           const hasLog = !!(md && md.rows && md.rows.length);
           const m = hasLog ? (md.metrics || computeMorningMetrics(md.rows, md.date || iso(TODAY))) : null;
@@ -27340,17 +27342,17 @@
             ? `${fmtD(md.date || iso(TODAY))} · ${m?.totalPresent || 0}/${m?.totalRegistered || md.rows.length} present`
             : 'Log not uploaded for today';
           return `<a class="li click" href="#/attendance" style="padding:12px 14px">
-            <span class="av m" style="background:linear-gradient(135deg,#4F46E5,#3730A3);border-radius:11px;font-size:18px">🌅</span>
+            <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🌅'}</span>
             <span class="grow" style="min-width:0">
-              <span class="t" style="font-size:14.5px;font-weight:700">Morning Program</span>
+              <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
               <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
             </span>
             <span class="badge ${hasLog ? 'b-green' : 'b-amber'}">${hasLog ? 'Uploaded' : 'Pending'}</span>
             ${ic('arrow')}
           </a>`;
-        })(),
-        (() => {
-          const clDept = activeList.find(d => d.id === 'dp8' || d.module === 'cleaning');
+        }
+
+        if (mod === 'cleaning' || d.id === 'dp8' || nm.includes('cleaning')) {
           const r = APP.cleaningRoster;
           const svcs = r?.services || [];
           const todayStr = iso(TODAY);
@@ -27364,23 +27366,37 @@
           const statusTxt = svcs.length
             ? `${assigned}/${svcs.length} covered${unassigned > 0 ? ` · ${unassigned} unassigned` : ''}`
             : 'No tasks configured';
-          return `<a class="li click" href="#/dept/${clDept ? clDept.id : 'dp8'}" style="padding:12px 14px">
-            <span class="av m" style="background:linear-gradient(135deg,#0D9488,#0F766E);border-radius:11px;font-size:18px">🧹</span>
+          return `<a class="li click" href="#/dept/${d.id}" style="padding:12px 14px">
+            <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🧹'}</span>
             <span class="grow" style="min-width:0">
-              <span class="t" style="font-size:14.5px;font-weight:700">Cleaning</span>
+              <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
               <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
             </span>
             <span class="badge ${unassigned > 0 ? 'b-amber' : 'b-green'}">${unassigned > 0 ? `${unassigned} open` : 'Covered'}</span>
             ${ic('arrow')}
           </a>`;
-        })()
-      ].join('');
+        }
+
+        const dm = deptMetrics(d.id);
+        const route = nm.includes('accounts') ? '#/accounts' : `#/dept/${d.id}`;
+        const statusTxt = `${dm.completion}% completion · ${dm.pending || 0} pending`;
+        return `<a class="li click" href="${route}" style="padding:12px 14px">
+          <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🏛️'}</span>
+          <span class="grow" style="min-width:0">
+            <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
+            <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
+          </span>
+          <span class="badge ${dm.completion >= 75 ? 'b-green' : 'b-amber'}">${dm.completion}%</span>
+          ${ic('arrow')}
+        </a>`;
+      }).join('');
 
       return head('🛕 BACE Management', 'Management', '',
-        `<a class="btn pri" href="#/quick-reports" data-act="open-deity-reports">📊 Reports</a>` +
+        (can('manage_departments') ? `<button class="btn pri" data-act="add-dept">${ic('plus')}Add Department</button>` : '') +
         `<a class="btn" href="#/sops">📘 SOPs</a>`) +
-        section('Active departments', `<div class="list">${deptRows}</div>`,
-          can('manage_departments') ? `<a class="btn sm" href="#/depts">All departments</a>` : '') +
+        section(`Active departments (${activeList.length})`, activeList.length
+          ? `<div class="list">${deptRows}</div>`
+          : emptyState('No active departments', 'Add a department to begin.', '')) +
         (pendReports > 0 ? section('Needs attention', `<div class="list">
           ${attnRow('var(--amber)', pendReports, 'weekly report approvals pending', '#/dept-reports')}
         </div>`, '', 'mgmt_rpt', true) : '');
@@ -38335,7 +38351,6 @@ label {
             <div class="card">
               <div class="card-h">
                 <h3>📊 Membership Breakdown by Level</h3>
-                ${canExportDir ? `<button type="button" class="btn sm" data-act="qr-export-csv">📥 Export Directory CSV (No Contacts)</button>` : ''}
               </div>
               <div class="tbl-wrap">
                 <table class="tbl">
@@ -38379,7 +38394,7 @@ label {
             <div class="card">
               <div class="card-h">
                 <h3>📋 Sessions (${esc(prep.rangeLabel)})</h3>
-                <button type="button" class="btn sm" data-act="qr-export-csv">📥 Export CSV</button>
+                <button type="button" class="btn sm pri" data-act="qr-generate-pdf">📄 Generate PDF Report</button>
               </div>
               <div class="tbl-wrap">
                 <table class="tbl">
@@ -38428,7 +38443,10 @@ label {
             <div class="card" style="margin-bottom:14px">
               <div class="card-h">
                 <h3>👥 Devotee Attendance (${esc(rangeLbl)})</h3>
-                <button type="button" class="btn sm" data-act="qr-export-csv">📥 Export CSV</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn sm pri" data-act="qr-generate-pdf">📄 Generate PDF Report</button>
+                  <button type="button" class="btn sm" data-act="qr-matrix-pdf">🏛️ 3-Dept Matrix PDF</button>
+                </div>
               </div>
               <div class="tbl-wrap">
                 <table class="tbl">
@@ -38450,14 +38468,6 @@ label {
                 </table>
               </div>
             </div>
-            <div class="card">
-              <div class="card-h"><h3>📤 Group-Safe Summary Preview</h3></div>
-              <div class="card-b">
-                <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">Group-safe output: omits individual remarks and phone numbers.</div>
-                <pre style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">${esc(mShareTxt)}</pre>
-                <button type="button" class="btn pri sm" data-act="qr-copy-chart">📋 Copy Group Text</button>
-              </div>
-            </div>
           ` : `<div class="card"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rangeLbl)}. Upload a biometric .txt log in Morning Program first.</div></div>`);
       }
 
@@ -38465,7 +38475,6 @@ label {
       const deptTitle = deptKey === 'cleaning' ? 'Cleaning' : 'Deity';
       const rep = computeDeityPeriodReport(period, monthKey, deptKey);
       const sm = rep.summary;
-      const previewText = buildDeityChartText(chartRange, deptKey);
 
       return head('📊 Reports', `${deptTitle} Reports & Chart Share`, `Scope: Management → ${deptTitle} · ${rep.rangeLabel}`,
         `<a class="btn" href="${backHref}">${backLabel}</a>`) +
@@ -38480,7 +38489,10 @@ label {
           <div class="card" style="margin-bottom:14px">
             <div class="card-h">
               <h3>📋 Seva Summary (${esc(rep.rangeLabel)})</h3>
-              <button type="button" class="btn sm" data-act="qr-export-csv">📥 Export CSV</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn sm pri" data-act="qr-generate-pdf">📄 Generate PDF Report</button>
+                <button type="button" class="btn sm" data-act="qr-matrix-pdf">🏛️ 3-Dept Matrix PDF</button>
+              </div>
             </div>
             <div class="tbl-wrap">
               <table class="tbl">
@@ -38504,19 +38516,13 @@ label {
         ` : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rep.rangeLabel)}.</div></div>`) +
         `<div class="card">
           <div class="card-h">
-            <h3>📤 Group-Safe Chart Share Preview</h3>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="btn sm ${chartRange === 'today_tomorrow' ? 'pri' : ''}" data-act="qr-chart-range" data-r="today_tomorrow">Today + Tomorrow</button>
-              <button type="button" class="btn sm ${chartRange === 'tomorrow' ? 'pri' : ''}" data-act="qr-chart-range" data-r="tomorrow">Tomorrow</button>
-            </div>
+            <h3>🖼️ Seva Chart Image (Today + Tomorrow / Period)</h3>
           </div>
           <div class="card-b">
-            <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">Group-safe output: omits phone numbers, internal notes, and attendance history.</div>
-            <pre style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">${esc(previewText)}</pre>
+            <div class="tiny" style="color:var(--ink-3);margin-bottom:10px">Group-safe image: omits phone numbers, internal notes, and attendance history.</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn pri sm" data-act="qr-share-image">🖼️ Share Image</button>
-              <button type="button" class="btn sm" data-act="qr-download-image">📥 Download Image</button>
-              <button type="button" class="btn sm" data-act="qr-copy-chart">📋 Copy Text</button>
+              <button type="button" class="btn pri sm" data-act="qr-share-image">🖼️ Share Chart Image</button>
+              <button type="button" class="btn sm" data-act="qr-download-image">📥 Download Chart Image</button>
             </div>
           </div>
         </div>`;
@@ -48167,50 +48173,26 @@ label {
           render();
           break;
         }
-        case 'qr-copy-chart': stop(); {
+        case 'qr-generate-pdf': stop(); {
           const sc = APP.qrScope || 'deity';
-          let txt = '';
-          if (sc === 'devotees') {
-            if (!can('directory')) { toast('Not authorized to export directory', '⚠️'); break; }
-            const devs = (DB.devotees || []).filter(d => !isBaceAdminEmail(d.email));
-            const csvRows = [
-              ['Name', 'Status', 'Level', 'Batch', 'Department'],
-              ...devs.map(d => [d.name, d.status || '—', d.level || 0, d.batch ? (batch(d.batch)?.name || '') : '', d.dept ? (dept(d.dept)?.name || '') : ''])
-            ];
-            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const a = document.createElement('a');
-            a.href = encodeURI(csv);
-            a.download = `BACE_Devotees_${iso(TODAY)}.csv`;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            toast('Directory CSV exported (contacts omitted)!', '📥');
-            break;
-          }
-          if (sc === 'preaching') {
-            const prep = computePreachingPeriodReport(p, mKey, APP.qrPreachBatch || '');
-            const csvRows = [
-              ['Session', 'Batch', 'Date', 'Present', 'Late', 'Excused', 'Absent', 'Unmarked'],
-              ...prep.rows.map(rw => [rw.name, rw.batchName, rw.date, rw.present, rw.late, rw.excused, rw.absent, rw.unmarked])
-            ];
-            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const a = document.createElement('a');
-            a.href = encodeURI(csv);
-            a.download = `BACE_Preaching_${p === 'month' ? mKey : iso(TODAY)}.csv`;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            toast('Preaching report CSV exported!', '📥');
-            break;
-          }
+          const p = APP.qrPeriod || 'week';
+          const periodArg = p === 'month' ? 'monthly' : 'weekly';
           if (sc === 'morning') {
-            const md = APP.morningData;
-            const curDate = (md && md.date) || iso(TODAY);
-            const dailyRows = md ? ((md.byDateRows && md.byDateRows[curDate]) || md.rows || []) : [];
-            const m = dailyRows.length ? computeMorningMetrics(dailyRows, curDate) : null;
-            txt = m ? `🌅 *ISKCON BACE Jia Sarai*\n*Morning Programme Report*\n📅 ${fmtLong(curDate)}\n\n👥 *Present:* ${m.attended || 0} / ${m.total || dailyRows.length}\n⏰ *On Time:* ${m.onTimeCount || 0}\n🟡 *Grace:* ${m.graceCount || 0}\n⚠️ *Late:* ${m.lateCount || 0}\n❌ *Absent:* ${m.absentCount || 0}\n\n_Hare Krishna!_` : '';
+            if (typeof exportMorningPeriodReportPDF === 'function') exportMorningPeriodReportPDF(periodArg);
+          } else if (sc === 'preaching') {
+            const bid = APP.qrPreachBatch || (activeBatches()[0] && activeBatches()[0].id) || '';
+            if (bid && typeof exportBatchMonthlyReportPDF === 'function') exportBatchMonthlyReportPDF(bid);
+            else toast('Select or create an active batch first', '⚠️');
           } else {
-            txt = buildDeityChartText(APP.qrChartRange || 'today_tomorrow', sc === 'cleaning' ? 'cleaning' : 'deity');
+            const dk = sc === 'cleaning' ? 'cleaning' : 'deity';
+            if (typeof exportDevoteeReportPDF === 'function') exportDevoteeReportPDF(dk, periodArg);
           }
-          if (txt && navigator.clipboard) {
-            navigator.clipboard.writeText(txt).then(() => toast('Group-safe chart copied!', '📋')).catch(() => toast('Copy failed', '⚠️'));
-          }
+          break;
+        }
+        case 'qr-matrix-pdf': stop(); {
+          const p = APP.qrPeriod || 'week';
+          const periodArg = p === 'month' ? 'monthly' : 'weekly';
+          if (typeof exportThreeDepartmentsMatrixPDF === 'function') exportThreeDepartmentsMatrixPDF(periodArg);
           break;
         }
         case 'qr-share-image': stop(); {
@@ -48241,71 +48223,6 @@ label {
             document.body.removeChild(a);
             toast('Chart image downloaded!', '📥');
           }
-          break;
-        }
-        case 'qr-export-csv': stop(); {
-          const sc = APP.qrScope || 'deity';
-          const p = APP.qrPeriod || 'week';
-          const mKey = APP.qrMonth || iso(TODAY).slice(0, 7);
-          if (sc === 'devotees') {
-            if (!can('directory')) { toast('Not authorized to export directory', '⚠️'); break; }
-            const devs = (DB.devotees || []).filter(d => !isBaceAdminEmail(d.email));
-            const csvRows = [
-              ['Name', 'Status', 'Level', 'Batch', 'Department'],
-              ...devs.map(d => [d.name, d.status || '—', d.level || 0, d.batch ? (batch(d.batch)?.name || '') : '', d.dept ? (dept(d.dept)?.name || '') : ''])
-            ];
-            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const a = document.createElement('a');
-            a.href = encodeURI(csv);
-            a.download = `BACE_Devotees_${iso(TODAY)}.csv`;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            toast('Directory CSV exported (contacts omitted)!', '📥');
-            break;
-          }
-          if (sc === 'preaching') {
-            const prep = computePreachingPeriodReport(p, mKey, APP.qrPreachBatch || '');
-            const csvRows = [
-              ['Session', 'Batch', 'Date', 'Present', 'Late', 'Excused', 'Absent', 'Unmarked'],
-              ...prep.rows.map(rw => [rw.name, rw.batchName, rw.date, rw.present, rw.late, rw.excused, rw.absent, rw.unmarked])
-            ];
-            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const a = document.createElement('a');
-            a.href = encodeURI(csv);
-            a.download = `BACE_Preaching_${p === 'month' ? mKey : iso(TODAY)}.csv`;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            toast('Preaching report CSV exported!', '📥');
-            break;
-          }
-          if (sc === 'morning') {
-            const md = APP.morningData;
-            const curDate = (md && md.date) || iso(TODAY);
-            const dailyRows = md ? ((md.byDateRows && md.byDateRows[curDate]) || md.rows || []) : [];
-            const csvRows = [
-              ['Devotee', 'Time In', 'Status', 'Dated Remark'],
-              ...dailyRows.map(r => [r.name, r.timeIn || '—', r.status || '—', getMorningRemark('daily', curDate, r.devoteeId || _morningDevKey(r.name))])
-            ];
-            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const a = document.createElement('a');
-            a.href = encodeURI(csv);
-            a.download = `BACE_Morning_${curDate}.csv`;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            toast('Morning report CSV exported!', '📥');
-            break;
-          }
-          const dk = sc === 'cleaning' ? 'cleaning' : 'deity';
-          const rep = computeDeityPeriodReport(p, mKey, dk);
-          const csvRows = [
-            ['Seva', 'Time', 'Scheduled', 'Assigned', 'Unassigned', 'Completed', 'Missed', 'Pending'],
-            ...rep.rows.map(r => [r.name, r.time, r.scheduled, r.assigned, r.unassigned, r.completed, r.missed, r.pending])
-          ];
-          const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-          const a = document.createElement('a');
-          a.href = encodeURI(csv);
-          a.download = `BACE_${dk === 'cleaning' ? 'Cleaning' : 'Deity'}_${p === 'month' ? mKey : iso(TODAY)}.csv`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          toast('Report CSV exported!', '📥');
           break;
         }
         case 'edit-morning-daily-remark': stop(); {
