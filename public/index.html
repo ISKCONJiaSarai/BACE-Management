@@ -22873,7 +22873,7 @@
       ];
       const bottomItems = [
         { t: 'Calendar', em: '📅', r: '#/calendar', on: route === 'calendar' },
-        { t: 'Reports', em: '📊', r: '#/reports', on: route === 'reports', m: 'reports' },
+        { t: 'Reports', em: '📊', r: '#/quick-reports', on: route === 'quick-reports', m: 'reports' },
         { t: 'Notifications', em: '🔔', r: '#/notifications' },
         { t: 'Administration', em: '⚙️', r: '#/admin', on: route === 'admin', m: 'admin' },
       ];
@@ -27303,46 +27303,86 @@
         ], 'dept-swipe-wrap');
       }
 
-      const deptTiles = activeList.length
-        ? activeList.map(deptTile).join('')
-        : '<div style="padding:24px;text-align:center;color:var(--ink-3)">No active departments found. <button class="btn sm pri" data-act="add-dept" style="margin-left:8px">+ Add Department</button></div>';
+      const deptRows = [
+        (() => {
+          const dtDept = activeList.find(d => d.id === 'dp3' || d.module === 'deity');
+          const r = APP.deityRoster;
+          const svcs = r?.services || [];
+          const todayStr = iso(TODAY);
+          let assigned = 0, unassigned = 0;
+          svcs.forEach(sv => {
+            const sl = getRosterSlot(r, todayStr, sv.id);
+            const dev = (sl?.devotees || '').trim();
+            if (dev && dev !== '—' && dev !== 'Unassigned') assigned++;
+            else unassigned++;
+          });
+          const statusTxt = svcs.length
+            ? `${assigned}/${svcs.length} covered${unassigned > 0 ? ` · ${unassigned} unassigned` : ''}`
+            : 'No sevas configured';
+          const badgeCls = unassigned > 0 ? 'b-amber' : 'b-green';
+          const badgeTxt = unassigned > 0 ? `${unassigned} open` : 'Covered';
+          return `<a class="li click" href="#/dept/${dtDept ? dtDept.id : 'dp3'}" style="padding:12px 14px">
+            <span class="av m" style="background:linear-gradient(135deg,#EA580C,#C2410C);border-radius:11px;font-size:18px">🪔</span>
+            <span class="grow" style="min-width:0">
+              <span class="t" style="font-size:14.5px;font-weight:700">Deity (DT)</span>
+              <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
+            </span>
+            <span class="badge ${badgeCls}">${esc(badgeTxt)}</span>
+            ${ic('arrow')}
+          </a>`;
+        })(),
+        (() => {
+          const md = APP.morningData;
+          const hasLog = !!(md && md.rows && md.rows.length);
+          const m = hasLog ? (md.metrics || computeMorningMetrics(md.rows, md.date || iso(TODAY))) : null;
+          const statusTxt = hasLog
+            ? `${fmtD(md.date || iso(TODAY))} · ${m?.totalPresent || 0}/${m?.totalRegistered || md.rows.length} present`
+            : 'Log not uploaded for today';
+          return `<a class="li click" href="#/attendance" style="padding:12px 14px">
+            <span class="av m" style="background:linear-gradient(135deg,#4F46E5,#3730A3);border-radius:11px;font-size:18px">🌅</span>
+            <span class="grow" style="min-width:0">
+              <span class="t" style="font-size:14.5px;font-weight:700">Morning Program</span>
+              <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
+            </span>
+            <span class="badge ${hasLog ? 'b-green' : 'b-amber'}">${hasLog ? 'Uploaded' : 'Pending'}</span>
+            ${ic('arrow')}
+          </a>`;
+        })(),
+        (() => {
+          const clDept = activeList.find(d => d.id === 'dp8' || d.module === 'cleaning');
+          const r = APP.cleaningRoster;
+          const svcs = r?.services || [];
+          const todayStr = iso(TODAY);
+          let assigned = 0, unassigned = 0;
+          svcs.forEach(sv => {
+            const sl = getRosterSlot(r, todayStr, sv.id);
+            const dev = (sl?.devotees || '').trim();
+            if (dev && dev !== '—' && dev !== 'Unassigned') assigned++;
+            else unassigned++;
+          });
+          const statusTxt = svcs.length
+            ? `${assigned}/${svcs.length} covered${unassigned > 0 ? ` · ${unassigned} unassigned` : ''}`
+            : 'No tasks configured';
+          return `<a class="li click" href="#/dept/${clDept ? clDept.id : 'dp8'}" style="padding:12px 14px">
+            <span class="av m" style="background:linear-gradient(135deg,#0D9488,#0F766E);border-radius:11px;font-size:18px">🧹</span>
+            <span class="grow" style="min-width:0">
+              <span class="t" style="font-size:14.5px;font-weight:700">Cleaning</span>
+              <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
+            </span>
+            <span class="badge ${unassigned > 0 ? 'b-amber' : 'b-green'}">${unassigned > 0 ? `${unassigned} open` : 'Covered'}</span>
+            ${ic('arrow')}
+          </a>`;
+        })()
+      ].join('');
 
-      const myDeptObj = (APP.user.dept && dept(APP.user.dept)) || activeList.find(d => d.head === APP.user.devotee || d.incharge === APP.user.devotee);
-      const next7Acts = (DB.activities || []).filter(x => x.date >= iso(TODAY) && x.date <= iso(dayOff(7)) && x.type !== 'Task');
-      const mgmtFocusBanner = (myDeptObj || next7Acts.length) ? `
-        <div class="card" style="margin-bottom:14px">
-          <div class="card-h">
-            <h3>🛕 ${myDeptObj ? 'My Department & Next Seven Days' : 'Next Seven Days'}</h3>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${myDeptObj ? `<a class="btn sm pri" href="#/dept/${myDeptObj.id}">Open ${esc(myDeptObj.name)} →</a>` : ''}
-              ${can('assign') ? `<a class="btn sm" href="#/assign">Assign / schedule</a>` : ''}
-            </div>
-          </div>
-          <div class="card-b" style="padding:10px 14px">
-            <div class="tiny" style="color:var(--ink-2)"><b>${next7Acts.length}</b> scheduled department ${next7Acts.length === 1 ? 'activity' : 'activities'} in the next 7 days · <b>${s.unfilled || 0}</b> open seva slots</div>
-          </div>
-        </div>` : '';
-
-      return head('🛕 BACE Management', 'Dept Hub', 'Manage your departments — open any dashboard, or add, edit, and remove departments',
-        `<a class="btn pri" href="#/quick-reports">📊 Reports & Charts</a>` +
-        `<button class="btn" data-act="add-dept">${ic('plus')}Add Department</button>` +
-        (can('assign') ? `<button class="btn" data-act="open-assign" data-type="Seva">📋 Assign Seva</button>` : '') +
-        `<button class="btn" data-act="go" data-r="#/sops">📘 SOPs</button>`) +
-        mgmtFocusBanner +
-        `<div class="grid g4 bento-kpi-grid g-dept-kpis" style="margin-bottom:18px">
-    ${stat('Departments', activeList.length, 'active', { em: '🏛️' })}
-    ${stat('Sevaites', tot.vol, 'in seva', { em: '🛠', act: 'go', r: '#/assign' })}
-    ${stat('Completion', completionPct + '%', 'this period', { em: '📈' })}
-    ${stat('Unfilled', s.unfilled, 'slots open', { em: '🎯', tint: s.unfilled > 0, act: 'go', r: '#/assign' })}
-  </div>
-  <div class="grid g3 g-dept-hub-tiles" style="margin-bottom:20px">
-    ${deptTiles}
-  </div>
-  ${pendReports > 0 ? section('📋 Reporting Status', `<div class="list">
-    ${attnRow('var(--danger)', pendReports, 'weekly reports outstanding', '#/dept-reports')}
-    ${attnRow('var(--amber)', DB.reports.filter(r => r.status === 'Submitted').length, 'submitted, awaiting approval', '#/dept-reports')}
-    ${attnRow('var(--green)', DB.reports.filter(r => r.status === 'Approved').length, 'approved this cycle', '#/dept-reports')}</div>`, '', 'mgmt_rpt', true) : ''}
-  ${section('📅 Next Seven Days', `<div class="tbl-wrap">${actTable(DB.activities.filter(x => x.date >= iso(TODAY) && x.date <= iso(dayOff(7)) && x.type !== 'Task'))}</div>`, `<a class="btn sm" href="#/assign">Assign / schedule</a>`, 'mgmt_next7', true)}`;
+      return head('🛕 BACE Management', 'Management', '',
+        `<a class="btn pri" href="#/quick-reports" data-act="open-deity-reports">📊 Reports</a>` +
+        `<a class="btn" href="#/sops">📘 SOPs</a>`) +
+        section('Active departments', `<div class="list">${deptRows}</div>`,
+          can('manage_departments') ? `<a class="btn sm" href="#/depts">All departments</a>` : '') +
+        (pendReports > 0 ? section('Needs attention', `<div class="list">
+          ${attnRow('var(--amber)', pendReports, 'weekly report approvals pending', '#/dept-reports')}
+        </div>`, '', 'mgmt_rpt', true) : '');
     }
 
     function viewDepts() {
@@ -27597,12 +27637,12 @@
       const dp = dept(id); if (!dp) return emptyState('Department not found', '', '<a class="btn" href="#/mgmt">Back to departments</a>');
       APP.crumbLeaf = dp.name;
 
-      // Default to today & tomorrow photo view and all-days ONLY when newly entering department
+      // Default to Daily view for both Deity and Cleaning when newly entering department
       if (APP.lastVisitedDept !== id) {
         APP.lastVisitedDept = id;
         APP.rosterViewMode = APP.rosterViewMode || {};
-        APP.rosterViewMode['deity'] = 'photo';
-        APP.rosterViewMode['cleaning'] = 'photo';
+        APP.rosterViewMode['deity'] = 'single-day';
+        APP.rosterViewMode['cleaning'] = 'single-day';
         APP.mobileWeeklyDay = APP.mobileWeeklyDay || {};
         APP.mobileWeeklyDay['deity'] = 'all';
         APP.mobileWeeklyDay['cleaning'] = 'all';
@@ -27611,17 +27651,17 @@
       // Pure dedicated panels for Deity and Cleaning departments
       if (dp.module === 'deity' || dp.id === 'dp3' || (dp.name && dp.name.toLowerCase().includes('deity'))) {
         return head(dp.icon + ' Department', dp.name, `${dp.desc} · head ${nameOf(dp.head)} · ${dp.status}`,
-          `${ownsDept(dp.id) ? `<button class="btn" data-act="edit-dept" data-id="${dp.id}">${ic('edit')}Edit</button>
-        <button class="btn" data-act="dept-report-range" data-id="${dp.id}">📄 Reports</button>
-        <button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : ''}`) +
+          `<button class="btn" data-act="open-deity-share-chart">📤 Share chart</button>
+        <button class="btn" data-act="open-deity-reports">📊 Reports</button>
+        ${ownsDept(dp.id) ? `<button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : ''}`) +
           deityDepartmentPanel();
       }
 
       if (dp.module === 'cleaning' || dp.id === 'dp8' || (dp.name && dp.name.toLowerCase().includes('cleaning'))) {
         return head(dp.icon + ' Department', dp.name, `${dp.desc} · head ${nameOf(dp.head)} · ${dp.status}`,
-          `${ownsDept(dp.id) ? `<button class="btn" data-act="edit-dept" data-id="${dp.id}">${ic('edit')}Edit</button>
-        <button class="btn" data-act="dept-report-range" data-id="${dp.id}">📄 Reports</button>
-        <button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : ''}`) +
+          `<button class="btn" data-act="open-cleaning-share-chart">📤 Share chart</button>
+        <button class="btn" data-act="open-cleaning-reports">📊 Reports</button>
+        ${ownsDept(dp.id) ? `<button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : ''}`) +
           cleaningDepartmentPanel();
       }
 
@@ -29207,6 +29247,8 @@ label {
         if (map[k] !== undefined && map[k] !== null && map[k] !== '') return map[k];
         var fallback = localStorage.getItem('bace_morning_remark_' + k);
         if (fallback) return fallback;
+        // Daily remarks must stay strictly scoped to their exact date (no cross-date leakage)
+        if (periodType === 'daily') return '';
         var pPrefix = (periodType || '') + '_';
         for (var mk in map) {
           if (mk.startsWith(pPrefix) && mk.endsWith('_' + devKey) && map[mk]) return map[mk];
@@ -31541,7 +31583,14 @@ label {
                   </button>
                 </td>
                 <td data-l="Profile">
-                  ${r.devoteeId ? `<a class="btn sm" href="#/devotee/${r.devoteeId}">View</a>` : '—'}
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    ${canEditMorningRemarks(r.devoteeId || r.name) ? (() => {
+                      const rk = r.devoteeId || _morningDevKey(r.name);
+                      const rem = getMorningRemark('daily', curDate, rk);
+                      return `<button type="button" class="btn sm" data-act="edit-morning-daily-remark" data-dev="${esc(rk)}" data-name="${esc(r.name)}" data-dt="${curDate}" title="${rem ? esc(rem) : 'Add dated remark'}" style="padding:3px 8px;font-size:11.5px">${rem ? '📝 Edit note' : '📝 Add remark'}</button>`;
+                    })() : ''}
+                    ${r.devoteeId ? `<a class="btn sm" href="#/devotee/${r.devoteeId}">View</a>` : '—'}
+                  </div>
                 </td>
               </tr>`).join('') : `
                 <tr>
@@ -31588,6 +31637,14 @@ label {
                   </span>
                 </div>
               </div>
+              ${canEditMorningRemarks(r.devoteeId || r.name) ? (() => {
+                const rk = r.devoteeId || _morningDevKey(r.name);
+                const rem = getMorningRemark('daily', curDate, rk);
+                return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px dashed var(--line-2)">
+                  <span class="tiny" style="color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${rem ? `📝 ${esc(rem)}` : '<span style="color:var(--ink-3)">No remark for this date</span>'}</span>
+                  <button type="button" class="btn sm" data-act="edit-morning-daily-remark" data-dev="${esc(rk)}" data-name="${esc(r.name)}" data-dt="${curDate}" style="padding:2px 8px;font-size:11px;min-height:26px">${rem ? 'Edit' : '+ Remark'}</button>
+                </div>`;
+              })() : ''}
             </div>
           `).join('') : `
             <div style="text-align:center;padding:24px 12px;color:var(--ink-3);background:var(--surface);border:1px solid var(--line);border-radius:10px">
@@ -34733,16 +34790,14 @@ label {
         </div>
       </div>
 
-      <!-- Right: Segmented Navigation Switcher -->
+      <!-- Right: Segmented Navigation Switcher (Daily | Week) -->
       <div class="roster-seg-nav">
-        <button type="button" class="roster-seg-btn ${viewMode === 'photo' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="photo" title="Today & Tomorrow Report">📋 Today &amp; Tmrw</button>
-        <button type="button" class="roster-seg-btn ${viewMode === 'weekly' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="weekly" title="Weekly 7-Day Chart">📅 Weekly</button>
-        <button type="button" class="roster-seg-btn ${viewMode === 'single-day' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="single-day" title="Single Day Detailed View">📆 Day</button>
-        <button type="button" class="roster-seg-btn ${viewMode === 'analytics' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="analytics" title="Devotee Analytics & Graphs">📊 Stats</button>
+        <button type="button" class="roster-seg-btn ${viewMode === 'single-day' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="single-day">📆 Daily</button>
+        <button type="button" class="roster-seg-btn ${viewMode === 'weekly' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="weekly">📅 Week</button>
       </div>
     </div>
 
-    <!-- Department Dashboard Micro-Stat Strip (Compact 4-Capsule Bento Bar) -->
+    ${'' && `<!-- Department Dashboard Micro-Stat Strip (Hidden to keep Daily/Week clean) -->
     <div class="roster-micro-stats-strip">
       <div class="roster-stat-chip" data-act="roster-kpi-click" data-arg="photo" title="Click to view Today's services">
         <span class="rsc-icon">✅</span>
@@ -34772,7 +34827,7 @@ label {
           <span class="rsc-lbl">Devotees</span>
         </div>
       </div>
-    </div>
+    </div>`}
 
     ${viewMode === 'photo' ? `
     <!-- TODAY & TOMORROW MODERN VIEW (Website Theme) -->
@@ -34964,6 +35019,7 @@ label {
             <button type="button" class="btn sm hide-mobile" style="padding:5px 10px" onclick="window.navSingleDayDate('${deptKey}', -1)" title="Previous Day">◀</button>
             <button type="button" class="btn sm hide-mobile" style="padding:5px 10px" onclick="window.navSingleDayDate('${deptKey}', 1)" title="Next Day">▶</button>
             <button type="button" class="btn sm${isToday ? ' pri' : ''}" style="padding:5px 10px" onclick="window.navSingleDayDate('${deptKey}', 0)" title="Go to Today">Today</button>
+            <button type="button" class="btn sm${sdDate === tomorrowStr ? ' pri' : ''}" style="padding:5px 10px" onclick="window.setSingleDayDate('${deptKey}', '${tomorrowStr}')" title="Go to Tomorrow">Tomorrow</button>
           </div>
         </div>
 
@@ -35040,16 +35096,22 @@ label {
           </thead>
           <tbody>
             ${sdSlots.map(({ s, sl }) => {
-            const devText = (sl.devotees || '').trim() || 'Unassigned';
-            const isDone = sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'));
-            const isMissed = sl.status === 'missed';
-            const statusLabel = isDone ? 'done' : (isMissed ? 'missed' : 'pending');
+            const rawDev = (sl.devotees || '').trim();
+            const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
+            const devText = isUnassigned ? 'Unassigned' : rawDev;
+            const isDone = !isFuture && (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌')));
+            const isMissed = !isFuture && !isUnassigned && sl.status === 'missed';
+            const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
-            const statusBadge = isDone
-              ? '<span class="badge b-green">✅ Done</span>'
-              : (isMissed
-                ? '<span class="badge b-red">❌ Missed</span>'
-                : '<span class="badge b-amber">⏳ Pending</span>');
+            const statusBadge = isFuture
+              ? (isUnassigned ? '<span class="badge">○ Unassigned</span>' : '<span class="badge b-green">✓ Assigned</span>')
+              : (isDone
+                ? '<span class="badge b-green">✅ Done</span>'
+                : (isMissed
+                  ? '<span class="badge b-red">❌ Missed</span>'
+                  : (isUnassigned
+                    ? '<span class="badge">○ Unassigned</span>'
+                    : '<span class="badge b-amber">⏳ Pending</span>')));
             const rowBg = isDone ? 'rgba(5,150,105,0.04)' : (isMissed ? 'rgba(220,38,38,0.04)' : 'transparent');
             const isSubService = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
             return `<tr data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="background:${rowBg};${isHidden ? 'display:none;' : ''}">
@@ -35079,22 +35141,26 @@ label {
       <!-- MOBILE: Compact card rows (hidden on desktop via CSS) -->
       <div id="sd-compact-rows-${deptKey}">
         ${sdSlots.map(({ s, sl }) => {
-            const devText = (sl.devotees || '').trim() || 'Unassigned';
-            const isDone = sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'));
-            const isMissed = sl.status === 'missed';
-            const statusLabel = isDone ? 'done' : (isMissed ? 'missed' : 'pending');
+            const rawDev = (sl.devotees || '').trim();
+            const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
+            const devText = isUnassigned ? 'Unassigned' : rawDev;
+            const isDone = !isFuture && (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌')));
+            const isMissed = !isFuture && !isUnassigned && sl.status === 'missed';
+            const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
             const isSubService = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
-            const statusIcon = isDone ? '✅' : (isMissed ? '❌' : '⏳');
-            const leftBorderColor = isDone ? '#10B981' : (isMissed ? '#EF4444' : '#F59E0B');
-            return `<div class="sd-compact-row" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
+            const leftBorderColor = isFuture ? (isUnassigned ? '#94A3B8' : '#10B981') : (isDone ? '#10B981' : (isMissed ? '#EF4444' : (isUnassigned ? '#94A3B8' : '#F59E0B')));
+            const mobBadge = isFuture
+              ? (isUnassigned ? '○ Open' : '✓ Assigned')
+              : (isDone ? '✅ Done' : (isMissed ? '❌ Missed' : (isUnassigned ? '○ Open' : '⏳ Pending')));
+            return `<div class="sd-compact-row" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="cursor:pointer;border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
             <span class="sd-cr-time">${(s.time || '—').replace(/\s*(AM|PM)/i, '$1').replace(':00', '')}</span>
-            <span class="sd-cr-info" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Tap or hold to edit devotee">
+            <span class="sd-cr-info">
               <div class="sd-cr-name">${isSubService ? '↳ ' : ''}${esc(s.name)}</div>
-              <div class="sd-cr-dev">${esc(devText)}</div>
+              <div class="sd-cr-dev">${esc(devText)} · <span style="font-size:11px;color:var(--ink-3)">${mobBadge}</span></div>
             </span>
             <div class="sd-cr-actions">
-              <button class="btn sm icon-only" style="height:28px;width:28px;padding:0;font-size:13px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:var(--surface-2);border:1px solid var(--line)" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Edit service devotee">✏️</button>
+              <span class="tiny" style="color:var(--ink-3);font-weight:600">Edit</span>
             </div>
           </div>`;
           }).join('')}
@@ -37890,31 +37956,35 @@ label {
         members.sort((a, b) => (order[cur(a.id)] || 5) - (order[cur(b.id)] || 5) || (a.name || '').localeCompare(b.name || ''));
       }
 
+      if (!cid) {
+        return section(`📖 ${esc(batch(bid).name)} attendance`, `
+   <div class="toolbar att-toolbar">
+     <div class="att-toolbar-row">
+       <select class="att-select" data-act="att-batch" aria-label="Select batch">${activeBatches().map(b => `<option value="${b.id}" ${b.id === bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
+     </div>
+   </div>
+   ${emptyState('No class session scheduled', 'Schedule a class session first before marking attendance.', `<button class="btn pri" data-act="open-schedule" data-batch="${bid}" data-type="Class">${ic('plus')}Schedule class</button>`, 'calendar')}`);
+      }
+
       const reviewedCount = allMembers.length - unmarked;
       return section(`📖 ${esc(batch(bid).name)} attendance`, `
    <div class="toolbar att-toolbar">
      <div class="att-toolbar-row">
        <select class="att-select" data-act="att-batch" aria-label="Select batch">${activeBatches().map(b => `<option value="${b.id}" ${b.id === bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
-       <select class="att-select" data-act="att-class" aria-label="Select session">${classes.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)} — ${fmtD(c.date)}</option>`).join('') || '<option value="">No session to mark</option>'}</select>
+       <select class="att-select" data-act="att-class" aria-label="Select session">${classes.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)} — ${fmtD(c.date)}</option>`).join('')}</select>
      </div>
      <div class="att-toolbar-row att-actions-row" style="align-items:center">
-       ${cid ? `
-         <button class="btn sm pri" data-act="start-quick-att" data-ref="${cid}" data-b="${bid}" style="white-space:nowrap">⚡ Quick Attendance</button>
-         <a class="btn sm" href="#/batch-attendance" onclick="document.querySelector('.att-list-wrap, .tbl-wrap')?.scrollIntoView({behavior:'smooth'});return false;" style="white-space:nowrap">📋 Use list</a>
-         <button class="btn sm pri" data-act="save-attendance" style="white-space:nowrap">${ic('check')}Save (${reviewedCount}/${allMembers.length})</button>
-         <details style="position:relative;display:inline-block">
-           <summary class="btn sm" style="list-style:none;cursor:pointer;white-space:nowrap">More actions ▾</summary>
-           <div style="display:flex;flex-direction:column;gap:6px;padding:8px;margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:210px;z-index:20;box-shadow:var(--sh-2)">
-             <button class="btn sm" data-act="mark-all" data-ref="${cid}" data-b="${bid}" title="Mark all members as Present">✓ Mark all present</button>
-             <button class="btn sm" data-act="mark-unmarked-absent" data-ref="${cid}" data-b="${bid}" style="border-color:rgba(220,53,69,0.3);color:var(--danger);background:rgba(220,53,69,0.06)" title="Mark remaining unmarked members as absent">✗ Mark unmarked absent</button>
-             <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Class">${ic('plus')}Schedule class</button>
-             <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Event">✨ Create event</button>
-           </div>
-         </details>
-       ` : `
-         <span class="badge b-amber" style="padding:6px 10px;font-size:12px">No session to mark</span>
-         <button class="btn sm pri" data-act="open-schedule" data-batch="${bid}" data-type="Class">${ic('plus')}Schedule class</button>
-       `}
+       <button class="btn sm pri" data-act="start-quick-att" data-ref="${cid}" data-b="${bid}" style="white-space:nowrap">⚡ Quick Attendance</button>
+       <a class="btn sm" href="#/batch-attendance" onclick="document.querySelector('.att-list-wrap, .tbl-wrap')?.scrollIntoView({behavior:'smooth'});return false;" style="white-space:nowrap">📋 Use list</a>
+       <button class="btn sm pri" data-act="save-attendance" style="white-space:nowrap">${ic('check')}Save (${reviewedCount}/${allMembers.length})</button>
+       <details style="position:relative;display:inline-block">
+         <summary class="btn sm" style="list-style:none;cursor:pointer;white-space:nowrap">More actions ▾</summary>
+         <div style="display:flex;flex-direction:column;gap:6px;padding:8px;margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:210px;z-index:20;box-shadow:var(--sh-2)">
+           <button class="btn sm" data-act="mark-all" data-ref="${cid}" data-b="${bid}" title="Mark all members as Present">✓ Mark all present</button>
+           <button class="btn sm" data-act="mark-unmarked-absent" data-ref="${cid}" data-b="${bid}" style="border-color:rgba(220,53,69,0.3);color:var(--danger);background:rgba(220,53,69,0.06)" title="Mark remaining unmarked members as absent">✗ Mark unmarked absent</button>
+           <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Event">✨ Create event</button>
+         </div>
+       </details>
      </div>
       <div class="att-toolbar-row" style="align-items:center;gap:8px">
        <button type="button" class="att-filter-toggle" id="att-filter-toggle" onclick="(function(){var c=document.getElementById('att-filter-collapse');var t=document.getElementById('att-filter-toggle');if(c&&t){var open=c.classList.toggle('open');t.classList.toggle('active',open);t.innerHTML=open?'&#128269; Hide filters':'&#128269; Filters';}})()">&#128269; Filters</button>
@@ -38033,296 +38103,408 @@ label {
     }
 
     /* =========================================================================
-       QUICK REPORTS & SEVA CHART HUB (Android-First)
+       ONE REPORTS PAGE (#/quick-reports — Deity, Morning Program & Cleaning)
        ========================================================================= */
-    function buildSevaChartText(range = 'today_tomorrow', deptFilter = 'both') {
+    function buildDeityChartText(range = 'today_tomorrow', deptKey = 'deity') {
       initDepartmentRosters();
+      const isDeity = deptKey === 'deity';
+      const r = isDeity ? APP.deityRoster : APP.cleaningRoster;
+      const svcs = r?.services || [];
       const todayStr = iso(TODAY);
-      const tomorrowStr = iso(dayOff(1));
-      const depts = deptFilter === 'deity'
-        ? [{ key: 'deity', title: '🪔 Deity Department', roster: APP.deityRoster }]
-        : deptFilter === 'cleaning'
-          ? [{ key: 'cleaning', title: '🧹 Cleaning Department', roster: APP.cleaningRoster }]
-          : [
-              { key: 'deity', title: '🪔 Deity Department', roster: APP.deityRoster },
-              { key: 'cleaning', title: '🧹 Cleaning Department', roster: APP.cleaningRoster }
-            ];
-
-      const lines = ['🙏 *ISKCON BACE Jia Sarai*', '*Seva Service Chart*', ''];
-
-      if (range === 'weekly') {
-        const weekDates = Array.from({ length: 7 }, (_, i) => iso(dayOff(i)));
-        lines.push(`📅 *Weekly Schedule:* ${fmtD(weekDates[0])} – ${fmtD(weekDates[6])}`, '');
-        depts.forEach(d => {
-          lines.push(`*${d.title}*`);
-          weekDates.forEach(dt => {
-            const dayLbl = `${fullDayName(dt).slice(0, 3)}, ${fmtD(dt)}`;
-            const items = (d.roster?.services || []).map(s => {
-              const sl = getRosterSlot(d.roster, dt, s.id);
-              const dev = sl?.devotees && sl.devotees !== '—' ? sl.devotees : 'Unassigned';
-              return `  • ${s.name}: ${dev}`;
-            });
-            lines.push(`📌 *${dayLbl}*`, ...items);
-          });
-          lines.push('');
+      const tomStr = iso(dayOff(1));
+      const targetDates = range === 'tomorrow'
+        ? [{ dt: tomStr, lbl: `TOMORROW (${fullDayName(tomStr).slice(0, 3)}, ${fmtD(tomStr)})`, future: true }]
+        : [
+            { dt: todayStr, lbl: `TODAY (${fullDayName(todayStr).slice(0, 3)}, ${fmtD(todayStr)})`, future: false },
+            { dt: tomStr, lbl: `TOMORROW (${fullDayName(tomStr).slice(0, 3)}, ${fmtD(tomStr)})`, future: true }
+          ];
+      const lines = ['🙏 *ISKCON BACE Jia Sarai*', isDeity ? '*🪔 Deity Department — Seva Chart*' : '*🧹 Cleaning Department — Seva Chart*', ''];
+      targetDates.forEach(td => {
+        lines.push(`📅 *${td.lbl}*`);
+        svcs.forEach(s => {
+          const sl = getRosterSlot(r, td.dt, s.id);
+          const rawDev = (sl?.devotees || '').trim();
+          const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
+          const dev = isUnassigned ? 'Unassigned' : rawDev;
+          const icon = td.future ? (isUnassigned ? '○' : '✓') : (sl?.status === 'done' ? '✅' : sl?.status === 'missed' ? '❌' : (isUnassigned ? '○' : '⏳'));
+          lines.push(`${icon} ${s.name}${s.time ? ` (${s.time})` : ''}: *${dev}*`);
         });
-      } else {
-        const targetDates = range === 'today'
-          ? [{ dt: todayStr, lbl: `TODAY (${fullDayName(todayStr).slice(0, 3)}, ${fmtD(todayStr)})` }]
-          : range === 'tomorrow'
-            ? [{ dt: tomorrowStr, lbl: `TOMORROW (${fullDayName(tomorrowStr).slice(0, 3)}, ${fmtD(tomorrowStr)})` }]
-            : [
-                { dt: todayStr, lbl: `TODAY (${fullDayName(todayStr).slice(0, 3)}, ${fmtD(todayStr)})` },
-                { dt: tomorrowStr, lbl: `TOMORROW (${fullDayName(tomorrowStr).slice(0, 3)}, ${fmtD(tomorrowStr)})` }
-              ];
-        depts.forEach(d => {
-          lines.push(`*${d.title}*`);
-          targetDates.forEach(td => {
-            lines.push(`📅 *${td.lbl}*`);
-            (d.roster?.services || []).forEach(s => {
-              const sl = getRosterSlot(d.roster, td.dt, s.id);
-              const dev = sl?.devotees && sl.devotees !== '—' ? sl.devotees : 'Unassigned';
-              const icon = sl?.status === 'done' ? '✅' : sl?.status === 'missed' ? '❌' : '⏳';
-              lines.push(`${icon} ${s.name}${s.time ? ` (${s.time})` : ''}: *${dev}*`);
-            });
-            lines.push('');
-          });
-        });
-      }
+        lines.push('');
+      });
       lines.push('_Hare Krishna!_');
       return lines.join('\n');
     }
 
-    function viewQuickReports() {
+    function computeDeityPeriodReport(period = 'week', monthKey = '', deptKey = 'deity') {
       initDepartmentRosters();
-      const tab = APP.qhTab || 'morning';
+      const r = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
+      const svcs = r?.services || [];
       const todayStr = iso(TODAY);
-      const yestStr = iso(dayOff(-1));
-      const tomStr = iso(dayOff(1));
+      let startDate = todayStr, endDate = todayStr, rangeLabel = fmtLong(todayStr);
 
-      const tabsHtml = `
-        <div class="qh-tabs" role="tablist">
-          <button type="button" class="qh-tab ${tab === 'morning' ? 'on' : ''}" data-act="qh-tab" data-tab="morning">
-            <span class="qh-ico">🌅</span><span>Morning</span>
-          </button>
-          <button type="button" class="qh-tab ${tab === 'deity' ? 'on' : ''}" data-act="qh-tab" data-tab="deity">
-            <span class="qh-ico">🪔</span><span>Deity</span>
-          </button>
-          <button type="button" class="qh-tab ${tab === 'cleaning' ? 'on' : ''}" data-act="qh-tab" data-tab="cleaning">
-            <span class="qh-ico">🧹</span><span>Cleaning</span>
-          </button>
-          <button type="button" class="qh-tab ${tab === 'charts' ? 'on' : ''}" data-act="qh-tab" data-tab="charts">
-            <span class="qh-ico">📤</span><span>Charts</span>
-          </button>
+      if (period === 'week') {
+        const wDays = getWeekDays(TODAY).map(iso);
+        startDate = wDays[0];
+        endDate = wDays[wDays.length - 1];
+        rangeLabel = `${fmtD(startDate)} – ${fmtD(endDate)} (Mon–Sun IST)`;
+      } else if (period === 'month') {
+        const mStr = monthKey || todayStr.slice(0, 7);
+        const [yr, mo] = mStr.split('-').map(Number);
+        const lastDay = new Date(yr, mo, 0).getDate();
+        startDate = `${mStr}-01`;
+        endDate = `${mStr}-${String(lastDay).padStart(2, '0')}`;
+        rangeLabel = `${MONTHS[(mo || 1) - 1]} ${yr} (${fmtD(startDate)} – ${fmtD(endDate)})`;
+      }
+
+      const dates = [];
+      let cur = parseDate(startDate);
+      const endObj = parseDate(endDate);
+      while (cur && endObj && cur <= endObj) {
+        dates.push(iso(cur));
+        cur.setDate(cur.getDate() + 1);
+      }
+
+      let scheduled = 0, assigned = 0, unassigned = 0, completed = 0, missed = 0, pending = 0;
+      const bySeva = {};
+      svcs.forEach(s => {
+        bySeva[s.id] = { id: s.id, name: s.name, time: s.time || '', scheduled: 0, assigned: 0, unassigned: 0, completed: 0, missed: 0, pending: 0 };
+      });
+
+      let hasAnySlotData = false;
+      dates.forEach(dt => {
+        const isFuture = dt > todayStr;
+        const explicitDay = r?.slots && r.slots[dt];
+        if (explicitDay && Object.keys(explicitDay).length) hasAnySlotData = true;
+        svcs.forEach(s => {
+          const sl = getRosterSlot(r, dt, s.id);
+          const rawDev = (sl?.devotees || '').trim();
+          const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
+          scheduled++;
+          bySeva[s.id].scheduled++;
+          if (isUnassigned) {
+            unassigned++;
+            bySeva[s.id].unassigned++;
+          } else {
+            assigned++;
+            bySeva[s.id].assigned++;
+            if (!isFuture) {
+              if (sl?.status === 'done' || rawDev.includes('❌')) {
+                completed++;
+                bySeva[s.id].completed++;
+              } else if (sl?.status === 'missed') {
+                missed++;
+                bySeva[s.id].missed++;
+              } else {
+                pending++;
+                bySeva[s.id].pending++;
+              }
+            }
+          }
+        });
+      });
+
+      return {
+        deptKey,
+        period,
+        startDate,
+        endDate,
+        rangeLabel,
+        hasRecords: hasAnySlotData || assigned > 0,
+        summary: { scheduled, assigned, unassigned, completed, missed, pending },
+        rows: svcs.map(s => bySeva[s.id])
+      };
+    }
+
+    function computePreachingPeriodReport(period = 'week', monthKey = '', batchId = '') {
+      const todayStr = iso(TODAY);
+      let startDate = todayStr, endDate = todayStr, rangeLabel = fmtLong(todayStr);
+      if (period === 'week') {
+        const wDays = getWeekDays(TODAY).map(iso);
+        startDate = wDays[0];
+        endDate = wDays[wDays.length - 1];
+        rangeLabel = `${fmtD(startDate)} – ${fmtD(endDate)} (Mon–Sun IST)`;
+      } else if (period === 'month') {
+        const mStr = monthKey || todayStr.slice(0, 7);
+        const [yr, mo] = mStr.split('-').map(Number);
+        const lastDay = new Date(yr, mo, 0).getDate();
+        startDate = `${mStr}-01`;
+        endDate = `${mStr}-${String(lastDay).padStart(2, '0')}`;
+        rangeLabel = `${MONTHS[(mo || 1) - 1]} ${yr} (${fmtD(startDate)} – ${fmtD(endDate)})`;
+      }
+
+      const batches = activeBatches().filter(b => !batchId || b.id === batchId);
+      const batchIds = new Set(batches.map(b => b.id));
+      const sessions = (DB.activities || []).filter(a =>
+        (a.type === 'Class' || a.type === 'Event') &&
+        a.date >= startDate && a.date <= endDate &&
+        (!a.batch || batchIds.has(a.batch))
+      ).sort((a, b) => a.date < b.date ? 1 : -1);
+
+      let present = 0, late = 0, excused = 0, absent = 0, unmarked = 0;
+      const sessionRows = sessions.map(s => {
+        const members = s.batch ? batchMembers(s.batch) : [];
+        let p = 0, l = 0, ex = 0, ab = 0, un = 0;
+        members.forEach(m => {
+          const rec = (DB.attendance || []).find(x => x.ref === s.id && x.devotee === m.id);
+          const st = rec ? rec.status : '';
+          if (st === 'Present') p++;
+          else if (st === 'Late') l++;
+          else if (st === 'Excused') ex++;
+          else if (st === 'Absent') ab++;
+          else un++;
+        });
+        present += p; late += l; excused += ex; absent += ab; unmarked += un;
+        return {
+          id: s.id,
+          name: s.name,
+          date: s.date,
+          batchName: s.batch ? (batch(s.batch)?.name || '—') : 'All',
+          present: p, late: l, excused: ex, absent: ab, unmarked: un
+        };
+      });
+
+      return {
+        period, startDate, endDate, rangeLabel,
+        hasRecords: sessionRows.length > 0,
+        summary: { sessions: sessionRows.length, present, late, excused, absent, unmarked },
+        rows: sessionRows
+      };
+    }
+
+    function viewQuickReports() {
+      const scope = APP.qrScope || 'deity';
+      const period = APP.qrPeriod || 'week';
+      const monthKey = APP.qrMonth || iso(TODAY).slice(0, 7);
+      const chartRange = APP.qrChartRange || 'today_tomorrow';
+      const backHref = scope === 'deity' ? '#/dept/dp3' : (scope === 'cleaning' ? '#/dept/dp8' : (scope === 'preaching' ? '#/preaching' : (scope === 'devotees' ? '#/devotees' : '#/attendance')));
+      const backLabel = scope === 'deity' ? '← Back to Deity' : (scope === 'cleaning' ? '← Back to Cleaning' : (scope === 'preaching' ? '← Back to Preaching' : (scope === 'devotees' ? '← Back to Devotees' : '← Back to Morning')));
+
+      const scopeBar = `
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm ${scope === 'deity' ? 'pri' : ''}" data-act="qr-scope" data-s="deity">🪔 Deity</button>
+              <button type="button" class="btn sm ${scope === 'morning' ? 'pri' : ''}" data-act="qr-scope" data-s="morning">🌅 Morning Program</button>
+              <button type="button" class="btn sm ${scope === 'cleaning' ? 'pri' : ''}" data-act="qr-scope" data-s="cleaning">🧹 Cleaning</button>
+              <button type="button" class="btn sm ${scope === 'preaching' ? 'pri' : ''}" data-act="qr-scope" data-s="preaching">📖 Preaching</button>
+              <button type="button" class="btn sm ${scope === 'devotees' ? 'pri' : ''}" data-act="qr-scope" data-s="devotees">👥 Devotees</button>
+            </div>
+            ${scope === 'devotees' ? '' : `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm ${period === 'today' ? 'pri' : ''}" data-act="qr-period" data-p="today">Today</button>
+              <button type="button" class="btn sm ${period === 'week' ? 'pri' : ''}" data-act="qr-period" data-p="week">Week</button>
+              <button type="button" class="btn sm ${period === 'month' ? 'pri' : ''}" data-act="qr-period" data-p="month">Month</button>
+              ${period === 'month' ? `<input type="month" value="${esc(monthKey)}" data-act="qr-month" style="padding:4px 8px;font-size:12.5px;border-radius:8px">` : ''}
+            </div>`}
+          </div>
         </div>`;
 
-      let bodyHtml = '';
-
-      if (tab === 'morning') {
-        const data = APP.morningData;
-        const period = APP.morningReportView || 'today';
-        const hasData = !!(data && data.rows && data.rows.length);
-        const m = hasData ? (data.metrics || computeMorningMetrics(data.rows, data.date || todayStr)) : null;
-
-        bodyHtml = `
-          <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
-          <div class="card" style="margin-bottom:12px;border-left:4px solid var(--saffron)">
-            <div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-              <div style="min-width:0;flex:1 1 200px">
-                <div style="font-weight:800;font-size:14.5px;color:var(--ink)">📂 Fingerprint Log (.txt)</div>
-                <div class="tiny" style="color:var(--ink-3);margin-top:2px">
-                  ${hasData ? `Loaded: ${fmtExactDate(data.date || todayStr)} (${data.rows.length} devotees)` : 'Upload scanner .txt file to generate report'}
-                </div>
-              </div>
-              <button type="button" class="btn pri sm" data-act="trigger-morning-csv">
-                ${ic('upload')} ${hasData ? 'Upload New .txt' : 'Upload .txt File'}
-              </button>
+      if (scope === 'devotees') {
+        const devs = (DB.devotees || []).filter(d => !isBaceAdminEmail(d.email));
+        const activeCount = devs.filter(d => d.status === 'Active').length;
+        const pendingCount = devs.filter(d => d.status === 'Pending Approval' || d.status === 'New').length;
+        const levelCounts = [1, 2, 3, 4].map(lv => ({
+          lv,
+          count: devs.filter(d => Number(d.level || 0) === lv).length
+        }));
+        const canExportDir = can('directory');
+        return head('📊 Reports', 'Devotee Membership Breakdown', `Scope: Directory · ${devs.length} devotee records`,
+          `<a class="btn" href="${backHref}">${backLabel}</a>`) +
+          scopeBar +
+          (devs.length ? `
+            <div class="grid g4" style="margin-bottom:14px">
+              ${stat('Total Devotees', devs.length, 'directory records', { em: '👥' })}
+              ${stat('Active', activeCount, `${pct(activeCount, devs.length)}% of directory`, { em: '✅' })}
+              ${stat('Pending / New', pendingCount, 'awaiting review', { em: '⏳' })}
+              ${stat('In Batches', devs.filter(d => !!d.batch).length, 'assigned to a batch', { em: '📖' })}
             </div>
-          </div>
-
-          <div class="qh-seg">
-            <button type="button" class="qh-pill ${period === 'today' ? 'on' : ''}" data-act="qh-morning-period" data-p="today">Daily</button>
-            <button type="button" class="qh-pill ${period === 'weekly' ? 'on' : ''}" data-act="qh-morning-period" data-p="weekly">Weekly</button>
-            <button type="button" class="qh-pill ${period === 'monthly' ? 'on' : ''}" data-act="qh-morning-period" data-p="monthly">Monthly</button>
-          </div>
-
-          ${hasData ? `
-            ${period === 'today' ? `
-              <div class="qh-kpi-4">
-                <div class="qh-kpi-box"><div class="v" style="color:var(--green)">${m.totalPresent || 0}</div><div class="l">Present</div></div>
-                <div class="qh-kpi-box"><div class="v" style="color:var(--saffron)">${m.onTimeCount || 0}</div><div class="l">On Time</div></div>
-                <div class="qh-kpi-box"><div class="v" style="color:var(--amber)">${(m.graceCount || 0) + (m.lateCount || 0)}</div><div class="l">Late</div></div>
-                <div class="qh-kpi-box"><div class="v" style="color:var(--danger)">${m.absentCount || 0}</div><div class="l">Absent</div></div>
-              </div>
-              <div class="card" style="margin-bottom:12px">
-                <div class="card-h">
-                  <h3>👥 Devotee Punches (${fmtD(data.date || todayStr)})</h3>
-                  <button type="button" class="btn sm" data-act="save-morning-attendance">💾 Save</button>
-                </div>
-                <div class="list">
-                  ${data.rows.slice(0, 40).map(r => {
-                    const stColor = r.status === 'On Time' ? 'b-green' : (r.status === 'Absent' ? 'b-red' : 'b-amber');
-                    return `<div class="li" style="padding:8px 12px;gap:8px">
-                      <span class="grow" style="min-width:0">
-                        <span class="t" style="font-size:13px">${esc(r.name)}</span>
-                        <span class="d" style="font-size:11px">${r.time ? `Punch: ${esc(r.time)}` : 'No punch'}</span>
-                      </span>
-                      <span class="badge ${stColor}">${esc(r.status || '—')}</span>
-                    </div>`;
-                  }).join('')}
-                </div>
-              </div>
-            ` : `
-              <div class="card" style="margin-bottom:12px">
-                <div class="card-b">
-                  <div style="font-weight:700;font-size:14px;color:var(--ink);margin-bottom:4px">
-                    ${period === 'weekly' ? '📅 Weekly Morning Report' : '📊 Monthly Morning Report'}
-                  </div>
-                  <div class="tiny" style="color:var(--ink-2)">
-                    ${period === 'weekly' && data.weekly
-                      ? `${fmtD(data.weekly.startDate)} – ${fmtD(data.weekly.endDate)} · ${data.weekly.totalSessions} sessions · ${(data.weekly.devStats || []).length} devotees`
-                      : period === 'monthly' && data.monthly
-                        ? `${fmtD(data.monthly.startDate)} – ${fmtD(data.monthly.endDate)} · ${data.monthly.totalSessions} sessions · ${(data.monthly.devStats || []).length} devotees`
-                        : 'Log loaded — ready to share summary report.'}
-                  </div>
-                </div>
-              </div>
-            `}
-            <div class="qh-actions-grid">
-              <button type="button" class="btn pri" data-act="share-morning-report">📲 Share Report</button>
-              <button type="button" class="btn" data-act="export-morning-report">📥 Export CSV</button>
-            </div>
-          ` : `
             <div class="card">
-              <div class="card-b" style="text-align:center;padding:24px 16px;color:var(--ink-3);font-size:13px">
-                Tap <b>Upload .txt File</b> above to load your fingerprint scanner file and share the report.
+              <div class="card-h">
+                <h3>📊 Membership Breakdown by Level</h3>
+                ${canExportDir ? `<button type="button" class="btn sm" data-act="qr-export-csv">📥 Export Directory CSV (No Contacts)</button>` : ''}
+              </div>
+              <div class="tbl-wrap">
+                <table class="tbl">
+                  <thead><tr><th>Level</th><th>Devotees</th><th>Share</th></tr></thead>
+                  <tbody>
+                    ${levelCounts.map(x => `<tr>
+                      <td data-l="Level"><b>Level ${x.lv}</b></td>
+                      <td data-l="Devotees">${x.count}</td>
+                      <td data-l="Share">${pct(x.count, devs.length)}%</td>
+                    </tr>`).join('')}
+                  </tbody>
+                </table>
               </div>
             </div>
-          `}
-        `;
-      } else if (tab === 'deity' || tab === 'cleaning') {
-        const deptKey = tab;
-        const isDeity = deptKey === 'deity';
-        const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
-        const services = roster?.services || [];
-        const mode = APP.qhRosterMode || 'daily';
-        const selDate = APP.qhRosterDate || todayStr;
-        const devOptions = (DB.devotees || []).filter(d => !isBaceAdminEmail(d.email)).map(d => d.name).sort();
+          ` : `<div class="card"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No devotee records available.</div></div>`);
+      }
 
-        if (mode === 'daily') {
-          const cardsHtml = services.map(s => {
-            const slot = getRosterSlot(roster, selDate, s.id);
-            const curDev = slot.devotees || 'Unassigned';
-            const st = slot.status || 'pending';
-            const hasCurInList = devOptions.includes(curDev);
-            return `
-              <div class="qh-slot-card">
-                <div class="qh-slot-top">
-                  <div class="qh-slot-name">${esc(s.name)}</div>
-                  <div class="qh-slot-time">${esc(s.time || '')}</div>
-                </div>
-                <div class="qh-slot-dev-row">
-                  <select data-act="qh-roster-dev" data-dept="${deptKey}" data-dt="${selDate}" data-s="${s.id}" aria-label="${esc(s.name)} devotee">
-                    <option value="Unassigned" ${curDev === 'Unassigned' || curDev === '—' ? 'selected' : ''}>— Unassigned —</option>
-                    ${!hasCurInList && curDev && curDev !== 'Unassigned' && curDev !== '—' ? `<option value="${esc(curDev)}" selected>${esc(curDev)}</option>` : ''}
-                    ${devOptions.map(n => `<option value="${esc(n)}" ${curDev === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="qh-status-row">
-                  <button type="button" class="qh-st-btn ${st === 'pending' ? 'on-pending' : ''}" data-act="qh-roster-status" data-dept="${deptKey}" data-dt="${selDate}" data-s="${s.id}" data-st="pending">⏳ Pending</button>
-                  <button type="button" class="qh-st-btn ${st === 'done' ? 'on-done' : ''}" data-act="qh-roster-status" data-dept="${deptKey}" data-dt="${selDate}" data-s="${s.id}" data-st="done">✅ Done</button>
-                  <button type="button" class="qh-st-btn ${st === 'missed' ? 'on-missed' : ''}" data-act="qh-roster-status" data-dept="${deptKey}" data-dt="${selDate}" data-s="${s.id}" data-st="missed">❌ Missed</button>
-                </div>
-              </div>`;
-          }).join('');
+      if (scope === 'preaching') {
+        const bId = APP.qrPreachBatch || '';
+        const prep = computePreachingPeriodReport(period, monthKey, bId);
+        const psm = prep.summary;
+        return head('📊 Reports', 'Preaching Attendance Report', `Scope: Preaching · ${prep.rangeLabel}`,
+          `<a class="btn" href="${backHref}">${backLabel}</a>`) +
+          scopeBar +
+          `<div class="card" style="margin-bottom:12px">
+            <div class="card-b" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="tiny" style="font-weight:700;color:var(--ink-2)">Batch:</span>
+              <select data-act="qr-preach-batch" style="padding:5px 10px;font-size:12.5px;border-radius:8px">
+                <option value="">All active batches</option>
+                ${activeBatches().map(b => `<option value="${b.id}" ${bId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>` +
+          (prep.hasRecords ? `
+            <div class="grid g4" style="margin-bottom:14px">
+              ${stat('Sessions', psm.sessions, 'classes/events held', { em: '📖' })}
+              ${stat('Present', psm.present, `${psm.late} late`, { em: '✅' })}
+              ${stat('Excused', psm.excused, 'distinct from absent', { em: '🛡' })}
+              ${stat('Absent', psm.absent, `${psm.unmarked} unmarked`, { em: '❌', tint: psm.absent > 0 })}
+            </div>
+            <div class="card">
+              <div class="card-h">
+                <h3>📋 Sessions (${esc(prep.rangeLabel)})</h3>
+                <button type="button" class="btn sm" data-act="qr-export-csv">📥 Export CSV</button>
+              </div>
+              <div class="tbl-wrap">
+                <table class="tbl">
+                  <thead><tr><th>Session</th><th>Batch</th><th>Date</th><th>Present</th><th>Late</th><th>Excused</th><th>Absent</th><th>Unmarked</th></tr></thead>
+                  <tbody>
+                    ${prep.rows.map(rw => `<tr>
+                      <td data-l="Session"><b>${esc(rw.name)}</b></td>
+                      <td data-l="Batch">${esc(rw.batchName)}</td>
+                      <td data-l="Date">${fmtD(rw.date)}</td>
+                      <td data-l="Present">${rw.present}</td>
+                      <td data-l="Late">${rw.late}</td>
+                      <td data-l="Excused">${rw.excused}</td>
+                      <td data-l="Absent">${rw.absent}</td>
+                      <td data-l="Unmarked">${rw.unmarked}</td>
+                    </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `<div class="card"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(prep.rangeLabel)}.</div></div>`);
+      }
 
-          bodyHtml = `
-            <div class="qh-seg">
-              <button type="button" class="qh-pill on" data-act="qh-roster-mode" data-m="daily">📋 Daily Edit</button>
-              <button type="button" class="qh-pill" data-act="qh-roster-mode" data-m="weekly">📅 Weekly View</button>
+      if (scope === 'morning') {
+        const md = APP.morningData;
+        const todayStr = iso(TODAY);
+        const curDate = (md && md.date) || todayStr;
+        const dailyRows = md ? ((md.byDateRows && md.byDateRows[curDate]) || md.rows || []) : [];
+        const hasData = dailyRows.length > 0;
+        const m = hasData ? computeMorningMetrics(dailyRows, curDate) : null;
+        const rangeLbl = period === 'today' ? fmtLong(curDate) : (period === 'week' ? `${fmtD(getWeekDays(TODAY).map(iso)[0])} – ${fmtD(getWeekDays(TODAY).map(iso)[6])} (Mon–Sun IST)` : `${monthKey} (Calendar Month)`);
+        const showRemarks = canEditMorningRemarks();
+        const mShareTxt = hasData
+          ? `🌅 *ISKCON BACE Jia Sarai*\n*Morning Programme Report*\n📅 ${rangeLbl}\n\n👥 *Present:* ${m.attended || 0} / ${m.total || dailyRows.length}\n⏰ *On Time:* ${m.onTimeCount || 0}\n🟡 *Grace:* ${m.graceCount || 0}\n⚠️ *Late:* ${m.lateCount || 0}\n❌ *Absent:* ${m.absentCount || 0}\n\n_Hare Krishna!_`
+          : '';
+
+        return head('📊 Reports', 'Morning Program Report', `Scope: Management → Morning Program · ${rangeLbl}`,
+          `<a class="btn" href="${backHref}">${backLabel}</a>`) +
+          scopeBar +
+          (hasData ? `
+            <div class="grid g4" style="margin-bottom:14px">
+              ${stat('Present', `${m.attended || 0}/${m.total || dailyRows.length}`, `${pct(m.attended || 0, m.total || 1)}% attendance`, { em: '✅' })}
+              ${stat('On Time', m.onTimeCount || 0, 'within standard', { em: '⏱️' })}
+              ${stat('Grace / Late', (m.graceCount || 0) + (m.lateCount || 0), `${m.graceCount || 0} grace · ${m.lateCount || 0} late`, { em: '🟡' })}
+              ${stat('Absent', m.absentCount || 0, 'not punched', { em: '❌', tint: (m.absentCount || 0) > 0 })}
             </div>
-            <div class="qh-seg">
-              <button type="button" class="qh-pill ${selDate === yestStr ? 'on' : ''}" data-act="qh-roster-date" data-dt="${yestStr}">Yesterday</button>
-              <button type="button" class="qh-pill ${selDate === todayStr ? 'on' : ''}" data-act="qh-roster-date" data-dt="${todayStr}">Today</button>
-              <button type="button" class="qh-pill ${selDate === tomStr ? 'on' : ''}" data-act="qh-roster-date" data-dt="${tomStr}">Tomorrow</button>
-              <input type="date" value="${selDate}" data-act="qh-roster-date-input" style="padding:5px 8px;font-size:12px;border-radius:99px">
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-h">
+                <h3>👥 Devotee Attendance (${esc(rangeLbl)})</h3>
+                <button type="button" class="btn sm" data-act="qr-export-csv">📥 Export CSV</button>
+              </div>
+              <div class="tbl-wrap">
+                <table class="tbl">
+                  <thead>
+                    <tr><th>Devotee</th><th>Time In</th><th>Status</th>${showRemarks ? '<th>Dated Remark</th>' : ''}</tr>
+                  </thead>
+                  <tbody>
+                    ${dailyRows.map(r => {
+                      const rk = r.devoteeId || _morningDevKey(r.name);
+                      const rem = showRemarks ? getMorningRemark('daily', curDate, rk) : '';
+                      return `<tr>
+                        <td data-l="Devotee"><b>${esc(r.name)}</b></td>
+                        <td data-l="Time In">${esc(r.timeIn || '—')}</td>
+                        <td data-l="Status"><span class="badge b-${r.statusTone || 'grey'}">${esc(r.status || '—')}</span></td>
+                        ${showRemarks ? `<td data-l="Dated Remark">${rem ? esc(rem) : '<span class="tiny muted">—</span>'}</td>` : ''}
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            ${cardsHtml}
-            <div class="qh-actions-grid" style="margin-top:12px">
-              <button type="button" class="btn pri" data-act="share-dept-report-photo" data-dept="${deptKey}" data-period="daily">📸 Daily Report Photo</button>
-              <button type="button" class="btn" data-act="share-dept-report-photo" data-dept="${deptKey}" data-period="weekly">📸 Weekly Report Photo</button>
-              <button type="button" class="btn" data-act="share-roster-photo" data-dept="${deptKey}">🗓️ Today + Tomorrow Photo</button>
+            <div class="card">
+              <div class="card-h"><h3>📤 Group-Safe Summary Preview</h3></div>
+              <div class="card-b">
+                <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">Group-safe output: omits individual remarks and phone numbers.</div>
+                <pre style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">${esc(mShareTxt)}</pre>
+                <button type="button" class="btn pri sm" data-act="qr-copy-chart">📋 Copy Group Text</button>
+              </div>
             </div>
-          `;
-        } else {
-          const weekDates = Array.from({ length: 7 }, (_, i) => iso(dayOff(i)));
-          bodyHtml = `
-            <div class="qh-seg">
-              <button type="button" class="qh-pill" data-act="qh-roster-mode" data-m="daily">📋 Daily Edit</button>
-              <button type="button" class="qh-pill on" data-act="qh-roster-mode" data-m="weekly">📅 Weekly View</button>
+          ` : `<div class="card"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rangeLbl)}. Upload a biometric .txt log in Morning Program first.</div></div>`);
+      }
+
+      const deptKey = scope === 'cleaning' ? 'cleaning' : 'deity';
+      const deptTitle = deptKey === 'cleaning' ? 'Cleaning' : 'Deity';
+      const rep = computeDeityPeriodReport(period, monthKey, deptKey);
+      const sm = rep.summary;
+      const previewText = buildDeityChartText(chartRange, deptKey);
+
+      return head('📊 Reports', `${deptTitle} Reports & Chart Share`, `Scope: Management → ${deptTitle} · ${rep.rangeLabel}`,
+        `<a class="btn" href="${backHref}">${backLabel}</a>`) +
+        scopeBar +
+        (rep.hasRecords ? `
+          <div class="grid g4" style="margin-bottom:14px">
+            ${stat('Assigned', `${sm.assigned}/${sm.scheduled}`, `${sm.unassigned} unassigned`, { em: '📋' })}
+            ${stat('Completed', sm.completed, 'past/today done', { em: '✅' })}
+            ${stat('Missed', sm.missed, 'not performed', { em: '❌', tint: sm.missed > 0 })}
+            ${stat('Pending', sm.pending, 'today/past open', { em: '⏳' })}
+          </div>
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-h">
+              <h3>📋 Seva Summary (${esc(rep.rangeLabel)})</h3>
+              <button type="button" class="btn sm" data-act="qr-export-csv">📥 Export CSV</button>
             </div>
-            <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">Swipe table left/right to view all 7 days. Tap status to cycle.</div>
-            <div class="qh-weekly-scroll" style="margin-bottom:12px">
-              <table class="qh-weekly-tbl">
+            <div class="tbl-wrap">
+              <table class="tbl">
                 <thead>
-                  <tr>
-                    <th>Service</th>
-                    ${weekDates.map(dt => `<th>${fullDayName(dt).slice(0, 3)}<br><span style="font-weight:500;color:var(--ink-3)">${fmtD(dt)}</span></th>`).join('')}
-                  </tr>
+                  <tr><th>Seva</th><th>Scheduled</th><th>Assigned</th><th>Unassigned</th><th>Completed</th><th>Missed</th><th>Pending</th></tr>
                 </thead>
                 <tbody>
-                  ${services.map(s => `
-                    <tr>
-                      <td>${esc(s.name)}</td>
-                      ${weekDates.map(dt => {
-                        const sl = getRosterSlot(roster, dt, s.id);
-                        const dev = sl.devotees && sl.devotees !== 'Unassigned' && sl.devotees !== '—' ? sl.devotees.split(' ')[0] : '—';
-                        const icon = sl.status === 'done' ? '✅' : sl.status === 'missed' ? '❌' : '⏳';
-                        return `<td style="cursor:pointer" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${dt}" data-s="${s.id}">
-                          <div>${icon}</div>
-                          <div style="font-size:10.5px;color:var(--ink-2);margin-top:2px">${esc(dev)}</div>
-                        </td>`;
-                      }).join('')}
-                    </tr>
-                  `).join('')}
+                  ${rep.rows.map(row => `<tr>
+                    <td data-l="Seva"><b>${esc(row.name)}</b>${row.time ? `<div class="tiny">${esc(row.time)}</div>` : ''}</td>
+                    <td data-l="Scheduled">${row.scheduled}</td>
+                    <td data-l="Assigned">${row.assigned}</td>
+                    <td data-l="Unassigned">${row.unassigned}</td>
+                    <td data-l="Completed">${row.completed}</td>
+                    <td data-l="Missed">${row.missed}</td>
+                    <td data-l="Pending">${row.pending}</td>
+                  </tr>`).join('')}
                 </tbody>
               </table>
             </div>
-            <div class="qh-actions-grid">
-              <button type="button" class="btn pri" data-act="share-dept-report-photo" data-dept="${deptKey}" data-period="weekly">📸 Weekly Report Photo</button>
-              <button type="button" class="btn" data-act="share-roster-photo" data-dept="${deptKey}">🗓️ Today + Tomorrow Photo</button>
+          </div>
+        ` : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rep.rangeLabel)}.</div></div>`) +
+        `<div class="card">
+          <div class="card-h">
+            <h3>📤 Group-Safe Chart Share Preview</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn sm ${chartRange === 'today_tomorrow' ? 'pri' : ''}" data-act="qr-chart-range" data-r="today_tomorrow">Today + Tomorrow</button>
+              <button type="button" class="btn sm ${chartRange === 'tomorrow' ? 'pri' : ''}" data-act="qr-chart-range" data-r="tomorrow">Tomorrow</button>
             </div>
-          `;
-        }
-      } else {
-        const range = APP.qhChartRange || 'today_tomorrow';
-        const deptF = APP.qhChartDept || 'both';
-        const previewText = buildSevaChartText(range, deptF);
-        bodyHtml = `
-          <div class="qh-seg">
-            <button type="button" class="qh-pill ${range === 'today' ? 'on' : ''}" data-act="qh-chart-range" data-r="today">Today</button>
-            <button type="button" class="qh-pill ${range === 'tomorrow' ? 'on' : ''}" data-act="qh-chart-range" data-r="tomorrow">Tomorrow</button>
-            <button type="button" class="qh-pill ${range === 'today_tomorrow' ? 'on' : ''}" data-act="qh-chart-range" data-r="today_tomorrow">Today + Tomorrow</button>
-            <button type="button" class="qh-pill ${range === 'weekly' ? 'on' : ''}" data-act="qh-chart-range" data-r="weekly">Weekly</button>
           </div>
-          <div class="qh-seg">
-            <button type="button" class="qh-pill ${deptF === 'both' ? 'on' : ''}" data-act="qh-chart-dept" data-d="both">🪔 + 🧹 Both</button>
-            <button type="button" class="qh-pill ${deptF === 'deity' ? 'on' : ''}" data-act="qh-chart-dept" data-d="deity">🪔 Deity Only</button>
-            <button type="button" class="qh-pill ${deptF === 'cleaning' ? 'on' : ''}" data-act="qh-chart-dept" data-d="cleaning">🧹 Cleaning Only</button>
+          <div class="card-b">
+            <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">Group-safe output: omits phone numbers, internal notes, and attendance history.</div>
+            <pre style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin:0 0 12px">${esc(previewText)}</pre>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn pri sm" data-act="qr-share-image">🖼️ Share Image</button>
+              <button type="button" class="btn sm" data-act="qr-download-image">📥 Download Image</button>
+              <button type="button" class="btn sm" data-act="qr-copy-chart">📋 Copy Text</button>
+            </div>
           </div>
-          <div class="qh-preview-box">${esc(previewText)}</div>
-          <div class="qh-actions-grid">
-            <button type="button" class="btn pri" data-act="qh-share-chart">📲 Share to WhatsApp</button>
-            <button type="button" class="btn" data-act="qh-copy-chart">📋 Copy Chart Text</button>
-            <button type="button" class="btn" data-act="share-roster-photo" data-dept="deity">📸 Deity Chart Photo</button>
-            <button type="button" class="btn" data-act="share-roster-photo" data-dept="cleaning">📸 Cleaning Chart Photo</button>
-          </div>
-        `;
-      }
-
-      return head('📊 Quick Hub', 'Reports & Seva Charts', 'Morning .txt reports, Deity & Cleaning edits, and 1-tap WhatsApp charts') +
-        tabsHtml +
-        bodyHtml;
+        </div>`;
     }
 
     /* =========================================================================
@@ -38657,19 +38839,8 @@ label {
       </div>
     </a>`;
       }
-      // Community overview stats
-      const totalDevs = allBatches.reduce((n, b) => n + batchMemberCount(b.id), 0);
-      const fuOverdue = s.fuOverdue || 0;
       return head('📖 BACE Preaching', 'Batch Hub', 'All preaching batches, contacts and outreach') +
-        `<div class="grid g6 bento-kpi-grid batch-hub-kpi-grid" style="margin-bottom:16px">
-    ${stat('Active batches', allBatches.length, 'total', { em: '🏫' })}
-    ${stat('Devotees', totalDevs, 'in batches', { em: '👥' })}
-    ${stat('Contacts', s.contacts || 0, 'total', { em: '🌱', act: 'go', r: '#/contacts' })}
-    ${stat('New contacts', s.newContacts || 0, 'this month', { em: '✨', act: 'go', r: '#/contacts' })}
-    ${stat('Follow-ups', fuOverdue, 'overdue', { em: '⏰', tint: fuOverdue > 0, act: 'go', r: '#/followups' })}
-    ${stat('Classes', DB.activities.filter(a => a.type === 'Class').length, 'scheduled', { em: '📖', act: 'go', r: '#/classes' })}
-  </div>
-  <div style="display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;padding:0 2px">
+        `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;padding:0 2px">
     <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.4px;display:flex;align-items:center;gap:6px">
       <span>📚 Levels & Batches</span>
       <span class="badge b-indigo" style="font-size:10px;padding:1px 6px">${allBatches.length} total</span>
@@ -38711,22 +38882,9 @@ label {
         }).join('')}
   </div>
   ${can('preaching') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-    <button class="btn sm pri" data-act="go" data-r="#/contacts">🌱 Contacts</button>
-    <button class="btn sm" data-act="go" data-r="#/followups">⏰ Follow-ups${fuOverdue ? `<i class="bdot">${fuOverdue}</i>` : ''}</button>
-  </div>` : ''}
-  <div class="grid g2" style="gap:14px">
-    <div style="display:flex;flex-direction:column;gap:14px">
-      ${section('🌱 Contacts & Pipeline', `<div class="list">
-        ${attnRow('var(--indigo)', s.contacts || 0, 'total contacts in pipeline', '#/contacts')}
-        ${attnRow('var(--green)', s.newContacts || 0, 'new contacts this month', '#/contacts')}
-      </div>`, `<a class="btn sm" href="#/contacts">Open →</a>`, 'preach_contacts', true)}
-    </div>
-    <div style="display:flex;flex-direction:column;gap:14px">
-      ${section('⏰ Follow-ups', `<div class="list">
-        ${attnRow('var(--danger)', fuOverdue, 'overdue follow-ups', '#/followups')}
-      </div>`, `<a class="btn sm" href="#/followups">Open →</a>`, 'preach_fus', true)}
-    </div>
-  </div>`;
+    <button class="btn sm pri" data-act="go" data-r="#/contacts">🌱 Contacts (${s.contacts || 0})</button>
+    <button class="btn sm" data-act="go" data-r="#/followups">⏰ Follow-ups${(s.fuOverdue || 0) ? ` (${s.fuOverdue} overdue)` : ''}</button>
+  </div>` : ''}`;
     }
 
     function renderMentorshipHierarchyTree() {
@@ -43916,7 +44074,7 @@ label {
           case 'att': return guard('management', viewAttendance);
           case 'accounts': return guard('management', viewAccountsPage);
           case 'dept-reports': return guard('reports', viewDeptReports);
-          case 'quick-reports': return guard('management', viewQuickReports);
+          case 'quick-reports': return (can('reports') || can('management')) ? viewQuickReports() : guard('reports', viewQuickReports);
           case 'inventory': return guard('inventory', viewInventory);
           case 'sops': return viewSops();
           case 'actions': return viewAssign();
@@ -44049,8 +44207,7 @@ label {
       </div>
       ${globalTodayPanel()}
     </div>
-    ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}
-    <button class="mobile-today-btn" data-act="open-mobile-today">⚡ Today's Updates</button>`;
+    ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}`;
       document.body.classList.toggle('mobile-today-open', !!APP.mobileTodayOpen);
       const newDrawerBody = document.querySelector('.drawer .modal-b');
       if (newDrawerBody && prevDrawerScroll > 0) {
@@ -47889,7 +48046,213 @@ label {
           DB.notifications.unshift({ id: uid('n'), em: '👍', title: 'Report approved', body: (dept(r.dept)?.name || batch(r.batch)?.name) + ' report approved', date: iso(TODAY), read: false, cat: 'Management' });
           logAudit('Report approved', dept(r.dept)?.name || batch(r.batch)?.name); toast('Report approved'); render(); break
         }
-        case 'dept-report-range': stop(); go('#/dept-reports'); break;
+        case 'dept-report-range': stop(); {
+          const dId = t.dataset.id;
+          if (dId === 'dp3' || dId === 'dp8') {
+            APP.qrScope = dId === 'dp8' ? 'cleaning' : 'deity';
+            APP.qrPeriod = APP.qrPeriod || 'week';
+            go('#/quick-reports');
+          } else {
+            go('#/dept-reports');
+          }
+          break;
+        }
+        case 'open-deity-reports': stop(); {
+          APP.qrScope = 'deity';
+          APP.qrPeriod = APP.qrPeriod || 'week';
+          go('#/quick-reports');
+          break;
+        }
+        case 'open-deity-share-chart': stop(); {
+          APP.qrScope = 'deity';
+          APP.qrPeriod = 'today';
+          APP.qrChartRange = 'today_tomorrow';
+          go('#/quick-reports');
+          break;
+        }
+        case 'open-cleaning-reports': stop(); {
+          APP.qrScope = 'cleaning';
+          APP.qrPeriod = APP.qrPeriod || 'week';
+          go('#/quick-reports');
+          break;
+        }
+        case 'open-cleaning-share-chart': stop(); {
+          APP.qrScope = 'cleaning';
+          APP.qrPeriod = 'today';
+          APP.qrChartRange = 'today_tomorrow';
+          go('#/quick-reports');
+          break;
+        }
+        case 'qr-scope': stop(); {
+          APP.qrScope = t.dataset.s || 'deity';
+          render();
+          break;
+        }
+        case 'qr-period': stop(); {
+          APP.qrPeriod = t.dataset.p || 'week';
+          render();
+          break;
+        }
+        case 'qr-chart-range': stop(); {
+          APP.qrChartRange = t.dataset.r || 'today_tomorrow';
+          render();
+          break;
+        }
+        case 'qr-copy-chart': stop(); {
+          const sc = APP.qrScope || 'deity';
+          let txt = '';
+          if (sc === 'devotees') {
+            if (!can('directory')) { toast('Not authorized to export directory', '⚠️'); break; }
+            const devs = (DB.devotees || []).filter(d => !isBaceAdminEmail(d.email));
+            const csvRows = [
+              ['Name', 'Status', 'Level', 'Batch', 'Department'],
+              ...devs.map(d => [d.name, d.status || '—', d.level || 0, d.batch ? (batch(d.batch)?.name || '') : '', d.dept ? (dept(d.dept)?.name || '') : ''])
+            ];
+            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = encodeURI(csv);
+            a.download = `BACE_Devotees_${iso(TODAY)}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            toast('Directory CSV exported (contacts omitted)!', '📥');
+            break;
+          }
+          if (sc === 'preaching') {
+            const prep = computePreachingPeriodReport(p, mKey, APP.qrPreachBatch || '');
+            const csvRows = [
+              ['Session', 'Batch', 'Date', 'Present', 'Late', 'Excused', 'Absent', 'Unmarked'],
+              ...prep.rows.map(rw => [rw.name, rw.batchName, rw.date, rw.present, rw.late, rw.excused, rw.absent, rw.unmarked])
+            ];
+            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = encodeURI(csv);
+            a.download = `BACE_Preaching_${p === 'month' ? mKey : iso(TODAY)}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            toast('Preaching report CSV exported!', '📥');
+            break;
+          }
+          if (sc === 'morning') {
+            const md = APP.morningData;
+            const curDate = (md && md.date) || iso(TODAY);
+            const dailyRows = md ? ((md.byDateRows && md.byDateRows[curDate]) || md.rows || []) : [];
+            const m = dailyRows.length ? computeMorningMetrics(dailyRows, curDate) : null;
+            txt = m ? `🌅 *ISKCON BACE Jia Sarai*\n*Morning Programme Report*\n📅 ${fmtLong(curDate)}\n\n👥 *Present:* ${m.attended || 0} / ${m.total || dailyRows.length}\n⏰ *On Time:* ${m.onTimeCount || 0}\n🟡 *Grace:* ${m.graceCount || 0}\n⚠️ *Late:* ${m.lateCount || 0}\n❌ *Absent:* ${m.absentCount || 0}\n\n_Hare Krishna!_` : '';
+          } else {
+            txt = buildDeityChartText(APP.qrChartRange || 'today_tomorrow', sc === 'cleaning' ? 'cleaning' : 'deity');
+          }
+          if (txt && navigator.clipboard) {
+            navigator.clipboard.writeText(txt).then(() => toast('Group-safe chart copied!', '📋')).catch(() => toast('Copy failed', '⚠️'));
+          }
+          break;
+        }
+        case 'qr-share-image': stop(); {
+          const sc = APP.qrScope || 'deity';
+          const dk = sc === 'cleaning' ? 'cleaning' : 'deity';
+          const p = APP.qrPeriod || 'week';
+          if (p === 'today' || APP.qrChartRange === 'today_tomorrow') {
+            shareRosterPhotoDirectly(dk);
+          } else {
+            shareDeptReportPhotoDirectly(dk, p === 'month' ? 'monthly' : 'weekly');
+          }
+          break;
+        }
+        case 'qr-download-image': stop(); {
+          const sc = APP.qrScope || 'deity';
+          const dk = sc === 'cleaning' ? 'cleaning' : 'deity';
+          const p = APP.qrPeriod || 'week';
+          const mKey = APP.qrMonth || iso(TODAY).slice(0, 7);
+          const canvas = (p === 'today')
+            ? generateRosterCanvas(dk)
+            : generateDeptReportCanvas(dk, p === 'month' ? 'monthly' : 'weekly');
+          if (canvas) {
+            const a = document.createElement('a');
+            a.download = `BACE_${dk === 'cleaning' ? 'Cleaning' : 'Deity'}_${p === 'month' ? mKey : iso(TODAY)}.png`;
+            a.href = canvas.toDataURL('image/png');
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            toast('Chart image downloaded!', '📥');
+          }
+          break;
+        }
+        case 'qr-export-csv': stop(); {
+          const sc = APP.qrScope || 'deity';
+          const p = APP.qrPeriod || 'week';
+          const mKey = APP.qrMonth || iso(TODAY).slice(0, 7);
+          if (sc === 'devotees') {
+            if (!can('directory')) { toast('Not authorized to export directory', '⚠️'); break; }
+            const devs = (DB.devotees || []).filter(d => !isBaceAdminEmail(d.email));
+            const csvRows = [
+              ['Name', 'Status', 'Level', 'Batch', 'Department'],
+              ...devs.map(d => [d.name, d.status || '—', d.level || 0, d.batch ? (batch(d.batch)?.name || '') : '', d.dept ? (dept(d.dept)?.name || '') : ''])
+            ];
+            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = encodeURI(csv);
+            a.download = `BACE_Devotees_${iso(TODAY)}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            toast('Directory CSV exported (contacts omitted)!', '📥');
+            break;
+          }
+          if (sc === 'preaching') {
+            const prep = computePreachingPeriodReport(p, mKey, APP.qrPreachBatch || '');
+            const csvRows = [
+              ['Session', 'Batch', 'Date', 'Present', 'Late', 'Excused', 'Absent', 'Unmarked'],
+              ...prep.rows.map(rw => [rw.name, rw.batchName, rw.date, rw.present, rw.late, rw.excused, rw.absent, rw.unmarked])
+            ];
+            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = encodeURI(csv);
+            a.download = `BACE_Preaching_${p === 'month' ? mKey : iso(TODAY)}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            toast('Preaching report CSV exported!', '📥');
+            break;
+          }
+          if (sc === 'morning') {
+            const md = APP.morningData;
+            const curDate = (md && md.date) || iso(TODAY);
+            const dailyRows = md ? ((md.byDateRows && md.byDateRows[curDate]) || md.rows || []) : [];
+            const csvRows = [
+              ['Devotee', 'Time In', 'Status', 'Dated Remark'],
+              ...dailyRows.map(r => [r.name, r.timeIn || '—', r.status || '—', getMorningRemark('daily', curDate, r.devoteeId || _morningDevKey(r.name))])
+            ];
+            const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = encodeURI(csv);
+            a.download = `BACE_Morning_${curDate}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            toast('Morning report CSV exported!', '📥');
+            break;
+          }
+          const dk = sc === 'cleaning' ? 'cleaning' : 'deity';
+          const rep = computeDeityPeriodReport(p, mKey, dk);
+          const csvRows = [
+            ['Seva', 'Time', 'Scheduled', 'Assigned', 'Unassigned', 'Completed', 'Missed', 'Pending'],
+            ...rep.rows.map(r => [r.name, r.time, r.scheduled, r.assigned, r.unassigned, r.completed, r.missed, r.pending])
+          ];
+          const csv = 'data:text/csv;charset=utf-8,' + csvRows.map(rw => rw.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+          const a = document.createElement('a');
+          a.href = encodeURI(csv);
+          a.download = `BACE_${dk === 'cleaning' ? 'Cleaning' : 'Deity'}_${p === 'month' ? mKey : iso(TODAY)}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          toast('Report CSV exported!', '📥');
+          break;
+        }
+        case 'edit-morning-daily-remark': stop(); {
+          const devKey = t.dataset.dev || '';
+          const devName = t.dataset.name || 'Devotee';
+          const dt = t.dataset.dt || iso(TODAY);
+          if (!canEditMorningRemarks(devKey)) { toast('Not authorized to edit remarks', '⚠️'); break; }
+          const curVal = getMorningRemark('daily', dt, devKey);
+          const nextVal = window.prompt(`Dated remark for ${devName} (${fmtD(dt)}):\n(Leave blank to clear)`, curVal);
+          if (nextVal !== null) {
+            setMorningRemark('daily', dt, devKey, nextVal.trim());
+            toast(nextVal.trim() ? 'Dated remark saved' : 'Dated remark cleared', '📝');
+            render();
+          }
+          break;
+        }
         case 'open-budget':
         case 'edit-budget': stop(); openBudgetForm(t.dataset.kind || 'batch', id || t.dataset.id); break;
         case 'save-budget': {
@@ -48532,6 +48895,8 @@ label {
       const a = t.dataset.act;
       switch (a) {
         case 'side-filter-batch': { APP.sideDevFilterBatch = t.value; render(); break }
+        case 'qr-month': { APP.qrMonth = t.value || iso(TODAY).slice(0, 7); render(); break }
+        case 'qr-preach-batch': { APP.qrPreachBatch = t.value || ''; render(); break }
         case 'qh-roster-date-input': { APP.qhRosterDate = t.value || iso(TODAY); render(); break }
         case 'qh-roster-dev': {
           const deptK = t.dataset.dept || 'deity';
