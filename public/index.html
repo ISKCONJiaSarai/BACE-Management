@@ -31398,9 +31398,9 @@ label {
           </div>
         </div>
         <div class="morning-top-actions">
-          <button class="btn sm" data-act="clear-morning-data" title="Clear all loaded data to upload a fresh file" style="color:var(--danger);border-color:var(--danger-soft)">
+          ${can('admin') ? `<button class="btn sm" data-act="clear-morning-data" title="Clear all loaded data to upload a fresh file" style="color:var(--danger);border-color:var(--danger-soft)">
             🗑️ Clear Data
-          </button>
+          </button>` : ''}
           <button class="btn sm" data-act="trigger-morning-csv" title="Upload a new biometric .txt file">
             ${ic('upload')} Upload New File
           </button>
@@ -31548,6 +31548,12 @@ label {
           <span style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px">👥 Devotee Check-in Records (${rows.length})</span>
           <button type="button" class="btn sm ghost" style="font-size:11.5px;padding:3px 8px;font-weight:600;pointer-events:none">${APP.morningTableCollapsed ? 'Show Table ▼' : 'Hide Table ▲'}</button>
         </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" class="btn sm ${!filterSt && !activeBucket ? 'pri' : ''}" data-act="morning-filter-status" data-s="">All (${m.total})</button>
+          <button type="button" class="btn sm ${filterSt === 'Absent' ? 'pri' : ''}" data-act="morning-filter-status" data-s="Absent">❌ Absent (${m.absentCount})</button>
+          <button type="button" class="btn sm ${filterSt === 'Late' ? 'pri' : ''}" data-act="morning-filter-status" data-s="Late">⚠️ Late (${m.lateCount || 0})</button>
+        </div>
+
         <!-- Devotee Rows Table (Desktop View) -->
         <div class="tbl-wrap morning-desktop-table" id="morning-report-table" style="${APP.morningTableCollapsed ? 'display:none' : ''}">
           <table class="tbl">
@@ -35200,7 +35206,7 @@ label {
               ${days.map(d => {
           const isCur = d === todayStr;
           const dName = fullDayName(d);
-          return `<th${isCur ? ' style="background:var(--saffron-soft);color:var(--saffron);font-weight:700"' : ''}>${dName}${isCur ? ' (Today)' : ''}</th>`;
+          return `<th style="cursor:pointer;${isCur ? 'background:var(--saffron-soft);color:var(--saffron);font-weight:700' : ''}" onclick="APP.rosterViewMode['${deptKey}']='single-day';window.setSingleDayDate('${deptKey}','${d}');" title="Open ${dName} in Daily editor">${dName}${isCur ? ' (Today)' : ''}</th>`;
         }).join('')}
             </tr>
           </thead>
@@ -47106,6 +47112,10 @@ label {
           break;
         }
         case 'clear-morning-data': stop(); {
+          if (!can('admin')) {
+            toast('Admin permission required to clear attendance data', '⚠️');
+            break;
+          }
           if (!confirm('⚠️ Are you sure you want to permanently clear all stored biometric attendance records from both this device and MongoDB? This cannot be undone.')) {
             break;
           }
