@@ -16690,19 +16690,11 @@
       .dash-bento-side-stack {
         width: 100% !important;
       }
-      .dash-bento-grid[data-active-tab="mgmt"] .dash-bento-preach {
-        display: none !important;
-      }
-      .dash-bento-grid[data-active-tab="mgmt"] .dash-bento-mgmt {
-        display: flex !important;
-        order: 1 !important;
-      }
-      .dash-bento-grid[data-active-tab="preach"] .dash-bento-mgmt {
-        display: none !important;
-      }
+      .dash-bento-grid[data-active-tab="mgmt"] .dash-bento-preach,
+      .dash-bento-grid[data-active-tab="mgmt"] .dash-bento-mgmt,
+      .dash-bento-grid[data-active-tab="preach"] .dash-bento-mgmt,
       .dash-bento-grid[data-active-tab="preach"] .dash-bento-preach {
-        display: flex !important;
-        order: 1 !important;
+        display: none !important;
       }
       .dash-bento-grid .dash-bento-side-stack {
         display: flex !important;
@@ -16714,6 +16706,28 @@
       .dash-bento-preach .dash-hub-card {
         min-height: auto !important;
       }
+    }
+
+    .mob-dash-drawer {
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      transition: max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, margin-top 0.24s ease;
+      margin-top: 0;
+    }
+    .mob-dash-drawer.is-open {
+      max-height: 440px;
+      opacity: 1;
+      margin-top: 10px;
+    }
+    .mob-dash-drawer-panel {
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border-radius: 16px;
+      background: var(--paper-card);
+      border: 1px solid var(--line);
+      box-shadow: var(--sh-1);
     }
 
     /* Bento Hub Cards Tactile Depth */
@@ -24561,6 +24575,7 @@
       }).join('');
 
       const mobTab = APP.mobDashTab || 'mgmt';
+      const mobOpen = APP.mobDashOpen || '';
 
       const ashramPulseHtml = `
       <div class="ashram-pulse-row hide-desktop">
@@ -24603,9 +24618,19 @@
     `;
 
       const mobSegmentBarHtml = `
-      <div class="mobile-dash-segment-bar hide-desktop">
-        <button type="button" class="dash-seg-btn ${mobTab === 'mgmt' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="mgmt">🛕 Management</button>
-        <button type="button" class="dash-seg-btn ${mobTab === 'preach' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="preach">📖 Preaching</button>
+      <div class="hide-desktop" style="margin-bottom:6px">
+        <div class="mobile-dash-segment-bar">
+          <button type="button" class="dash-seg-btn ${mobOpen === 'mgmt' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="mgmt">🛕 Management</button>
+          <button type="button" class="dash-seg-btn ${mobOpen === 'preach' ? 'active' : ''}" data-act="switch-mob-dash" data-tab="preach">📖 Preaching</button>
+        </div>
+        <div id="mobDashDrawer" class="mob-dash-drawer ${mobOpen ? 'is-open' : ''}">
+          <div class="mob-dash-drawer-panel" data-panel="mgmt" style="display:${mobOpen === 'mgmt' ? 'flex' : 'none'}">
+            ${deptButtonsHtml}
+          </div>
+          <div class="mob-dash-drawer-panel" data-panel="preach" style="display:${mobOpen === 'preach' ? 'flex' : 'none'}">
+            ${levelButtonsHtml}
+          </div>
+        </div>
       </div>
     `;
 
@@ -43821,11 +43846,17 @@ label {
         case 'switch-mob-dash': {
           stop();
           const tab = t.dataset.tab || 'mgmt';
+          APP.mobDashOpen = (APP.mobDashOpen === tab) ? '' : tab;
           APP.mobDashTab = tab;
-          const quad = document.querySelector('.dash-bento-grid, .dash-quad-grid');
-          if (quad) quad.dataset.activeTab = tab;
+          const drawer = document.getElementById('mobDashDrawer');
+          if (drawer) {
+            drawer.querySelectorAll('.mob-dash-drawer-panel').forEach(p => {
+              p.style.display = (p.dataset.panel === APP.mobDashOpen) ? 'flex' : 'none';
+            });
+            drawer.classList.toggle('is-open', !!APP.mobDashOpen);
+          }
           document.querySelectorAll('.dash-seg-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.tab === tab);
+            b.classList.toggle('active', b.dataset.tab === APP.mobDashOpen);
           });
           break
         }
