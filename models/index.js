@@ -11,6 +11,7 @@ const Camp = require('./Camp');
 const Outing = require('./Outing');
 const NectarQuote = require('./NectarQuote');
 const Notification = require('./Notification');
+const Notice = require('./Notice');
 
 module.exports = {
   Devotee,
@@ -25,6 +26,7 @@ module.exports = {
   Camp,
   Outing,
   NectarQuote,
-  Notification
+  Notification,
+  Notice
 };
 
