@@ -22567,7 +22567,7 @@
           ]
         },
         {
-          t: 'Preaching', r: '#/preaching', m: 'preaching', children: [
+          t: 'Teaching', r: '#/preaching', m: 'preaching', children: [
             { t: 'Batch Hub', em: '🏫', r: '#/preaching', m: 'preaching' },
             { t: 'Contacts & Pipeline', em: '🌱', r: '#/contacts', m: 'preaching' },
             { t: 'Follow-ups', em: '⏰', r: '#/followups', m: 'preaching' },
@@ -22575,6 +22575,7 @@
             { t: 'Batch Attendance', em: '✅', r: '#/batch-attendance', m: 'preaching' }
           ]
         },
+        { t: 'Reports', r: '#/quick-reports', m: 'reports' },
         { t: 'Devotees', r: '#/devotees', m: 'directory' },
         { t: 'Calendar', r: '#/calendar', m: 'calendar' },
       ];
@@ -22593,7 +22594,7 @@
         if (seg === 'preaching') return preachRoutes.includes(route);
         if (seg === 'care') return careRoutes.includes(route);
         if (seg === 'calendar') return route === 'calendar';
-        if (seg === 'reports') return route === 'reports';
+        if (seg === 'reports' || seg === 'quick-reports') return route === 'reports' || route === 'quick-reports';
         return false;
       }
       function isChildActive(r) {
@@ -26237,7 +26238,7 @@
         <a class="li click" href="#/batch/${d.batch || ''}"><span class="badge b-indigo">📖 Preaching</span><span class="grow"><span class="t">${esc(batch(d.batch)?.name || 'No batch')}</span><span class="d">First contact ${fmtD(d.firstContact)} via ${esc(d.source)}</span></span></a>
         <a class="li click" href="#/group/${d.careGroup || ''}"><span class="badge b-green">❤️ Care</span><span class="grow"><span class="t">${esc(group(d.careGroup)?.name || 'No group')}</span><span class="d">Facilitator ${esc(nameOf(d.facilitator))}</span></span></a>
       </div>`, '', true)}
-      ${collSection('dv-att-' + d.id, '📊 Attendance', '<div class="card-b">' + donut(getDevoteeRealAttendance(d).overall, 'Overall attendance across classes, seva and the morning programme.') + '</div>', '', true)}
+      ${can('reports') ? collSection('dv-att-' + d.id, '📊 Attendance', `<div class="card-b"><div class="tiny" style="color:var(--ink-2);margin-bottom:10px">View detailed attendance records in the central Reports page or the Attendance tab.</div><a class="btn sm" href="#/quick-reports" data-act="qr-scope" data-s="morning">Open Reports →</a></div>`, '', true) : ''}
       ${d.history.length ? collSection('dv-history-' + d.id, '🕐 History retained', `<div class="list">${d.history.map(h => `<div class="li"><span class="grow"><span class="t">${esc(h.from)} → ${esc(h.to)}</span><span class="d">${fmtD(h.date)} · ${esc(h.type)} change</span></span></div>`).join('')}</div>`, '', false) : ''}
      </div></div>`;
 
@@ -30327,21 +30328,29 @@ label {
           }
         }
         text = (text || '').replace(/^\uFEFF/, '').trim();
-        // Retrieve previous text so previous uploads & sessions are NEVER cleared or overwritten
-        const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
-        const mergedText = mergeBiometricTexts(prevText, text);
-        const parsed = parseMorningCSV(mergedText);
-        if (parsed && parsed.rows && parsed.rows.length) {
-          APP.morningData = parsed;
-          APP.morningView = 'csv';
-          try {
-            localStorage.setItem('bace_morning_text', mergedText);
-            localStorage.setItem('bace_morning_date', parsed.date || iso(TODAY));
-          } catch (e) { }
-          saveMorningAttendanceToDB(false);
-          syncMorningAttendanceToBackend(mergedText, parsed);
-          const sessionCount = parsed.availableDates ? parsed.availableDates.length : 1;
-          toast(`Saved & merged ${parsed.rows.length} devotee check-ins across ${sessionCount} sessions! Stored permanently to MongoDB.`, '🌅');
+        const previewParsed = parseMorningCSV(text);
+        if (previewParsed && previewParsed.rows && previewParsed.rows.length) {
+          const seen = new Set();
+          let dupCount = 0;
+          const unmatched = [];
+          let matched = 0;
+          previewParsed.rows.forEach(r => {
+            const k = (r.devoteeId || r.name || '').toLowerCase().trim();
+            if (k && seen.has(k)) dupCount++;
+            if (k) seen.add(k);
+            if (r.devoteeId) matched++;
+            else unmatched.push(r.name || 'Unknown');
+          });
+          APP.morningImportPreview = {
+            rawText: text,
+            fileName: file.name || 'biometric.txt',
+            dates: previewParsed.availableDates || [previewParsed.date || iso(TODAY)],
+            totalRows: previewParsed.rows.length,
+            matchedCount: matched,
+            unmatchedNames: unmatched,
+            duplicateCount: dupCount
+          };
+          APP.modal = 'morning-import-preview';
           render();
         } else {
           toast('Could not parse devotee check-ins. Please ensure the file contains Name and DateTime columns.', '⚠️');
@@ -39035,9 +39044,6 @@ label {
       ${section('✨ Events & special programmes', events.length ? `<div class="tbl-wrap">${actTable(events)}</div>${allBatchEvents.length > events.length ? `<div class="tiny muted" style="padding:10px 14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center"><span>Showing ${events.length} upcoming event${events.length !== 1 ? 's' : ''}</span><a href="#/classes" style="color:var(--accent);text-decoration:none;font-weight:600">View all ${allBatchEvents.length} events in archive →</a></div>` : ''}`
           : emptyState('No upcoming events', 'There are no upcoming events scheduled for this batch.' + (allBatchEvents.length ? ` (${allBatchEvents.length} past event${allBatchEvents.length !== 1 ? 's' : ''} in archive)` : ''), ownsBatch(b.id) ? `<button class="btn pri" data-act="open-schedule" data-batch="${b.id}" data-type="Event">Create event</button>` : ''),
           ownsBatch(b.id) ? `<button class="btn sm pri" data-act="open-schedule" data-batch="${b.id}" data-type="Event">${ic('plus')}Create event</button>` : null, 'batch_events', false)}
-      ${section('📊 Class attendance trend', trend.length ? `<div class="card-b">${lineChart(trend, { unit: '%', color: 'var(--indigo)' })}
-        <div class="tiny" style="margin-top:8px">Hover a point for present / absent / total for that class</div></div>`
-            : emptyState('No attendance yet', 'The trend appears once classes are held and attendance is marked.', ''), '', 'batch_trend', false)}
       ${(() => {
           if (!m.members.length) {
             return section(`👥 Members <span class="badge b-grey" style="font-size:11.5px;padding:2px 8px;font-weight:600;vertical-align:middle;margin-left:6px">0</span>`,
@@ -39262,6 +39268,7 @@ label {
         ownsBatch(b.id) ? `
       ${canImportCsv(b.id) ? `<button class="btn" data-act="open-import-csv" data-batch="${b.id}" style="margin-right:6px">${ic('upload')}Import CSV</button>` : ''}
       <button class="btn" data-act="edit-batch" data-id="${b.id}">${ic('edit')}Edit batch</button>
+      <button class="btn" data-act="open-batch-report" data-id="${b.id}">📊 View report</button>
       <button class="btn" data-act="go-batch-attendance" data-b="${b.id}">✅ Attendance</button>
       <button class="btn" data-act="open-schedule" data-batch="${b.id}" data-type="Event">✨ Create event</button>
       <button class="btn pri" data-act="open-schedule" data-batch="${b.id}" data-type="Class">${ic('plus')}Schedule class</button>` : null) +
@@ -41481,7 +41488,7 @@ label {
        📅 CALENDAR
        ========================================================================= */
     function viewCalendar() {
-      const defaultCalView = 'week';
+      const defaultCalView = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'day' : 'week';
       const view = APP.filters.calView || defaultCalView;
       const off = APP.filters.calOff || 0;
       const selDateStr = APP.filters.calSelectedDate || iso(TODAY);
@@ -43808,6 +43815,7 @@ label {
       if (m === 'delete-devotee-modal') return deleteDevoteeModal();
       if (m === 'import-csv') return importCsvModal();
       if (m === 'noticeboard-form') return noticeboardModal();
+      if (m === 'morning-import-preview') return morningImportPreviewModal();
       if (typeof m === 'string') return '';
       if (m.kind === 'activity') return activityModal(m.id);
       if (m.kind === 'contact') return contactDrawer(m.id);
@@ -43817,6 +43825,28 @@ label {
       if (m.kind === 'list') return listModal();
       if (m.kind === 'outing') return outingModal(m.outing);
       return '';
+    }
+
+    function morningImportPreviewModal() {
+      const pv = APP.morningImportPreview;
+      if (!pv) return '';
+      const dateSpan = pv.dates.length > 1 ? `${fmtD(pv.dates[0])} – ${fmtD(pv.dates[pv.dates.length - 1])} (${pv.dates.length} days)` : fmtLong(pv.dates[0]);
+      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:500px">
+        <div class="modal-h"><h3>📂 Preview Biometric Log</h3><button class="icon-btn" data-act="close-scrim">${ic('x')}</button></div>
+        <div class="modal-b" style="display:flex;flex-direction:column;gap:10px">
+          <div class="tiny" style="color:var(--ink-2)">File: <b>${esc(pv.fileName)}</b> · Existing manual edits and dated remarks will be preserved.</div>
+          <div class="grid g2" style="gap:8px">
+            <div class="stat"><div class="lbl">Detected Date(s)</div><div class="val" style="font-size:15px">${esc(dateSpan)}</div></div>
+            <div class="stat"><div class="lbl">Matched Devotees</div><div class="val" style="font-size:15px;color:var(--green)">${pv.matchedCount} / ${pv.totalRows}</div></div>
+          </div>
+          ${pv.duplicateCount ? `<div class="note" style="border-left-color:var(--amber)">⚠️ <b>${pv.duplicateCount}</b> duplicate punch row(s) detected in file.</div>` : ''}
+          ${pv.unmatchedNames.length ? `<div class="note" style="border-left-color:var(--danger)"><b>Unmatched (${pv.unmatchedNames.length}):</b> ${esc(pv.unmatchedNames.slice(0, 8).join(', '))}${pv.unmatchedNames.length > 8 ? ` +${pv.unmatchedNames.length - 8} more` : ''}</div>` : ''}
+        </div>
+        <div class="modal-f">
+          <button type="button" class="btn" data-act="close-scrim">Cancel</button>
+          <button type="button" class="btn pri" data-act="confirm-morning-import">✅ Confirm &amp; Load Log</button>
+        </div>
+      </div></div>`;
     }
 
     /* ---------------- openers ---------------- */
@@ -45139,6 +45169,35 @@ label {
         case 'toast': toast(t.dataset.msg || 'Saved'); break;
         case 'install-hint': toast('Use your browser menu → Add to Home Screen', '📱'); break;
         /* ---- openers ---- */
+        case 'open-batch-report': stop(); {
+          APP.qrScope = 'preaching';
+          APP.qrPreachBatch = t.dataset.id || '';
+          go('#/quick-reports');
+          break;
+        }
+        case 'confirm-morning-import': stop(); {
+          const pv = APP.morningImportPreview;
+          if (!pv || !pv.rawText) { APP.modal = ''; render(); break; }
+          const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
+          const mergedText = mergeBiometricTexts(prevText, pv.rawText);
+          const parsed = parseMorningCSV(mergedText);
+          if (parsed && parsed.rows && parsed.rows.length) {
+            APP.morningData = parsed;
+            APP.morningView = 'csv';
+            try {
+              localStorage.setItem('bace_morning_text', mergedText);
+              localStorage.setItem('bace_morning_date', parsed.date || iso(TODAY));
+            } catch (e) { }
+            saveMorningAttendanceToDB(false);
+            syncMorningAttendanceToBackend(mergedText, parsed);
+            const sessionCount = parsed.availableDates ? parsed.availableDates.length : 1;
+            toast(`Saved & merged ${parsed.rows.length} devotee check-ins across ${sessionCount} sessions!`, '🌅');
+          }
+          APP.morningImportPreview = null;
+          APP.modal = '';
+          render();
+          break;
+        }
         case 'open-batch-facilitators': stop(); {
           const bid = t.dataset.id || t.dataset.arg || APP.filters.repBatch || DB.batches[0]?.id;
           showBatchFacilitatorsModal(bid);
