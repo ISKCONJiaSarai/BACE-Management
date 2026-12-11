@@ -26737,10 +26737,27 @@
         ? activeList.map(deptTile).join('')
         : '<div style="padding:24px;text-align:center;color:var(--ink-3)">No active departments found. <button class="btn sm pri" data-act="add-dept" style="margin-left:8px">+ Add Department</button></div>';
 
+      const myDeptObj = (APP.user.dept && dept(APP.user.dept)) || activeList.find(d => d.head === APP.user.devotee || d.incharge === APP.user.devotee);
+      const next7Acts = (DB.activities || []).filter(x => x.date >= iso(TODAY) && x.date <= iso(dayOff(7)) && x.type !== 'Task');
+      const mgmtFocusBanner = (myDeptObj || next7Acts.length) ? `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-h">
+            <h3>🛕 ${myDeptObj ? 'My Department & Next Seven Days' : 'Next Seven Days'}</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${myDeptObj ? `<a class="btn sm pri" href="#/dept/${myDeptObj.id}">Open ${esc(myDeptObj.name)} →</a>` : ''}
+              ${can('assign') ? `<a class="btn sm" href="#/assign">Assign / schedule</a>` : ''}
+            </div>
+          </div>
+          <div class="card-b" style="padding:10px 14px">
+            <div class="tiny" style="color:var(--ink-2)"><b>${next7Acts.length}</b> scheduled department ${next7Acts.length === 1 ? 'activity' : 'activities'} in the next 7 days · <b>${s.unfilled || 0}</b> open seva slots</div>
+          </div>
+        </div>` : '';
+
       return head('🛕 BACE Management', 'Dept Hub', 'Manage your departments — open any dashboard, or add, edit, and remove departments',
         `<button class="btn pri" data-act="add-dept">${ic('plus')}Add Department</button>` +
         (can('assign') ? `<button class="btn" data-act="open-assign" data-type="Seva">📋 Assign Seva</button>` : '') +
         `<button class="btn" data-act="go" data-r="#/sops">📘 SOPs</button>`) +
+        mgmtFocusBanner +
         `<div class="grid g4 bento-kpi-grid g-dept-kpis" style="margin-bottom:18px">
     ${stat('Departments', activeList.length, 'active', { em: '🏛️' })}
     ${stat('Sevaites', tot.vol, 'in seva', { em: '🛠', act: 'go', r: '#/assign' })}
@@ -37302,19 +37319,31 @@ label {
         members.sort((a, b) => (order[cur(a.id)] || 5) - (order[cur(b.id)] || 5) || (a.name || '').localeCompare(b.name || ''));
       }
 
+      const reviewedCount = allMembers.length - unmarked;
       return section(`📖 ${esc(batch(bid).name)} attendance`, `
    <div class="toolbar att-toolbar">
      <div class="att-toolbar-row">
-       <select class="att-select" data-act="att-batch">${activeBatches().map(b => `<option value="${b.id}" ${b.id === bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
-       <select class="att-select" data-act="att-class">${classes.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)} — ${fmtD(c.date)}</option>`).join('') || '<option value="">No classes</option>'}</select>
+       <select class="att-select" data-act="att-batch" aria-label="Select batch">${activeBatches().map(b => `<option value="${b.id}" ${b.id === bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
+       <select class="att-select" data-act="att-class" aria-label="Select session">${classes.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)} — ${fmtD(c.date)}</option>`).join('') || '<option value="">No session to mark</option>'}</select>
      </div>
-     <div class="att-toolbar-row att-actions-row">
-       <button class="btn sm pri" data-act="save-attendance">${ic('check')}Save attendance</button>
-       <button class="btn sm" data-act="start-quick-att" data-ref="${cid}" data-b="${bid}" style="background:var(--saffron-soft);color:var(--saffron);border-color:rgba(255,122,0,0.35);font-weight:700">⚡ Quick Attendance Swiper</button>
-       <button class="btn sm" data-act="mark-all" data-ref="${cid}" data-b="${bid}" title="Mark all members as Present">Mark all present</button>
-       <button class="btn sm" data-act="mark-unmarked-absent" data-ref="${cid}" data-b="${bid}" style="border-color:rgba(220,53,69,0.3);color:var(--danger);background:rgba(220,53,69,0.06)" title="Mark all remaining unmarked members as absent">✗ Mark unmarked as absent</button>
-       <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Event">✨ Create event</button>
-       <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Class" style="border-color:var(--indigo-soft);color:var(--indigo)">${ic('plus')}Schedule class</button>
+     <div class="att-toolbar-row att-actions-row" style="align-items:center">
+       ${cid ? `
+         <button class="btn sm pri" data-act="start-quick-att" data-ref="${cid}" data-b="${bid}" style="white-space:nowrap">⚡ Quick Attendance</button>
+         <a class="btn sm" href="#/batch-attendance" onclick="document.querySelector('.att-list-wrap, .tbl-wrap')?.scrollIntoView({behavior:'smooth'});return false;" style="white-space:nowrap">📋 Use list</a>
+         <button class="btn sm pri" data-act="save-attendance" style="white-space:nowrap">${ic('check')}Save (${reviewedCount}/${allMembers.length})</button>
+         <details style="position:relative;display:inline-block">
+           <summary class="btn sm" style="list-style:none;cursor:pointer;white-space:nowrap">More actions ▾</summary>
+           <div style="display:flex;flex-direction:column;gap:6px;padding:8px;margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:210px;z-index:20;box-shadow:var(--sh-2)">
+             <button class="btn sm" data-act="mark-all" data-ref="${cid}" data-b="${bid}" title="Mark all members as Present">✓ Mark all present</button>
+             <button class="btn sm" data-act="mark-unmarked-absent" data-ref="${cid}" data-b="${bid}" style="border-color:rgba(220,53,69,0.3);color:var(--danger);background:rgba(220,53,69,0.06)" title="Mark remaining unmarked members as absent">✗ Mark unmarked absent</button>
+             <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Class">${ic('plus')}Schedule class</button>
+             <button class="btn sm" data-act="open-schedule" data-batch="${bid}" data-type="Event">✨ Create event</button>
+           </div>
+         </details>
+       ` : `
+         <span class="badge b-amber" style="padding:6px 10px;font-size:12px">No session to mark</span>
+         <button class="btn sm pri" data-act="open-schedule" data-batch="${bid}" data-type="Class">${ic('plus')}Schedule class</button>
+       `}
      </div>
       <div class="att-toolbar-row" style="align-items:center;gap:8px">
        <button type="button" class="att-filter-toggle" id="att-filter-toggle" onclick="(function(){var c=document.getElementById('att-filter-collapse');var t=document.getElementById('att-filter-toggle');if(c&&t){var open=c.classList.toggle('open');t.classList.toggle('active',open);t.innerHTML=open?'&#128269; Hide filters':'&#128269; Filters';}})()">&#128269; Filters</button>
@@ -37767,11 +37796,39 @@ label {
       // Community overview stats
       const totalDevs = allBatches.reduce((n, b) => n + batchMemberCount(b.id), 0);
       const fuOverdue = s.fuOverdue || 0;
+      const myBatches = allBatches.filter(b => b.id === APP.user.batch || b.coordinator === APP.user.devotee || (Array.isArray(b.facilitators) && b.facilitators.includes(APP.user.devotee)));
+      const focusBatches = myBatches.length ? myBatches : allBatches.slice(0, 3);
+      const nextBatchClass = (DB.activities || [])
+        .filter(a => (a.type === 'Class' || a.type === 'Event') && a.date >= iso(TODAY) && (!myBatches.length || myBatches.some(b => b.id === a.batch)))
+        .sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')))[0] || null;
+      const myBatchesFirstHtml = `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-h">
+            <h3>🏫 ${myBatches.length ? 'My Batches & Next Class' : 'Batches & Next Class'}</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${can('batch-attendance') ? `<a class="btn sm pri" href="#/batch-attendance">✅ Mark attendance</a>` : ''}
+              <a class="btn sm" href="#/classes">Classes &amp; Events</a>
+            </div>
+          </div>
+          <div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+            ${nextBatchClass
+              ? `<a class="li click" href="#/activity/${nextBatchClass.id}" style="border:1px solid var(--line);border-radius:10px;background:var(--accent-soft)">
+                  <span class="badge b-indigo">Next class</span>
+                  <span class="grow"><span class="t">${esc(nextBatchClass.name)}</span><span class="d">${fmtD(nextBatchClass.date)} ${nextBatchClass.start ? '· ' + esc(nextBatchClass.start) : ''} · ${esc(scopeName(nextBatchClass))}</span></span>
+                  ${ic('arrow')}
+                </a>`
+              : `<div class="tiny" style="color:var(--ink-3)">No upcoming class scheduled.</div>`}
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${focusBatches.map(b => `<a class="btn sm" href="#/batch/${b.id}">📖 ${esc(b.name)}</a>`).join('')}
+            </div>
+          </div>
+        </div>`;
       return head('📖 BACE Preaching', 'Batch Hub', 'All preaching batches, contacts and outreach',
         `<div style="display:flex;gap:8px;flex-wrap:wrap">
       ${can('preaching') ? `<button class="btn" data-act="go" data-r="#/contacts">🌱 Contacts</button>` : ''}
       ${can('preaching') ? `<button class="btn" data-act="go" data-r="#/followups">⏰ Follow-ups${fuOverdue ? `<i class="bdot">${fuOverdue}</i>` : ''}</button>` : ''}
     </div>`) +
+        myBatchesFirstHtml +
         `<div class="grid g6 bento-kpi-grid" style="margin-bottom:18px">
     ${stat('Active batches', allBatches.length, 'total', { em: '🏫' })}
     ${stat('Devotees', totalDevs, 'in batches', { em: '👥' })}
@@ -40452,7 +40509,8 @@ label {
        📅 CALENDAR
        ========================================================================= */
     function viewCalendar() {
-      const view = APP.filters.calView || 'month';
+      const defaultCalView = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'day' : 'week';
+      const view = APP.filters.calView || defaultCalView;
       const off = APP.filters.calOff || 0;
       const selDateStr = APP.filters.calSelectedDate || iso(TODAY);
       let selD = new Date(selDateStr + 'T00:00:00');
@@ -40560,7 +40618,6 @@ label {
           ${completed ? `<span class="badge b-green">${completed} done</span>` : ''}
           ${pending ? `<span class="badge b-blue">${pending} pending</span>` : ''}
         </div>
-        <button class="btn sm pri" data-act="open-calendar-program" data-date="${selDateStr}">${ic('plus')}Add program</button>
       </div>
       ${dayActs.length === 0 ?
             emptyState('No programs scheduled for this day', 'The schedule is clear. You can schedule classes, festivals, camps, meetings, or temple visits.', `<button class="btn sm pri" data-act="open-calendar-program" data-date="${selDateStr}">Schedule Program</button>`)
@@ -40818,14 +40875,19 @@ label {
        <div class="note" style="margin-top:12px">This demo stores everything in memory. In production, swap the data layer for an authenticated API with row-level permissions.</div></div>`)}</div>`
       }[tab] || section('Administration', emptyState('Select a tab', 'Choose an administration section from above.'));
       const adminTabs = [
-        { k: 'Approvals', l: `Approvals ${pendingDevs.length ? `<span class="cnt hot" style="margin-left:4px">${pendingDevs.length}</span>` : ''}` },
-        { k: 'Users', l: 'Users' },
-        { k: 'Permissions', l: 'Permissions' },
-        { k: 'Departments', l: 'Departments' },
-        { k: 'Audit', l: 'Audit' },
-        { k: 'Data', l: 'Data' }
+        { k: 'Approvals', l: `People: Approvals ${pendingDevs.length ? `<span class="cnt hot" style="margin-left:4px">${pendingDevs.length}</span>` : ''}` },
+        { k: 'Users', l: 'People & Roles' },
+        { k: 'Permissions', l: 'Permission Matrix' },
+        { k: 'Departments', l: 'Batches & Departments' },
+        { k: 'Audit', l: 'Audit Trail' },
+        { k: 'Data', l: 'Imports & Data' }
       ];
-      return head('⚙️ Administration', 'Administration', 'Users, roles, permissions, configuration and the audit trail') +
+      const adminScopeBanner = `<div class="note" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-left-color:var(--indigo)">
+        <span><b>Protected Admin Console</b> · Signed in as <b>${esc(nameOf(APP.user.devotee))}</b> (${esc(ROLES[APP.user.role]?.name || APP.user.role)}) · Same BACE session</span>
+        <a class="btn sm" href="#/">← Back to BACE Home</a>
+      </div>`;
+      return head('⚙️ Administration', 'Admin Console', 'Protected people & roles, batches & departments, audit, and imports & exports') +
+        adminScopeBanner +
         `<div class="tabs">${adminTabs.map(t => `<button class="${tab === t.k ? 'on' : ''}" data-act="tab" data-k="admin" data-v="${t.k}">${t.l}</button>`).join('')}</div>${body}`;
     }
 

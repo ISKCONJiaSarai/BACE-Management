@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const { Devotee, User, Batch, Department, CareGroup } = require('../models');
-const { protect, requireDevoteeImportPermission } = require('../middleware/auth');
+const { protect, requireAdminOrAreaLeader, requireDevoteeImportPermission } = require('../middleware/auth');
 
 const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -438,7 +438,7 @@ router.delete('/:id', protect, requireDeleteDevoteePermission, async (req, res) 
 
 // @route   POST /api/devotees/:id/assign-role
 // @desc    Assign hierarchy role(s) to devotee and update user account privileges immediately
-router.post('/:id/assign-role', protect, async (req, res) => {
+router.post('/:id/assign-role', protect, requireAdminOrAreaLeader, async (req, res) => {
   try {
     const query = getDevoteeQuery(req.params.id);
     const devotee = await Devotee.findOne(query);
