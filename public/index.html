@@ -402,6 +402,67 @@
       :root { --header-h: 60px !important; }
     }
 
+    /* ── Pass 1: Simpler Today-First Home Layout ── */
+    .home-header-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      border-radius: 16px;
+      background: linear-gradient(125deg, rgba(69, 33, 139, 0.08) 0%, var(--surface) 65%);
+      border: 1px solid var(--line);
+    }
+    [data-theme="dark"] .home-header-strip {
+      background: linear-gradient(125deg, rgba(81, 41, 168, 0.35) 0%, var(--surface) 70%);
+      border-color: rgba(232, 195, 74, 0.25);
+    }
+    .home-work-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .home-work-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .home-next-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #F6DA6A 0%, #E8C34A 100%);
+      color: #21163F;
+      flex-shrink: 0;
+    }
+    .home-shortcut-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .home-nectar-line {
+      margin-top: 16px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line-2);
+      font-family: var(--f-script);
+      font-style: italic;
+      font-size: 13.5px;
+      color: var(--ink-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     * {
       box-sizing: border-box
     }
@@ -21941,8 +22002,7 @@
     function appHeader() {
       const unread = DB.notifications.filter(n => !n.read).length;
       const headerNavItems = [
-        { t: 'Dashboard', r: '#/', m: 'dashboard' },
-        { t: 'Devotees', r: '#/devotees', m: 'directory' },
+        { t: 'Home', r: '#/', m: 'dashboard' },
         {
           t: 'Management', r: '#/mgmt', m: 'management', children: [
             { t: 'Dept Hub', em: '🏛️', r: '#/mgmt', m: 'management' },
@@ -21959,6 +22019,7 @@
             { t: 'Batch Attendance', em: '✅', r: '#/batch-attendance', m: 'preaching' }
           ]
         },
+        { t: 'Devotees', r: '#/devotees', m: 'directory' },
         { t: 'Calendar', r: '#/calendar', m: 'calendar' },
       ];
       const currentPillar = typeof pillarOf === 'function' ? pillarOf(APP.route) : '';
@@ -22567,14 +22628,15 @@
     }
     function botnav() {
       const route = (APP.route || '').replace(/^#\/?/, '').split('/')[0];
-      const mgmtRoutes = ['mgmt', 'depts', 'dept', 'assign', 'attendance', 'dept-reports', 'inventory', 'sops', 'accounts'];
+      const calRoutes = ['calendar', 'today'];
       const preachRoutes = ['preaching', 'batches', 'batch', 'contacts', 'followups', 'classes', 'batch-attendance', 'preaching-reports'];
       const devRoutes = ['devotees', 'devotee'];
-      const onMgmt = mgmtRoutes.includes(route);
+      const moreRoutes = ['more', 'mgmt', 'depts', 'dept', 'assign', 'attendance', 'dept-reports', 'inventory', 'sops', 'accounts', 'reports', 'admin'];
+      const onHome = route === '';
+      const onCal = calRoutes.includes(route);
       const onPreach = preachRoutes.includes(route);
       const onDev = devRoutes.includes(route);
-      const onHome = route === '';
-      const pendingCount = DB.devotees.filter(d => d.status === 'Pending Approval').length;
+      const onMore = moreRoutes.includes(route);
       const fuOverdue = (DB.followups || []).filter(f => f.kind === 'Preaching' && isOverdue(f)).length;
       function btn(t, em, isOn, r, badge) {
         return `<button class="${isOn ? 'on' : ''}" data-act="go" data-r="${r}" title="${t}" aria-label="${t}">
@@ -22583,12 +22645,10 @@
       }
       return `<nav class="botnav">
     ${btn('Home', '🏠', onHome, '#/')}
-    ${can('management') ? btn('Mgmt', '🛕', onMgmt, '#/mgmt') : ''}
+    ${btn('Calendar', '📅', onCal, '#/calendar')}
     ${can('preaching') ? btn('Preaching', '📖', onPreach, '#/preaching', fuOverdue) : ''}
     ${can('directory') ? btn('Devotees', '👥', onDev, '#/devotees') : btn('My Profile', '👤', onDev, '#/devotee/' + (APP.user.devotee || ''))}
-    <button class="botnav-fab-btn ${APP.fabOpen ? 'on' : ''}" data-act="fab" title="Quick Actions" aria-label="Quick actions">
-      <span class="em">${APP.fabOpen ? ic('x') : ic('plus')}</span><span>Quick</span>
-    </button>
+    ${btn('More', '☰', onMore, '#/more')}
   </nav>`;
     }
 
@@ -24099,7 +24159,156 @@
     /* =========================================================================
        ROLE DASHBOARDS (UNIFIED COMMUNITY VIEW FOR ALL ROLES)
        ========================================================================= */
+    function renderSimplerHome() {
+      const t = iso(TODAY);
+      const s = STATS();
+      const fuOverdue = s.fuOverdue || 0;
+      const unfilled = s.unfilled || 0;
+      const pendReports = (DB.reports || []).filter(r => r.kind === 'Department weekly' && r.status === 'Pending').length;
+
+      const curUser = APP.user || {};
+      const displayName = isBaceAdminEmail(curUser.email) ? 'BACE Administrator' : devoteeDisplayName(curUser.devotee);
+      const roleMeta = ROLES[curUser.role] || { name: 'Devotee', emoji: '🙏' };
+      const scopeParts = [];
+      if (curUser.dept && dept(curUser.dept)) scopeParts.push(dept(curUser.dept).name);
+      if (curUser.batch && batch(curUser.batch)) scopeParts.push(batch(curUser.batch).name);
+      const scopeLine = scopeParts.length ? ` · Scope: ${scopeParts.join(', ')}` : '';
+
+      const todayActs = (DB.activities || [])
+        .filter(a => a.date === t)
+        .sort((a, b) => (a.start || '99:99').localeCompare(b.start || '99:99'));
+
+      const nowHHMM = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
+      const nextAct = todayActs.find(a => (a.end || a.start || '23:59') >= nowHHMM && a.status !== 'Completed') || todayActs[0] || null;
+
+      const myToday = (DB.assignments || [])
+        .filter(a => a.devotee === curUser.devotee)
+        .map(a => ({ a, act: act(a.activity) }))
+        .filter(x => x.act && x.act.date === t);
+
+      const myDept = (curUser.dept && dept(curUser.dept)) || (DB.departments || []).find(d => d.head === curUser.devotee || d.incharge === curUser.devotee);
+      const shortcuts = [];
+      if (myDept && can('management')) {
+        shortcuts.push(`<a class="btn sm pri" href="#/dept/${myDept.id}">🛕 My department (${esc(myDept.name)})</a>`);
+      } else if (can('management')) {
+        shortcuts.push(`<a class="btn sm" href="#/mgmt">🛕 Management</a>`);
+      }
+      if (can('batch-attendance')) {
+        shortcuts.push(`<a class="btn sm pri" href="#/batch-attendance">✅ Mark attendance</a>`);
+      }
+      shortcuts.push(`<a class="btn sm" href="#/calendar">📅 View calendar</a>`);
+
+      const todayFeedHtml = todayActs.length
+        ? `<div class="list" style="border:1px solid var(--line);border-radius:12px">
+            ${todayActs.slice(0, 8).map(a => {
+              const isNext = nextAct && a.id === nextAct.id;
+              const typeBadge = a.type === 'Class' ? 'b-indigo' : a.type === 'Event' ? 'b-mustard' : 'b-saffron';
+              return `<a class="li click" href="#/activity/${a.id}" style="${isNext ? 'background:var(--accent-soft);' : ''}">
+                <span class="badge ${typeBadge}">${esc(a.type || 'Item')}</span>
+                <span class="grow">
+                  <span class="t" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span>${esc(a.name)}</span>
+                    ${isNext ? `<span class="home-next-badge">★ Next up</span>` : ''}
+                  </span>
+                  <span class="d">${a.start ? esc(a.start) + (a.end ? '–' + esc(a.end) : '') + ' · ' : ''}${esc(a.location || scopeName(a) || 'BACE')}</span>
+                </span>
+                ${sbadge(a.status)}
+              </a>`;
+            }).join('')}
+          </div>`
+        : `<div class="card-b" style="text-align:center;padding:22px 16px">
+            <div style="font-size:14.5px;font-weight:700;color:var(--ink)">No activities scheduled today. See what’s next.</div>
+            <div class="tiny" style="color:var(--ink-3);margin-top:4px">Check upcoming classes, seva, or community events on Calendar.</div>
+            <div style="margin-top:12px"><a class="btn sm pri" href="#/calendar">View calendar →</a></div>
+          </div>`;
+
+      const mySevaHtml = myToday.length
+        ? `<div class="list" style="border:1px solid var(--line);border-radius:12px">
+            ${myToday.map(({ a, act: x }) => `
+              <div class="li">
+                <span class="badge b-saffron">${esc(x.type || 'Seva')}</span>
+                <span class="grow">
+                  <span class="t">${esc(x.name)}</span>
+                  <span class="d">${x.start || ''}${x.end ? '–' + x.end : ''} · ${esc(x.location || scopeName(x) || 'BACE')}</span>
+                </span>
+                ${sbadge(a.state)}
+                ${['Completed', 'Completed by Another'].includes(a.state) ? '' : `<button class="btn sm pri" data-act="open-complete" data-id="${a.id}">Done ✓</button>`}
+              </div>`).join('')}
+          </div>`
+        : `<div class="card-b"><div class="tiny" style="color:var(--ink-3)">Nothing assigned specifically to you today.</div></div>`;
+
+      const attnItems = [
+        fuOverdue > 0 && `<a class="attn" href="#/followups">${attnRow('var(--danger)', fuOverdue, 'preaching follow-ups overdue', '#/followups')}</a>`,
+        unfilled > 0 && `<a class="attn" href="#/assign">${attnRow('var(--amber)', unfilled, 'seva slots need volunteers', '#/assign')}</a>`,
+        pendReports > 0 && `<a class="attn" href="#/dept-reports">${attnRow('var(--mustard)', pendReports, 'weekly reports outstanding', '#/dept-reports')}</a>`,
+      ].filter(Boolean);
+
+      const needsAttnCard = attnItems.length
+        ? collSection('home_attn', '⚠️ Needs Attention', `<div class="list">${attnItems.join('')}</div>`, '', true)
+        : section('⚠️ Needs Attention', `<div class="card-b"><div class="tiny" style="color:var(--green)">✨ All clear — no overdue follow-ups or open alerts.</div></div>`);
+
+      const allDepts = typeof activeDepts === 'function' ? activeDepts() : (DB.departments || []).filter(d => d.status === 'Active');
+      const allBatches = typeof activeBatches === 'function' ? activeBatches() : (DB.batches || []).filter(b => b.status === 'Active');
+      const compactSnapshotHtml = `
+        <div class="hide-mobile" style="margin-top:16px">
+          ${section('Quick Modules Snapshot', `<div class="card-b" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+            <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-2)">
+              <span><b>${allDepts.length}</b> Active Departments</span>
+              <span>·</span>
+              <span><b>${allBatches.length}</b> Preaching Batches</span>
+              <span>·</span>
+              <span><b>${s.total}</b> Devotees</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${can('management') ? `<a class="btn sm" href="#/mgmt">🛕 Management Hub</a>` : ''}
+              ${can('preaching') ? `<a class="btn sm" href="#/preaching">📖 Preaching Hub</a>` : ''}
+              ${can('directory') ? `<a class="btn sm" href="#/devotees">👥 Devotees</a>` : ''}
+            </div>
+          </div>`)}
+        </div>`;
+
+      const quotes = typeof PRABHUPADA_NECTAR_QUOTES !== 'undefined' && PRABHUPADA_NECTAR_QUOTES.length ? PRABHUPADA_NECTAR_QUOTES : [];
+      const qIdx = Math.abs(t.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0)) % (quotes.length || 1);
+      const qObj = quotes[qIdx];
+      const nectarLineHtml = qObj
+        ? `<div class="home-nectar-line"><span>🪷</span><span>“${esc(qObj.quote)}” — <span style="font-style:normal;font-size:11.5px;color:var(--ink-3)">Srila Prabhupada</span></span></div>`
+        : '';
+
+      return `
+        <div class="home-header-strip">
+          <div>
+            <div style="font-size:17px;font-weight:800;font-family:var(--f-head);color:var(--ink)">Hare Krishna, ${esc(displayName)} 🙏</div>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">${esc(roleMeta.name)} · ${fmtLong(t)}${esc(scopeLine)}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button type="button" class="btn sm" data-act="open-mobile-today">View all updates →</button>
+          </div>
+        </div>
+
+        <div class="home-work-grid">
+          <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+            ${section('⚡ Today & Next', `
+              ${todayFeedHtml}
+              <div class="card-b" style="padding-top:10px;border-top:1px solid var(--line-2)">
+                <div class="home-shortcut-row">${shortcuts.join('')}</div>
+              </div>
+            `, `<a class="btn sm" href="#/calendar">View calendar →</a>`)}
+
+            ${section('🙏 My Seva & Classes Today', mySevaHtml, can('assign') ? `<a class="btn sm" href="#/assign">Assign seva</a>` : '')}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+            ${needsAttnCard}
+          </div>
+        </div>
+
+        ${compactSnapshotHtml}
+        ${nectarLineHtml}
+      `;
+    }
+
     function viewDashboard() {
+      return renderSimplerHome();
       const s = STATS();
       // Management overview
       const tot = activeDepts().reduce((o, d) => { const m = deptMetrics(d.id); o.done += m.done; o.missed += m.missed; o.vol += m.volunteers; return o }, { done: 0, missed: 0, vol: 0 });
@@ -26617,7 +26826,9 @@
       const actions = acts.filter(a => a.type === 'Task' && a.status !== 'Completed');
       const rep = DB.reports.find(r => r.dept === dp.id && r.status === 'Pending');
       const members = deptMembers(dp.id);
-      const sop = DB.sops.find(s => s.owner === dp.name) || DB.sops[0];
+      const sop = (DB.sops || []).find(s => s.owner === dp.name) || (DB.sops || [])[0];
+      const dpBudget = dp.budget || { spent: 0, allocated: 50000 };
+      const dpReportFreq = dp.reportFreq || 'Weekly';
       const deptAllActs = deptActs(dp.id);
       const trend = monthsBack(6).map(x => {
         const mActs = deptAllActs.filter(a => {
@@ -26640,7 +26851,7 @@
     ${stat('Attendance', m.attendance + '%', `${m.attRecords} records`, { em: '✅', r: '#/attendance' })}
     ${stat('Today', today.length, 'activities scheduled', { em: '📅', r: '#/today' })}
     ${stat('Pending actions', actions.length, actions.filter(a => a.due < iso(TODAY)).length + ' overdue', { em: '🎯', tint: actions.length > 3, r: '#/assign' })}
-    ${stat('Budget used', m.util + '%', money(dp.budget.spent) + ' of ' + money(dp.budget.allocated), { em: '🧾', r: '#/reports' })}</div>
+    ${stat('Budget used', m.util + '%', money(dpBudget.spent || 0) + ' of ' + money(dpBudget.allocated || 0), { em: '🧾', r: '#/reports' })}</div>
    ${teamSection({ incharge: dp.incharge, coordinator: dp.head, volunteers: (dp.volunteers || []), canEdit: ownsDept(dp.id), editAct: 'edit-dept', editId: dp.id })}
    <div class="grid g-2-1" style="margin-bottom:15px">
     ${collSection('dept-today-' + dp.id, "📅 Today's activities", today.length ? `<div class="tbl-wrap">${actTable(today)}</div>`
@@ -26649,7 +26860,7 @@
     <div style="display:flex;flex-direction:column;gap:15px">
       ${collSection('dept-report-' + dp.id, '📄 Weekly report', rep ? `<div class="card-b"><div class="note" style="border-left-color:var(--amber)">The report for ${esc(rep.period)} has not been submitted.</div>
         <button class="btn pri block" style="margin-top:12px" data-act="add-report" data-id="${dp.id}">${ic('doc')}Submit report</button></div>`
-          : `<div class="card-b"><div class="note" style="border-left-color:var(--green)">This week's report is submitted. Reports run ${esc(dp.reportFreq.toLowerCase())}.</div>
+          : `<div class="card-b"><div class="note" style="border-left-color:var(--green)">This week's report is submitted. Reports run ${esc(dpReportFreq.toLowerCase())}.</div>
           <button class="btn block" style="margin-top:12px" data-act="go" data-r="#/reports">View report history</button></div>`, '', true)}
       ${collSection('dept-actions-' + dp.id, '🎯 Open action items', actions.length ? `<div class="list">${actions.slice(0, 5).map(t => `<div class="li click" data-act="open-activity" data-id="${t.id}">
         <span class="grow"><span class="t">${esc(t.name)}</span><span class="d">${esc(nameOf(t.responsible))} · due ${relD(t.due)}</span></span>${sbadge(t.priority)}</div>`).join('')}</div>`
@@ -26668,7 +26879,7 @@
    <div class="grid g-2-1" style="margin-bottom:15px">
     ${collSection('dept-vols-' + dp.id, '👥 Volunteer performance', members.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Volunteer</th><th>Role</th><th>Assigned</th><th>Completed</th><th>Attendance</th><th>Status</th></tr></thead><tbody>
       ${members.map(mm => {
-              const d = dv(mm.devotee); const asg = DB.assignments.filter(x => x.devotee === d.id && acts.some(a => a.id === x.activity));
+              const d = dv(mm.devotee); if (!d) return ''; const asg = DB.assignments.filter(x => x.devotee === d.id && acts.some(a => a.id === x.activity));
               return `<tr class="click" data-act="open-devotee" data-id="${d.id}"><td data-l="Volunteer"><div class="who">${av(d.name)}<b>${esc(d.name)}</b></div></td>
         <td data-l="Role">${esc(mm.role)}</td><td data-l="Assigned">${asg.length}</td><td data-l="Completed">${asg.filter(x => x.state.startsWith('Completed')).length}</td>
         <td data-l="Attendance"><div style="min-width:88px">${prog(d.attendancePct)}<span class="tiny">${d.attendancePct}%</span></div></td>
@@ -26677,12 +26888,12 @@
               : emptyState('No volunteers yet', 'Add volunteers so seva can be allocated.', ''),
               ownsDept(dp.id) ? `<button class="btn sm" data-act="add-dept-member" data-id="${dp.id}">${ic('plus')}Add volunteer</button>` : '', true)}
     <div style="display:flex;flex-direction:column;gap:15px">
-      ${collSection('dept-budget-' + dp.id, '🧾 Budget', `<div class="card-b">${budgetBlock(dp.budget)}
+      ${collSection('dept-budget-' + dp.id, '🧾 Budget', `<div class="card-b">${budgetBlock(dpBudget)}
         ${ownsDept(dp.id) ? `<button class="btn block" style="margin-top:12px" data-act="edit-budget" data-kind="dept" data-id="${dp.id}">${ic('edit')}Update budget</button>` : ''}</div>`, '', true)}
-      ${collSection('dept-sop-' + dp.id, '📘 SOP', `<div class="card-b"><b>${esc(sop.name)}</b>
-        <div class="tiny" style="margin:4px 0 10px">${esc(sop.version)} · updated ${fmtD(sop.updated)} · ${esc(nameOf(sop.responsible))}</div>
-        ${prog(pct(sop.checklist.filter(c => c.done).length, sop.checklist.length), 'var(--teal)')}
-        <button class="btn block" style="margin-top:12px" data-act="open-sop" data-id="${sop.id}">Open SOP & checklist</button></div>`, '', false)}
+      ${collSection('dept-sop-' + dp.id, '📘 SOP', sop ? `<div class="card-b"><b>${esc(sop.name)}</b>
+        <div class="tiny" style="margin:4px 0 10px">${esc(sop.version || 'v1')} · updated ${sop.updated ? fmtD(sop.updated) : 'recently'} · ${esc(nameOf(sop.responsible))}</div>
+        ${prog(pct((sop.checklist || []).filter(c => c.done).length, (sop.checklist || []).length || 1), 'var(--teal)')}
+        <button class="btn block" style="margin-top:12px" data-act="open-sop" data-id="${sop.id}">Open SOP & checklist</button></div>` : `<div class="card-b"><div class="tiny">No SOP linked to this department yet.</div></div>`, '', false)}
     </div></div>
    ${collSection('dept-upcoming-' + dp.id, '📅 Upcoming activities', upcoming.length ? `<div class="tbl-wrap">${actTable(upcoming.slice(0, 10))}</div>` : emptyState('Nothing upcoming', 'Schedule the next rota.', ''), '', false)}`;
     }
@@ -26690,17 +26901,20 @@
     function deptModule(dp) {
       const mod = dp.module;
       if (mod === 'kitchen') {
-        const menu = DB.menus.find(m => m.date === iso(TODAY)), next = DB.menus.find(m => m.date === iso(dayOff(1)));
+        const menus = DB.menus || [];
+        const rebates = DB.rebates || [];
+        const feedback = DB.feedback || [];
+        const menu = menus.find(m => m.date === iso(TODAY)), next = menus.find(m => m.date === iso(dayOff(1)));
         return `<div class="grid g3" style="margin-bottom:15px">
       ${section('🍲 Today\'s menu', `<div class="card-b">${menu ? `<dl class="kv" style="grid-template-columns:96px 1fr"><dt>Breakfast</dt><dd>${esc(menu.breakfast)}</dd>
         <dt>Lunch</dt><dd>${esc(menu.lunch)}</dd><dt>Dinner</dt><dd>${esc(menu.dinner)}</dd></dl>` : '<p class="tiny">No menu published.</p>'}
         ${next ? `<div class="note" style="margin-top:12px"><b>Tomorrow:</b> ${esc(next.lunch)}${next.announcement ? `<br>${esc(next.announcement)}` : ''}</div>` : ''}
         <button class="btn block" style="margin-top:12px" data-act="add-menu">${ic('plus')}Publish next menu</button></div>`)}
-      ${section('🧾 Rebate requests', `<div class="list">${DB.rebates.slice(0, 5).map(r => `<div class="li">${av(nameOf(r.devotee))}
+      ${section('🧾 Rebate requests', `<div class="list">${rebates.slice(0, 5).map(r => `<div class="li">${av(nameOf(r.devotee))}
         <span class="grow"><span class="t">${esc(nameOf(r.devotee))}</span><span class="d">${fmtD(r.from)} → ${fmtD(r.to)} · ${esc(r.reason)}</span></span>
         ${r.status === 'Pending' ? `<button class="btn sm pri" data-act="approve-rebate" data-id="${r.id}">Approve</button>` : sbadge(r.status)}</div>`).join('') || '<div class="li tiny">No rebate requests.</div>'}</div>`)}
-      ${section('⭐ Prasadam feedback', `<div class="list">${DB.feedback.slice(0, 5).map(f => `<div class="li">
-        <span class="badge b-mustard">${'★'.repeat(f.rating)}</span><span class="grow"><span class="t">${esc(f.meal)} · ${fmtD(f.date)}</span><span class="d">${esc(f.note || 'No comment')}</span></span></div>`).join('')}</div>`)}</div>`;
+      ${section('⭐ Prasadam feedback', `<div class="list">${feedback.slice(0, 5).map(f => `<div class="li">
+        <span class="badge b-mustard">${'★'.repeat(f.rating || 5)}</span><span class="grow"><span class="t">${esc(f.meal)} · ${fmtD(f.date)}</span><span class="d">${esc(f.note || 'No comment')}</span></span></div>`).join('') || '<div class="li tiny">No feedback yet.</div>'}</div>`)}</div>`;
       }
       if (mod === 'cleaning') {
         const withProof = deptActs(dp.id).filter(a => a.proof);
@@ -26744,7 +26958,7 @@
         })()}</div>`)}</div>`;
       return '';
     }
-    const birthdaysThisMonth = () => DB.devotees.filter(d => +d.dob.slice(5, 7) === TODAY.getMonth() + 1).sort((a, b) => a.dob.slice(8) < b.dob.slice(8) ? -1 : 1);
+    const birthdaysThisMonth = () => (DB.devotees || []).filter(d => d && d.dob && typeof d.dob === 'string' && +d.dob.slice(5, 7) === TODAY.getMonth() + 1).sort((a, b) => a.dob.slice(8) < b.dob.slice(8) ? -1 : 1);
     function checklistBlock(a) {
       const items = a.actionItems || [];
       const done = items.filter(i => i.done).length;
@@ -40618,14 +40832,16 @@ label {
     /* ---------------- mobile "More" menu ---------------- */
     function viewMore() {
       const groups = [['🛕 BACE Management', PILLARS[0].items], ['📖 BACE Preaching', PILLARS[1].items],
-      ['Community', NAV_BOTTOM.concat(NAV_TOP)]];
-      return head('☰ Menu', 'Everything', 'All modules, permissions applied') +
+      ['Community & Tools', [...NAV_BOTTOM, ...NAV_TOP, ...(can('reports') ? [{ t: 'Reports', em: '📊', r: '#/reports', m: 'reports' }] : []), ...(can('admin') ? [{ t: 'Admin Console (Protected)', em: '⚙️', r: '#/admin', m: 'admin' }] : [])]]];
+      return head('☰ More', 'Everything', 'All modules, permissions applied') +
         groups.map(([t, items]) => section(t, `<div class="list">${items.filter(i => i.r && (!i.m || can(i.m))).map(i => `
      <a class="li click" href="${i.r}"><span style="font-size:15px">${i.em || '•'}</span><span class="grow"><span class="t">${esc(i.t)}</span></span>${ic('arrow')}</a>`).join('')}</div>`)).join('<div style="height:15px"></div>') +
-        `<div style="height:15px"></div>${section('Session', `<div class="list">
+        `<div style="height:15px"></div>${section('Session & Preferences', `<div class="list">
      <div class="li">${av(nameOf(APP.user.devotee), 'm')}<span class="grow"><span class="t">${esc(nameOf(APP.user.devotee))}</span>
        <span class="d">${ROLES[APP.user.role].emoji} ${esc(ROLES[APP.user.role].name)}</span></span>
        <button class="btn sm" style="color:var(--danger);border-color:var(--danger-soft)" data-act="logout">Sign out</button></div>
+     <button class="li click" data-act="toggle-theme"><span class="grow"><span class="t">${APP.theme === 'dark' ? '☀️ Switch to Light theme' : '🌙 Switch to Dark theme'}</span>
+       <span class="d">Appearance setting for this device</span></span>${ic('arrow')}</button>
      <button class="li click" data-act="install-hint"><span class="grow"><span class="t">📱 Install as an app</span>
        <span class="d">Add to Home Screen for a full-screen, app-like experience</span></span>${ic('arrow')}</button></div>`)}`;
     }
@@ -41090,6 +41306,10 @@ label {
          <div style="font-size:13px;color:var(--accent);font-weight:600;margin-top:2px">${esc(dPos)}</div>
          <div class="tiny" style="color:var(--ink-3);margin-top:3px">${isBace ? 'Master System Administrator' : esc(me.address || me.org || 'Jia Sarai BACE') + (me.phone ? ' · ' + esc(me.phone) : '')}</div>
        </div>
+     </div>
+     <div class="list" style="margin-top:12px;border:1px solid var(--line);border-radius:12px">
+       ${can('admin') ? `<button class="li click" data-act="go" data-r="#/admin"><span style="font-size:15px">⚙️</span><span class="grow"><span class="t">Admin Console</span><span class="d">Protected people, roles, departments &amp; audit</span></span>${ic('arrow')}</button>` : ''}
+       <button class="li click" data-act="toggle-theme"><span style="font-size:15px">${APP.theme === 'dark' ? '☀️' : '🌙'}</span><span class="grow"><span class="t">${APP.theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}</span></span>${ic('arrow')}</button>
      </div>
    </div>
    <div class="modal-f" style="display:flex;gap:10px;justify-content:space-between">
@@ -42771,7 +42991,8 @@ label {
       const isRouteChange = APP.lastRenderedRoute !== APP.route;
       APP.lastRenderedRoute = APP.route;
       const viewClass = isRouteChange ? 'view route-enter' : 'view';
-      const breadcrumbBar = (typeof renderBreadcrumbs === 'function')
+      const isHomeRoute = !APP.route || APP.route === '#' || APP.route === '#/';
+      const breadcrumbBar = (!isHomeRoute && typeof renderBreadcrumbs === 'function')
         ? `<div class="global-breadcrumbs-bar" id="globalBreadcrumbsBar">
         <div class="global-breadcrumbs-inner">
           ${renderBreadcrumbs()}
@@ -42797,8 +43018,7 @@ label {
       </div>
       ${globalTodayPanel()}
     </div>
-    ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}
-    <button class="mobile-today-btn" data-act="open-mobile-today">⚡ Today's Updates</button>`;
+    ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}`;
       document.body.classList.toggle('mobile-today-open', !!APP.mobileTodayOpen);
       const newDrawerBody = document.querySelector('.drawer .modal-b');
       if (newDrawerBody && prevDrawerScroll > 0) {
@@ -46524,7 +46744,7 @@ label {
           logAudit('Menu published', fmtD(v.date)); toast('Menu published', '🍲'); APP.modal = ''; render(); break
         }
         case 'approve-rebate': stop(); {
-          const r = DB.rebates.find(x => x.id === id); r.status = 'Approved';
+          const r = (DB.rebates || []).find(x => x.id === id); if (!r) break; r.status = 'Approved';
           logAudit('Rebate approved', nameOf(r.devotee)); toast('Rebate approved'); render(); break
         }
         case 'wish': stop(); toast('Birthday wishes sent to ' + nameOf(id), '🎂'); logAudit('Birthday wishes sent', nameOf(id)); break;
