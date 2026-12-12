@@ -20460,18 +20460,39 @@
           padding-left: 12px !important;
           padding-right: 12px !important;
         }
-        .page-head .actions {
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions {
           display: grid !important;
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
           width: 100% !important;
           gap: 8px !important;
         }
-        .page-head .actions > *:last-child:nth-child(odd) {
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions:has(> :nth-child(3)):not(:has(> :nth-child(4))) {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+          gap: 6px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions > *:last-child:nth-child(odd):not(:nth-child(3)) {
           grid-column: 1 / -1 !important;
         }
-        .page-head .actions .btn {
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions .btn {
           width: 100% !important;
+          min-width: 0 !important;
           justify-content: center !important;
+          padding: 9px 8px !important;
+          font-size: 13px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions:has(> :nth-child(3)):not(:has(> :nth-child(4))) .btn {
+          padding: 8px 4px !important;
+          font-size: clamp(10px, 2.75vw, 12px) !important;
+          gap: 3px !important;
+          white-space: nowrap !important;
+          overflow: hidden !important;
+          text-overflow: ellipsis !important;
+          min-height: 36px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions:has(> :nth-child(3)):not(:has(> :nth-child(4))) .btn svg {
+          width: 12px !important;
+          height: 12px !important;
+          flex-shrink: 0 !important;
         }
       }
 
@@ -27363,93 +27384,26 @@
       const deptRows = activeList.map(d => {
         const mod = (d.module || '').toLowerCase();
         const nm = (d.name || '').toLowerCase();
-        const [gFrom, gTo] = (colorMap[d.color] || colorMap.saffron);
-
-        if (mod === 'deity' || d.id === 'dp3' || nm.includes('deity')) {
-          const r = APP.deityRoster;
-          const svcs = r?.services || [];
-          const todayStr = iso(TODAY);
-          let assigned = 0, unassigned = 0;
-          svcs.forEach(sv => {
-            const sl = getRosterSlot(r, todayStr, sv.id);
-            const dev = (sl?.devotees || '').trim();
-            if (dev && dev !== '—' && dev !== 'Unassigned') assigned++;
-            else unassigned++;
-          });
-          const statusTxt = svcs.length
-            ? `${assigned}/${svcs.length} covered${unassigned > 0 ? ` · ${unassigned} unassigned` : ''}`
-            : 'No sevas configured';
-          return `<a class="li click" href="#/dept/${d.id}" style="padding:12px 14px">
-            <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🪔'}</span>
-            <span class="grow" style="min-width:0">
-              <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
-              <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
-            </span>
-            <span class="badge ${unassigned > 0 ? 'b-amber' : 'b-green'}">${unassigned > 0 ? `${unassigned} open` : 'Covered'}</span>
-            ${ic('arrow')}
-          </a>`;
-        }
-
-        if (mod === 'morning' || nm.includes('morning')) {
-          const md = APP.morningData;
-          const hasLog = !!(md && md.rows && md.rows.length);
-          const m = hasLog ? (md.metrics || computeMorningMetrics(md.rows, md.date || iso(TODAY))) : null;
-          const statusTxt = hasLog
-            ? `${fmtD(md.date || iso(TODAY))} · ${m?.totalPresent || 0}/${m?.totalRegistered || md.rows.length} present`
-            : 'Log not uploaded for today';
-          return `<a class="li click" href="#/attendance" style="padding:12px 14px">
-            <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🌅'}</span>
-            <span class="grow" style="min-width:0">
-              <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
-              <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
-            </span>
-            <span class="badge ${hasLog ? 'b-green' : 'b-amber'}">${hasLog ? 'Uploaded' : 'Pending'}</span>
-            ${ic('arrow')}
-          </a>`;
-        }
-
-        if (mod === 'cleaning' || d.id === 'dp8' || nm.includes('cleaning')) {
-          const r = APP.cleaningRoster;
-          const svcs = r?.services || [];
-          const todayStr = iso(TODAY);
-          let assigned = 0, unassigned = 0;
-          svcs.forEach(sv => {
-            const sl = getRosterSlot(r, todayStr, sv.id);
-            const dev = (sl?.devotees || '').trim();
-            if (dev && dev !== '—' && dev !== 'Unassigned') assigned++;
-            else unassigned++;
-          });
-          const statusTxt = svcs.length
-            ? `${assigned}/${svcs.length} covered${unassigned > 0 ? ` · ${unassigned} unassigned` : ''}`
-            : 'No tasks configured';
-          return `<a class="li click" href="#/dept/${d.id}" style="padding:12px 14px">
-            <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🧹'}</span>
-            <span class="grow" style="min-width:0">
-              <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
-              <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
-            </span>
-            <span class="badge ${unassigned > 0 ? 'b-amber' : 'b-green'}">${unassigned > 0 ? `${unassigned} open` : 'Covered'}</span>
-            ${ic('arrow')}
-          </a>`;
-        }
-
-        const dm = deptMetrics(d.id);
-        const route = nm.includes('accounts') ? '#/accounts' : `#/dept/${d.id}`;
-        const statusTxt = `${dm.completion}% completion · ${dm.pending || 0} pending`;
-        return `<a class="li click" href="${route}" style="padding:12px 14px">
-          <span class="av m" style="background:linear-gradient(135deg,${gFrom},${gTo});border-radius:11px;font-size:18px">${d.icon || '🏛️'}</span>
+        const route = (mod === 'morning' || nm.includes('morning'))
+          ? '#/attendance'
+          : (nm.includes('accounts') ? '#/accounts' : `#/dept/${d.id}`);
+        const fallbackIcon = (mod === 'deity' || d.id === 'dp3' || nm.includes('deity')) ? '🪔'
+          : (mod === 'morning' || nm.includes('morning')) ? '🌅'
+          : (mod === 'cleaning' || d.id === 'dp8' || nm.includes('cleaning')) ? '🧹'
+          : '🏛️';
+        return `<a class="li click" href="${route}" style="padding:11px 14px;align-items:center;gap:12px">
+          <span class="av m" style="width:38px;height:38px;background:#1E1B4B;color:#fff;border:1px solid rgba(255,255,255,0.16);box-shadow:0 2px 6px rgba(15,23,42,0.14);border-radius:11px;font-size:19px;flex-shrink:0">${d.icon || fallbackIcon}</span>
           <span class="grow" style="min-width:0">
             <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
-            <span class="d" style="font-size:12px;margin-top:2px">${esc(statusTxt)}</span>
           </span>
-          <span class="badge ${dm.completion >= 75 ? 'b-green' : 'b-amber'}">${dm.completion}%</span>
-          ${ic('arrow')}
+          <span style="width:28px;height:28px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);flex-shrink:0">${ic('arrow')}</span>
         </a>`;
       }).join('');
 
       return head('🛕 BACE Management', 'Management', '',
         (can('manage_departments') ? `<button class="btn pri" data-act="add-dept">${ic('plus')}Add Department</button>` : '') +
-        `<a class="btn" href="#/sops">📘 SOPs</a>`) +
+        `<a class="btn" href="#/sops">📘 SOPs</a>` +
+        `<button class="btn" data-act="open-assign" data-type="Seva">${ic('plus')}Assign seva</button>`) +
         section(`Active departments (${activeList.length})`, activeList.length
           ? `<div class="list">${deptRows}</div>`
           : emptyState('No active departments', 'Add a department to begin.', '')) +
@@ -27724,17 +27678,15 @@
       // Pure dedicated panels for Deity and Cleaning departments
       if (dp.module === 'deity' || dp.id === 'dp3' || (dp.name && dp.name.toLowerCase().includes('deity'))) {
         return head(dp.icon + ' Department', dp.name, `${dp.desc} · head ${nameOf(dp.head)} · ${dp.status}`,
-          `<button class="btn" data-act="open-deity-share-chart">📤 Share chart</button>
-        <button class="btn" data-act="open-deity-reports">📊 Reports</button>
-        ${ownsDept(dp.id) ? `<button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : ''}`) +
+          `<button class="btn" data-act="open-deity-share-chart">📤 Chart</button>
+        <button class="btn" data-act="open-deity-reports">📊 Reports</button>`) +
           deityDepartmentPanel();
       }
 
       if (dp.module === 'cleaning' || dp.id === 'dp8' || (dp.name && dp.name.toLowerCase().includes('cleaning'))) {
         return head(dp.icon + ' Department', dp.name, `${dp.desc} · head ${nameOf(dp.head)} · ${dp.status}`,
-          `<button class="btn" data-act="open-cleaning-share-chart">📤 Share chart</button>
-        <button class="btn" data-act="open-cleaning-reports">📊 Reports</button>
-        ${ownsDept(dp.id) ? `<button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : ''}`) +
+          `<button class="btn" data-act="open-cleaning-share-chart">📤 Chart</button>
+        <button class="btn" data-act="open-cleaning-reports">📊 Reports</button>`) +
           cleaningDepartmentPanel();
       }
 
@@ -34865,16 +34817,10 @@ label {
       return `<div class="roster-view-container" data-gesture-swipe="${viewMode === 'single-day' ? 'single-day' : (viewMode === 'weekly' ? 'weekly' : '')}" data-dept="${deptKey}">
     <!-- Unified Top Command Bar (1 Row on Desktop, Compact Responsive on Mobile) -->
     <div class="roster-command-bar" style="border-left:4px solid ${isDeity ? 'var(--saffron)' : 'var(--teal)'}">
-      <!-- Left: Title & Live Reliability Badge -->
-      <div style="display:flex;align-items:center;gap:10px;min-width:0">
-        <span style="font-size:22px;line-height:1">${deptIcon}</span>
-        <div>
-          <div style="font-weight:800;font-size:15px;color:var(--ink);display:flex;align-items:center;gap:8px;white-space:nowrap">
-            ${deptTitle}
-            <span class="badge ${actualWeeklyReliability >= 75 ? 'b-green' : 'b-amber'}" style="font-size:10px;padding:1px 7px">${actualWeeklyReliability}% Reliable</span>
-          </div>
-          <div class="tiny hide-mobile" style="color:var(--ink-3);margin-top:1px">Weekly service chart &amp; seva attendance</div>
-        </div>
+      <!-- Left: Live Reliability Badge -->
+      <div style="display:flex;align-items:center;gap:8px;min-width:0">
+        <span class="badge ${actualWeeklyReliability >= 75 ? 'b-green' : 'b-amber'}" style="font-size:11px;padding:3px 9px">${actualWeeklyReliability}% Reliable</span>
+        <span class="tiny hide-mobile" style="color:var(--ink-3)">Weekly service chart &amp; seva attendance</span>
       </div>
 
       <!-- Right: Symmetrical Segmented Switcher (Daily | Week | Graphs) -->
@@ -35091,9 +35037,9 @@ label {
       <div class="sd-main-card-header ${isDeity ? 'is-deity' : ''}" style="padding:14px 18px">
         <div class="sd-main-card-header-top" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
           <div class="sd-main-card-title-group" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span style="font-size:22px">${deptIcon}</span>
+            <span style="font-size:20px">${deptIcon}</span>
             <div>
-              <div class="sd-title" style="font-weight:700;font-size:15px">${deptTitle} — Single Day Report</div>
+              <div class="sd-title" style="font-weight:700;font-size:15px">Single Day Report</div>
               <div class="tiny sd-subtitle">Full service-wise devotee report for the selected date</div>
             </div>
           </div>
@@ -35119,7 +35065,7 @@ label {
           <button type="button" class="btn sm" style="padding:4px 10px;font-size:13px" onclick="window.navSingleDayDate('${deptKey}', -1)" title="Previous Day">◀</button>
           <div style="display:flex;flex-direction:column;align-items:center;line-height:1.2">
             <span style="font-weight:700;font-size:13px;color:var(--ink)">${fullDayName(sdDate)}, ${fmtD(sdDate)}</span>
-            <span style="font-size:10px;color:var(--ink-3)">${deptIcon} ${deptTitle} · ${isToday ? 'Today' : (isFuture ? 'Upcoming' : 'Past')}</span>
+            <span style="font-size:10px;color:var(--ink-3)">${isToday ? 'Today' : (isFuture ? 'Upcoming' : 'Past')}</span>
           </div>
           <button type="button" class="btn sm" style="padding:4px 10px;font-size:13px" onclick="window.navSingleDayDate('${deptKey}', 1)" title="Next Day">▶</button>
         </div>
