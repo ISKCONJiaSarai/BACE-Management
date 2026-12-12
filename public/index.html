@@ -33774,9 +33774,16 @@ label {
         status: slot.status || (isToday && !isWeeklyChart ? (existingSub ? 'missed' : 'done') : 'pending')
       };
 
-      // TODAY'S CHART: 3 quick options (Tick, Cross -> Who did it?, Pending)
+      const isTwoDevService = sId === 'd1' || (service.name || '').toLowerCase().includes('temple hall cleaning');
+      const splitTwo = str => {
+        const parts = (str || '').split(/\s*[&,]\s*/).map(x => x.trim()).filter(Boolean);
+        return [parts[0] || '', parts.slice(1).join(' & ') || ''];
+      };
+
+      // TODAY'S CHART: 2 quick options (Done, Cross -> 1 or 2 text boxes)
       if (isToday && !isWeeklyChart) {
         const showWhoBox = !!(existingSub || APP.editingSlot.status === 'missed');
+        const [sub1, sub2] = splitTwo(existingSub);
         const modalHtml = `
       <div class="modal" data-stop="1" style="max-width:420px;width:94%">
         <div class="modal-h">
@@ -33792,8 +33799,12 @@ label {
             <button type="button" class="btn" onclick="const w=document.getElementById('today-who-wrap');if(w)w.style.display='flex';const i=document.getElementById('today-who-input');if(i)i.focus();" style="justify-content:center;padding:10px 6px;font-size:13px;font-weight:700;background:rgba(239,68,68,0.10);border-color:rgba(239,68,68,0.35);color:#DC2626">❌ Cross</button>
           </div>
           <div id="today-who-wrap" style="display:${showWhoBox ? 'flex' : 'none'};flex-direction:column;gap:8px;padding-top:4px">
-            <label style="font-size:12.5px;font-weight:700;color:var(--ink)">Who did it?</label>
-            <input type="text" id="today-who-input" value="${esc(existingSub)}" placeholder="Type devotee name..." style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            ${isTwoDevService ? `
+              <input type="text" id="today-who-input" value="${esc(sub1)}" placeholder="Devotee 1" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+              <input type="text" id="today-who-input-2" value="${esc(sub2)}" placeholder="Devotee 2" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            ` : `
+              <input type="text" id="today-who-input" value="${esc(existingSub)}" placeholder="Devotee name" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            `}
             <button type="button" class="btn pri" data-act="today-slot-save-cross" style="width:100%;justify-content:center">Save</button>
           </div>
         </div>
@@ -33804,8 +33815,9 @@ label {
         return;
       }
 
-      // TOMORROW'S CHART: Simple pre-filled devotee name editor with DB suggestions
+      // TOMORROW'S CHART: Simple pre-filled devotee name editor (2 boxes for Temple Hall Cleaning)
       if (isTomorrow && !isWeeklyChart) {
+        const [dev1, dev2] = splitTwo(origDev);
         const modalHtml = `
       <div class="modal" data-stop="1" style="max-width:420px;width:94%">
         <div class="modal-h">
@@ -33816,10 +33828,15 @@ label {
           <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
         </div>
         <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;gap:6px;align-items:center">
-            <input type="text" id="tomorrow-dev-input" value="${esc(origDev)}" placeholder="Type devotee name..." style="flex:1;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
-            <button type="button" class="btn sm" onclick="const i=document.getElementById('tomorrow-dev-input');if(i){i.value='';i.focus();}">Clear</button>
-          </div>
+          ${isTwoDevService ? `
+            <input type="text" id="tomorrow-dev-input" value="${esc(dev1)}" placeholder="Devotee 1" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            <input type="text" id="tomorrow-dev-input-2" value="${esc(dev2)}" placeholder="Devotee 2" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+          ` : `
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="text" id="tomorrow-dev-input" value="${esc(origDev)}" placeholder="Devotee name" style="flex:1;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+              <button type="button" class="btn sm" onclick="const i=document.getElementById('tomorrow-dev-input');if(i){i.value='';i.focus();}">Clear</button>
+            </div>
+          `}
           <button type="button" class="btn pri" data-act="tomorrow-slot-save" style="width:100%;justify-content:center">Save</button>
         </div>
       </div>`;
@@ -47889,8 +47906,9 @@ label {
         case 'today-slot-save-cross': stop(); {
           if (!APP.editingSlot) break;
           const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
-          const whoEl = document.getElementById('today-who-input');
-          const who = whoEl ? whoEl.value.trim() : '';
+          const whoEl1 = document.getElementById('today-who-input');
+          const whoEl2 = document.getElementById('today-who-input-2');
+          const who = [whoEl1 ? whoEl1.value.trim() : '', whoEl2 ? whoEl2.value.trim() : ''].filter(Boolean).join(' & ');
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
@@ -47911,8 +47929,9 @@ label {
         case 'tomorrow-slot-save': stop(); {
           if (!APP.editingSlot) break;
           const { deptKey, dateStr, sId } = APP.editingSlot;
-          const inp = document.getElementById('tomorrow-dev-input');
-          const val = inp ? inp.value.trim() : '';
+          const inp1 = document.getElementById('tomorrow-dev-input');
+          const inp2 = document.getElementById('tomorrow-dev-input-2');
+          const val = [inp1 ? inp1.value.trim() : '', inp2 ? inp2.value.trim() : ''].filter(Boolean).join(' & ');
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
