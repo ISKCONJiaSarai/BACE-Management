@@ -20541,9 +20541,38 @@
         padding-top: 2px !important;
       }
 
-      /* Remove small breadcrumb pills across the whole website */
-      .crumbs {
+      /* Remove small breadcrumb pills & bar across the whole website */
+      .crumbs,
+      .global-breadcrumbs-bar {
         display: none !important;
+      }
+
+      /* 3-column compact Stats row on single line */
+      .roster-stats-3col {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        margin-bottom: 16px !important;
+      }
+      .roster-stats-3col .stat {
+        padding: 10px 8px !important;
+        min-width: 0 !important;
+      }
+      .roster-stats-3col .stat .lbl {
+        font-size: 11px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      .roster-stats-3col .stat .val {
+        font-size: clamp(16px, 4.4vw, 22px) !important;
+        white-space: nowrap !important;
+      }
+      .roster-stats-3col .stat .foot {
+        font-size: 10px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
       }
 
       /* Attractive BACE-themed Weekly Service Chart table (desktop & mobile) */
@@ -34495,11 +34524,7 @@ label {
       ctx.font = 'bold 18px "Inter", -apple-system, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('📊 ' + deptTitle + ' Department Seva Reports & Graphs', pad + 18, curY + 26);
-
-      ctx.fillStyle = '#64748B';
-      ctx.font = '12px "Inter", -apple-system, sans-serif';
-      ctx.fillText('Individual devotee metrics · Services assigned vs performed · Reliability & completion rates', pad + 18, curY + 50);
+      ctx.fillText('📊 ' + deptTitle + ' Seva Reports & Stats', pad + 18, curY + 37);
 
       // Period Badge Pill on Header right
       const periodLabel = reportPeriod === 'weekly' ? '📅 Weekly (Last 7 Days)' : '🗓️ Monthly (Last 30 Days)';
@@ -34516,16 +34541,15 @@ label {
       ctx.textAlign = 'center';
       ctx.fillText(periodLabel, pillX + pillW / 2, pillY + pillH / 2);
 
-      // 2. Four KPI Cards
+      // 2. Three KPI Cards (Performed, Substitutions, Active)
       curY += headerH + 16;
       const kpiGap = 14;
-      const kpiW = (contentW - 3 * kpiGap) / 4;
+      const kpiW = (contentW - 2 * kpiGap) / 3;
 
       const kpis = [
-        { em: '✅', lbl: 'Services Performed', val: totalDone + ' / ' + totalAssigned, foot: repRate + '% success rate', tint: true },
-        { em: '⚠️', lbl: 'Services Missed', val: '' + totalMissed, foot: totalMissed === 0 ? 'Zero unserved slots' : totalMissed + ' sevas missed', tint: false },
-        { em: '🙌', lbl: 'Substitutions Done', val: '' + totalSubs, foot: 'devotees stepped in', tint: false },
-        { em: '👥', lbl: 'Active Devotees', val: devoteeStats.length + ' Devotees', foot: 'in ' + reportPeriod + ' period', tint: false }
+        { em: '✅', lbl: 'Performed', val: totalDone + ' / ' + totalAssigned, foot: repRate + '% success rate', tint: true },
+        { em: '🙌', lbl: 'Substitutions', val: '' + totalSubs, foot: 'devotees stepped in', tint: false },
+        { em: '👥', lbl: 'Active', val: devoteeStats.length + '', foot: reportPeriod + ' devotees', tint: false }
       ];
 
       kpis.forEach((k, idx) => {
@@ -34994,7 +35018,7 @@ label {
       <div class="roster-seg-nav" style="width:100%">
         <button type="button" class="roster-seg-btn ${viewMode === 'single-day' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="single-day">📆 Daily</button>
         <button type="button" class="roster-seg-btn ${viewMode === 'weekly' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="weekly">📅 Week</button>
-        <button type="button" class="roster-seg-btn ${viewMode === 'analytics' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="analytics">📊 Graphs</button>
+        <button type="button" class="roster-seg-btn ${viewMode === 'analytics' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="analytics">📊 Stats</button>
       </div>
     </div>
 
@@ -35388,30 +35412,25 @@ label {
     <div style="margin-bottom:20px">
       <!-- Report Period Switcher Card -->
       <div class="card" style="margin-bottom:16px">
-        <div class="card-b" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-          <div>
-            <h3 style="margin:0;display:flex;align-items:center;gap:8px;font-size:16.5px">
-              <span>📊</span> ${isDeity ? 'Deity' : 'Cleaning'} Department Seva Reports & Graphs
-            </h3>
-            <div class="tiny" style="color:var(--ink-2);margin-top:2px">
-              Individual devotee metrics · Services assigned vs performed · Reliability & completion rates
-            </div>
-          </div>
-          <div class="roster-report-period-bar" style="display:flex;flex-wrap:wrap;gap:6px">
-            <button class="btn sm ${reportPeriod === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="weekly">
+        <div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+          <h3 style="margin:0;display:flex;align-items:center;gap:8px;font-size:16px">
+            <span>📊</span> Seva Reports &amp; Stats
+          </h3>
+          <div class="roster-report-period-bar" style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;width:100%;align-items:center">
+            <button class="btn sm ${reportPeriod === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="weekly" style="width:100%;justify-content:center;padding:7px 8px">
               📅 Weekly
             </button>
-            <button class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="monthly">
+            <button class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="monthly" style="width:100%;justify-content:center;padding:7px 8px">
               🗓️ Monthly
             </button>
-            <button class="btn sm pri" data-act="share-dept-report-photo" data-dept="${deptKey}" data-period="${reportPeriod}" style="background:#25D366;color:#fff;border:none;display:inline-flex;align-items:center;gap:6px" title="Generate and share photo of this view to WhatsApp">
-              <span>📸</span> Generate & Share Photo
+            <button class="btn sm pri icon-only" data-act="share-dept-report-photo" data-dept="${deptKey}" data-period="${reportPeriod}" style="height:34px;width:38px;padding:0;justify-content:center;font-size:15px" title="Generate & Share Photo">
+              📸
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Department Summary KPI Cards -->
+      <!-- Department Summary KPI Cards (3 boxes in 1 line) -->
       ${(() => {
           let totalAssigned = 0, totalDone = 0, totalMissed = 0, totalSubs = 0;
           devoteeStats.forEach(d => {
@@ -35422,11 +35441,10 @@ label {
           });
           const repRate = totalAssigned > 0 ? Math.round((totalDone / totalAssigned) * 100) : 0;
 
-          return `<div class="grid g4" style="margin-bottom:16px">
-          ${stat('Services Performed', `${totalDone} / ${totalAssigned}`, `${repRate}% success rate`, { em: '✅', tint: true })}
-          ${stat('Services Missed', `${totalMissed}`, totalMissed === 0 ? 'Zero unserved slots' : `${totalMissed} sevas missed`, { em: '⚠️', tint: totalMissed > 0 })}
-          ${stat('Substitutions Done', `${totalSubs}`, 'devotees stepped in', { em: '🙌', tint: totalSubs > 0 })}
-          ${stat('Active Devotees', `${devoteeStats.length} Devotees`, `in ${reportPeriod} period`, { em: '👥', tint: false })}
+          return `<div class="roster-stats-3col">
+          ${stat('Performed', `${totalDone}/${totalAssigned}`, `${repRate}% success`, { em: '✅', tint: true })}
+          ${stat('Substitutions', `${totalSubs}`, 'stepped in', { em: '🙌', tint: totalSubs > 0 })}
+          ${stat('Active', `${devoteeStats.length}`, 'devotees', { em: '👥', tint: false })}
         </div>`;
         })()}
 
@@ -44326,14 +44344,7 @@ label {
       const isRouteChange = APP.lastRenderedRoute !== APP.route;
       APP.lastRenderedRoute = APP.route;
       const viewClass = isRouteChange ? 'view route-enter' : 'view';
-      const isHomeRoute = !APP.route || APP.route === '#' || APP.route === '#/';
-      const breadcrumbBar = (!isHomeRoute && typeof renderBreadcrumbs === 'function')
-        ? `<div class="global-breadcrumbs-bar" id="globalBreadcrumbsBar">
-        <div class="global-breadcrumbs-inner">
-          ${renderBreadcrumbs()}
-        </div>
-      </div>`
-        : '';
+      const breadcrumbBar = '';
 
       const wasModalOpen = !!document.querySelector('.scrim, .drawer-wrap');
       let mHtml = modalHTML();
