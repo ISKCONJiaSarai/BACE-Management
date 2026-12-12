@@ -20540,6 +20540,32 @@
         color: #FFFFFF !important;
       }
 
+      /* Inline compact page header (e.g. Dept. Report title + ← Back button on same row) */
+      .page-head.page-head-inline {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        flex-wrap: nowrap !important;
+      }
+      .page-head.page-head-inline > div:first-child {
+        min-width: 0 !important;
+        flex: 1 !important;
+      }
+      .page-head.page-head-inline .actions {
+        display: flex !important;
+        width: auto !important;
+        margin-left: auto !important;
+        flex-shrink: 0 !important;
+      }
+      .page-head.page-head-inline .actions .btn {
+        width: auto !important;
+        padding: 6px 12px !important;
+        font-size: 12.5px !important;
+        white-space: nowrap !important;
+      }
+
       /* Remove empty space above page main title throughout the website */
       .view {
         padding-top: 6px !important;
@@ -35527,43 +35553,16 @@ label {
       return `
       <!-- Individual Devotee Detailed Seva Table -->
       <div class="card" style="margin-bottom:14px">
-        <div class="card-h" style="border-bottom:1px solid var(--line-2);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3 style="margin:0;display:flex;align-items:center;gap:8px">
-                <span>👤</span> Individual Devotee Seva Report (${reportPeriod === 'weekly' ? 'Weekly' : 'Monthly'})
-              </h3>
-              <span class="badge" style="background:${reportPeriod === 'weekly' ? 'var(--indigo-soft)' : 'var(--saffron-soft)'};color:${reportPeriod === 'weekly' ? 'var(--indigo)' : 'var(--saffron)'};font-size:11px;font-weight:700;border-radius:12px;padding:2px 8px">
-                ${reportPeriod === 'weekly' ? '📅 Last 7 Days' : '🗓️ Last 30 Days'}
-              </span>
-            </div>
-            <div class="tiny" style="color:var(--ink-2);margin-top:2px">
-              Number of services taken vs performed, missed count, and completion rate
-            </div>
-          </div>
-
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <!-- Weekly & Monthly Viewing Options -->
-            <div style="display:inline-flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)">
-              <button type="button" class="btn sm ${reportPeriod === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="weekly" style="border-radius:0;border:none;padding:5px 11px;font-weight:600">
-                📅 Weekly
-              </button>
-              <button type="button" class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="monthly" style="border-radius:0;border:none;padding:5px 11px;font-weight:600">
-                🗓️ Monthly
-              </button>
-            </div>
-
-            <!-- Search input -->
-            <input type="text" id="filter-devotee-report-input" placeholder="Filter devotee name..." oninput="filterDevoteeReportTable(this.value)" style="padding:6px 10px;font-size:12.5px;border:1px solid var(--line);border-radius:6px;background:var(--surface);min-width:170px">
-
-            <!-- Export PDF Option -->
-            <button class="btn pri sm" data-act="export-devotee-report-pdf" data-dept="${deptKey}" title="Export professional PDF report for all individual devotees for ${reportPeriod}">
-              <span>📄</span> Export PDF
+        <div class="card-h" style="border-bottom:1px solid var(--line-2);padding:10px 14px">
+          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;width:100%;align-items:center">
+            <button type="button" class="btn sm ${reportPeriod === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="weekly" style="width:100%;justify-content:center;padding:7px 6px;font-weight:600">
+              📅 Weekly
             </button>
-
-            <!-- Export CSV Option -->
-            <button class="btn sm" data-act="export-devotee-stats-csv" data-dept="${deptKey}" title="Export CSV spreadsheet">
-              <span>📥</span> Export CSV
+            <button type="button" class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="monthly" style="width:100%;justify-content:center;padding:7px 6px;font-weight:600">
+              🗓️ Monthly
+            </button>
+            <button class="btn pri sm" data-act="export-devotee-report-pdf" data-dept="${deptKey}" data-period="${reportPeriod}" style="white-space:nowrap;padding:7px 11px;font-weight:700" title="Export PDF report (${reportPeriod})">
+              📄 Export PDF
             </button>
           </div>
         </div>
@@ -38512,10 +38511,12 @@ label {
 
       const deptKey = scope === 'cleaning' ? 'cleaning' : 'deity';
       const deptTitle = deptKey === 'cleaning' ? 'Cleaning' : 'Deity';
-      const repPeriod = (APP.rosterReportPeriod && APP.rosterReportPeriod[deptKey]) || (period === 'month' ? 'monthly' : 'weekly');
+      const repPeriod = (typeof APP.rosterReportPeriod === 'string'
+        ? APP.rosterReportPeriod
+        : (APP.rosterReportPeriod && APP.rosterReportPeriod[deptKey])) || (period === 'month' ? 'monthly' : 'weekly');
 
       return head(deptKey === 'cleaning' ? '🧹 Cleaning' : '🪔 Deity', `${deptTitle} Dept. Report`, '',
-        `<a class="btn" href="${backHref}">${backLabel}</a>`) +
+        `<a class="btn sm" href="${backHref}">← Back</a>`, 'page-head-inline') +
         renderIndividualDevoteeReportCard(deptKey, repPeriod);
     }
 
@@ -47345,7 +47346,7 @@ label {
         }
         case 'export-devotee-report-pdf': stop(); {
           const deptK = t.dataset.dept || 'deity';
-          const period = APP.rosterReportPeriod || 'weekly';
+          const period = t.dataset.period || (typeof APP.rosterReportPeriod === 'string' ? APP.rosterReportPeriod : 'weekly');
           exportDevoteeReportPDF(deptK, period);
           break;
         }
