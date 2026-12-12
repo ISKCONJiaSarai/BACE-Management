@@ -20549,7 +20549,9 @@
       }
       .card-h.morning-month-hdr select {
         width: auto !important;
-        max-width: 140px !important;
+        max-width: none !important;
+        font-size: 10.5px !important;
+        padding: 4px 6px !important;
         flex-shrink: 0 !important;
       }
 
@@ -29838,7 +29840,19 @@ label {
       try { var raw = localStorage.getItem('bace_morning_hidden_devotees'); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
     }
     function setMorningHiddenDevotees(arr) {
-      try { localStorage.setItem('bace_morning_hidden_devotees', JSON.stringify(arr || [])); } catch (e) { }
+      const cleanArr = Array.isArray(arr) ? arr : [];
+      try { localStorage.setItem('bace_morning_hidden_devotees', JSON.stringify(cleanArr)); } catch (e) { }
+      try {
+        const token = localStorage.getItem('bace_token');
+        fetch('/api/attendance/morning-hidden', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          body: JSON.stringify({ hiddenDevotees: cleanArr })
+        }).catch(() => { });
+      } catch (e) { }
     }
     function isDevoteeHidden(d, hiddenList) {
       if (!d) return false;
@@ -30899,6 +30913,9 @@ label {
         });
         if (!res.ok) return;
         const json = await res.json();
+        if (Array.isArray(json.hiddenDevotees)) {
+          try { localStorage.setItem('bace_morning_hidden_devotees', JSON.stringify(json.hiddenDevotees)); } catch (e) { }
+        }
         if (json.success && json.hasData && json.rawBiometricText) {
           const localText = localStorage.getItem('bace_morning_text') || '';
           const combined = mergeBiometricTexts(localText, json.rawBiometricText);
@@ -31808,6 +31825,21 @@ label {
       const growthDelta = wkPct - moPct;
       const toppers = statDevs.slice().sort((a, b) => (b.attendanceRate - a.attendanceRate) || (b.presentCount - a.presentCount)).slice(0, 5);
 
+      const prevDatesPool = statsPeriod === 'monthly'
+        ? (availableMonths[1] ? availableMonths[1].dates : avDates.slice(0, Math.floor(avDates.length / 2)))
+        : (availableWeeks[1] ? availableWeeks[1].dates : avDates.slice(0, Math.floor(avDates.length / 2)));
+      const prevMetricsObj = prevDatesPool.length
+        ? computePeriodMorningMetrics(data.byDateRows || {}, avDates, null, statsPeriod === 'monthly' ? 30 : 7, prevDatesPool)
+        : { devStats: [] };
+      const prevMap = {};
+      (prevMetricsObj.devStats || []).forEach(pd => { prevMap[_morningDevKey(pd)] = pd.attendanceRate || 0; });
+      const topGrowth = statDevs.map(d => {
+        const prevRate = prevMap[_morningDevKey(d)] || 0;
+        const curRate = d.attendanceRate || 0;
+        return { name: d.name, prevRate, curRate, delta: curRate - prevRate };
+      }).filter(x => x.delta > 0).sort((a, b) => b.delta - a.delta || b.curRate - a.curRate).slice(0, 5);
+      APP.morningStatsSnapshot = { statsPeriod, avgPresent, avgOnTime, attPct, totalDevs: statDevs.length, sessCount, trendBars, toppers, topGrowth };
+
       return `<div class="roster-view-container">
     <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
 
@@ -31878,9 +31910,9 @@ label {
     ` : simpleView === 'monthly' ? `
     <div class="card" style="margin-bottom:16px;overflow:hidden">
       <div class="card-h roster-weekly-card-hdr morning-month-hdr" style="padding:10px 12px">
-        <span style="font-weight:800;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🗓️ Monthly Attendance</span>
+        <span style="font-weight:800;font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🗓️ Monthly Attendance</span>
         ${availableMonths.length > 1 ? `
-        <select onchange="APP.morningSelectedMonth=this.value;render();" style="padding:4px 8px;font-size:11.5px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)">
+        <select onchange="APP.morningSelectedMonth=this.value;render();" style="font-weight:600;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)">
           ${availableMonths.map(mo => `<option value="${mo.id}" ${mo.id === selectedMonthId ? 'selected' : ''}>${esc(mo.label)}</option>`).join('')}
         </select>` : `<span class="tiny" style="font-weight:700;color:var(--ink-2);white-space:nowrap">${esc(selectedMonth.label || '')}</span>`}
       </div>
@@ -31929,7 +31961,7 @@ label {
             <button type="button" class="btn sm ${statsPeriod === 'monthly' ? 'pri' : ''}" onclick="APP.morningStatsPeriod='monthly';render();" style="width:100%;justify-content:center;padding:7px 8px">
               🗓️ Monthly
             </button>
-            <button type="button" class="btn sm pri icon-only" data-act="share-morning-report" style="height:38px;width:38px;padding:0;justify-content:center;font-size:15px" title="Share Morning Report">
+            <button type="button" class="btn sm pri icon-only" data-act="share-morning-stats-photo" data-period="${statsPeriod}" style="height:38px;width:38px;padding:0;justify-content:center;font-size:15px" title="Generate Morning Stats Photo">
               📸
             </button>
           </div>
@@ -31958,13 +31990,12 @@ label {
             });
             const polyPts = pts.map(p => `${p.x},${p.y}`).join(' ');
             const areaPts = pts.length ? `${pts[0].x},${h - padY} ${polyPts} ${pts[pts.length - 1].x},${h - padY}` : '';
-            const ptColors = ['#FF6600', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B', '#06B6D4'];
             return `<div style="padding-top:10px">
               <svg viewBox="0 0 ${w} ${h + 18}" style="width:100%;height:auto;overflow:visible">
                 ${areaPts ? `<polygon points="${areaPts}" fill="rgba(255,102,0,0.10)"></polygon>` : ''}
                 ${polyPts ? `<polyline fill="none" stroke="#FF6600" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polyPts}"></polyline>` : ''}
-                ${pts.map((p, idx) => {
-                  const col = ptColors[idx % ptColors.length];
+                ${pts.map(p => {
+                  const col = p.pPct > 70 ? '#10B981' : (p.pPct > 50 ? '#F59E0B' : '#EF4444');
                   const tipText = `${fmtD(p.dt)}: ${p.pPct}% (${p.pCnt}/${p.denom})`;
                   return `<g style="cursor:pointer" onclick="const t=document.getElementById('morning-line-tip');if(t){t.textContent='${tipText}';t.style.display='inline-block';}">
                     <circle cx="${p.x}" cy="${p.y}" r="11" fill="transparent"></circle>
@@ -31978,9 +32009,8 @@ label {
         </div>
 
         <div class="card pad">
-          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between">
+          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2);display:flex;align-items:center">
             <h3 style="margin:0">🏆 Toppers</h3>
-            <span class="badge ${growthDelta >= 0 ? 'b-green' : 'b-amber'}">${growthDelta > 0 ? `+${growthDelta}%↑` : (growthDelta < 0 ? `${growthDelta}%↓` : '0%')}</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
             ${toppers.map((d, idx) => `<div style="display:flex;align-items:center;gap:8px">
@@ -31992,6 +32022,36 @@ label {
           </div>
         </div>
       </div>
+
+      ${topGrowth.length ? `
+      <div class="card pad" style="margin-bottom:16px">
+        <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between">
+          <h3 style="margin:0">📈 Top Growth</h3>
+          <span class="tiny" style="color:var(--ink-3)">Prev vs Now</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px">
+          ${topGrowth.map(g => `<div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px">
+              <span style="font-weight:700;color:var(--ink)">${esc(g.name)}</span>
+              <span class="badge b-green" style="font-size:10px;padding:1px 6px">+${g.delta}%↑</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <div style="display:flex;align-items:center;gap:6px">
+                <div style="flex:1;height:5px;border-radius:999px;background:var(--paper-2);overflow:hidden">
+                  <div style="width:${g.prevRate}%;height:100%;border-radius:999px;background:#94A3B8"></div>
+                </div>
+                <span style="font-size:9.5px;color:var(--ink-3);width:28px;text-align:right">${g.prevRate}%</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <div style="flex:1;height:6px;border-radius:999px;background:var(--paper-2);overflow:hidden">
+                  <div style="width:${g.curRate}%;height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#059669)"></div>
+                </div>
+                <span style="font-size:9.5px;font-weight:700;color:#059669;width:28px;text-align:right">${g.curRate}%</span>
+              </div>
+            </div>
+          </div>`).join('')}
+        </div>
+      </div>` : ''}
     </div>
     `}
   </div>`;
@@ -47850,6 +47910,129 @@ label {
         case 'share-roster-photo': stop(); {
           const deptK = t.dataset.dept || 'deity';
           shareRosterPhotoDirectly(deptK);
+          break;
+        }
+        case 'share-morning-stats-photo': stop(); {
+          const snap = APP.morningStatsSnapshot;
+          if (!snap) { toast('No Morning Stats loaded', '⚠️'); break; }
+          const totalW = 1000, pad = 24, contentW = totalW - 2 * pad;
+          const headerH = 68, kpiH = 94, trendH = 160, listH = 230;
+          const totalH = pad + headerH + 14 + kpiH + 14 + trendH + 14 + listH + 34 + pad;
+          const canvas = document.createElement('canvas');
+          canvas.width = totalW * 2;
+          canvas.height = totalH * 2;
+          const ctx = canvas.getContext('2d');
+          ctx.scale(2, 2);
+          function rr(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+          }
+          ctx.fillStyle = '#FAF9F6'; ctx.fillRect(0, 0, totalW, totalH);
+          let cy = pad;
+          rr(pad, cy, contentW, headerH, 12); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#E8E5DF'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.fillStyle = '#0F172A'; ctx.font = 'bold 18px Inter,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText('📊 Morning Program Stats', pad + 18, cy + headerH / 2);
+          const pLbl = snap.statsPeriod === 'monthly' ? '🗓️ Monthly' : '📅 Weekly';
+          rr(pad + contentW - 126, cy + 18, 110, 32, 8); ctx.fillStyle = '#EA580C'; ctx.fill();
+          ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 12.5px Inter,sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(pLbl, pad + contentW - 71, cy + headerH / 2);
+
+          cy += headerH + 14;
+          const kGap = 14, kW = (contentW - 2 * kGap) / 3;
+          [
+            { em: '✅', lbl: 'Present', val: snap.avgPresent + '/' + snap.totalDevs, foot: snap.attPct + '% avg', tint: true },
+            { em: '⏱️', lbl: 'On Time', val: '' + snap.avgOnTime, foot: 'avg / day', tint: false },
+            { em: '👥', lbl: 'Active', val: '' + snap.totalDevs, foot: 'devotees', tint: false }
+          ].forEach((k, idx) => {
+            const kx = pad + idx * (kW + kGap);
+            rr(kx, cy, kW, kpiH, 12); ctx.fillStyle = k.tint ? '#FFF7ED' : '#FFFFFF'; ctx.fill();
+            ctx.strokeStyle = k.tint ? '#FDBA74' : '#E8E5DF'; ctx.stroke();
+            ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+            ctx.font = 'bold 12px Inter,sans-serif'; ctx.fillStyle = k.tint ? '#C2410C' : '#64748B';
+            ctx.fillText(k.em + ' ' + k.lbl, kx + 14, cy + 12);
+            ctx.font = 'bold 24px Georgia,serif'; ctx.fillStyle = '#0F172A';
+            ctx.fillText(k.val, kx + 14, cy + 34);
+            ctx.font = '11.5px Inter,sans-serif'; ctx.fillStyle = '#64748B';
+            ctx.fillText(k.foot, kx + 14, cy + 68);
+          });
+
+          cy += kpiH + 14;
+          rr(pad, cy, contentW, trendH, 12); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#E8E5DF'; ctx.stroke();
+          ctx.fillStyle = '#0F172A'; ctx.font = 'bold 14px Inter,sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText('📈 Attendance Trend', pad + 16, cy + 14);
+          const pts = snap.trendBars || [];
+          const gx0 = pad + 42, gx1 = pad + contentW - 42, gy0 = cy + 44, gy1 = cy + trendH - 30;
+          if (pts.length) {
+            const coords = pts.map((b, i) => ({
+              ...b,
+              x: pts.length === 1 ? (gx0 + gx1) / 2 : gx0 + (i / (pts.length - 1)) * (gx1 - gx0),
+              y: gy1 - (b.pPct / 100) * (gy1 - gy0)
+            }));
+            ctx.beginPath(); ctx.strokeStyle = '#FF6600'; ctx.lineWidth = 2.5;
+            coords.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+            ctx.stroke();
+            coords.forEach(p => {
+              ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+              ctx.fillStyle = p.pPct > 70 ? '#10B981' : (p.pPct > 50 ? '#F59E0B' : '#EF4444');
+              ctx.fill(); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.stroke();
+              ctx.fillStyle = '#1E293B'; ctx.font = 'bold 10.5px Inter,sans-serif'; ctx.textAlign = 'center';
+              ctx.fillText(p.pPct + '%', p.x, p.y - 16);
+              ctx.fillStyle = '#64748B'; ctx.font = '10.5px Inter,sans-serif';
+              ctx.fillText(p.dt.slice(8), p.x, gy1 + 10);
+            });
+          }
+
+          cy += trendH + 14;
+          const halfW = (contentW - 14) / 2;
+          rr(pad, cy, halfW, listH, 12); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#E8E5DF'; ctx.stroke();
+          ctx.fillStyle = '#0F172A'; ctx.font = 'bold 14px Inter,sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText('🏆 Toppers', pad + 16, cy + 14);
+          (snap.toppers || []).forEach((d, i) => {
+            const ry = cy + 44 + i * 35;
+            ctx.fillStyle = '#64748B'; ctx.font = 'bold 12px Inter,sans-serif'; ctx.textAlign = 'left';
+            ctx.fillText('#' + (i + 1), pad + 16, ry);
+            ctx.fillStyle = '#0F172A'; ctx.font = 'bold 12.5px Inter,sans-serif';
+            ctx.fillText(d.name, pad + 42, ry);
+            ctx.fillStyle = '#059669'; ctx.textAlign = 'right';
+            ctx.fillText(d.attendanceRate + '%', pad + halfW - 16, ry);
+          });
+
+          const rx = pad + halfW + 14;
+          rr(rx, cy, halfW, listH, 12); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#E8E5DF'; ctx.stroke();
+          ctx.fillStyle = '#0F172A'; ctx.font = 'bold 14px Inter,sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText('📈 Top Growth', rx + 16, cy + 14);
+          (snap.topGrowth || []).forEach((g, i) => {
+            const ry = cy + 44 + i * 35;
+            ctx.fillStyle = '#0F172A'; ctx.font = 'bold 12px Inter,sans-serif'; ctx.textAlign = 'left';
+            ctx.fillText(g.name, rx + 16, ry);
+            ctx.fillStyle = '#059669'; ctx.textAlign = 'right';
+            ctx.fillText(g.prevRate + '% → ' + g.curRate + '% (+' + g.delta + '%)', rx + halfW - 16, ry);
+          });
+
+          const dataUrl = canvas.toDataURL('image/png');
+          APP.deptReportModalData = { deptKey: 'morning', reportPeriod: snap.statsPeriod, dataUrl, canvas };
+          APP.modal = 'custom';
+          APP.customModalHtml = `
+          <div class="modal wide" data-stop="1" style="max-width:820px;max-height:92vh;overflow-y:auto">
+            <div class="modal-h">
+              <h3 style="margin:0;display:flex;align-items:center;gap:8px"><span>📸</span> Share Morning Program Stats</h3>
+              <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+            </div>
+            <div class="modal-b" style="padding:16px;text-align:center">
+              <div style="margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
+                <button class="btn pri" data-act="download-dept-report-canvas">${ic('download')} Download Photo (PNG)</button>
+                <button class="btn" data-act="copy-dept-report-canvas">📋 Copy Photo to Clipboard</button>
+                <button class="btn btn-whatsapp" data-act="whatsapp-dept-report-canvas"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.8 14.12c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.18-4.95-4.38-.15-.2-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.14.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.03 1.12 1 2.06 1.31 2.36 1.46.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.29.39-.24.66-.14.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>Share to WhatsApp</button>
+              </div>
+              <div style="border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:#FAF9F6;display:inline-block;max-width:100%">
+                <img src="${dataUrl}" alt="Morning Program Stats" style="width:100%;max-width:760px;display:block;height:auto">
+              </div>
+            </div>
+          </div>`;
+          render();
           break;
         }
         case 'share-dept-report-photo': stop(); {

@@ -48,6 +48,11 @@ function matchDevoteeFirstName(bioName, dbName) {
 router.get('/morning', async (req, res) => {
   try {
     const rawRecord = await Attendance.findOne({ type: 'Morning programme', ref: 'mp_raw_log' });
+    const hiddenDoc = await Attendance.findOne({ type: 'Morning programme', ref: 'mp_hidden_devotees' });
+    let hiddenDevotees = [];
+    try {
+      if (hiddenDoc && hiddenDoc.notes) hiddenDevotees = JSON.parse(hiddenDoc.notes);
+    } catch (e) { hiddenDevotees = []; }
     const allDbDevs = await Devotee.find({
       appointment: { $nin: ['BACE Administrator', 'System Administrator'] },
       name: { $ne: 'ISKCON BACE Admin' }
@@ -58,6 +63,7 @@ router.get('/morning', async (req, res) => {
         success: true,
         hasData: false,
         rawBiometricText: null,
+        hiddenDevotees,
         devotees: allDbDevs
       });
     }
@@ -66,11 +72,35 @@ router.get('/morning', async (req, res) => {
       success: true,
       hasData: true,
       rawBiometricText: rawRecord.notes,
+      hiddenDevotees,
       updatedAt: rawRecord.updatedAt,
       devotees: allDbDevs
     });
   } catch (err) {
     console.error('Error fetching morning attendance:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// @route   POST /api/attendance/morning-hidden
+// @desc    Persist hidden devotees list for Morning Program across all devices
+router.post('/morning-hidden', async (req, res) => {
+  try {
+    const list = Array.isArray(req.body?.hiddenDevotees) ? req.body.hiddenDevotees : [];
+    await Attendance.findOneAndUpdate(
+      { type: 'Morning programme', ref: 'mp_hidden_devotees' },
+      {
+        $set: {
+          type: 'Morning programme',
+          ref: 'mp_hidden_devotees',
+          notes: JSON.stringify(list)
+        }
+      },
+      { upsert: true, new: true }
+    );
+    res.json({ success: true, hiddenDevotees: list });
+  } catch (err) {
+    console.error('Error saving hidden morning devotees:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
