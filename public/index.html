@@ -31634,6 +31634,184 @@ label {
 
     function morningProgramPanel() {
       const data = APP.morningData;
+      if (!data || !data.rows || !data.rows.length) {
+        return `<div>
+      <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
+      <div class="card pad" style="text-align:center;padding:36px 20px;border:2px dashed var(--line);border-radius:12px;background:var(--surface)">
+        <div style="font-size:40px;margin-bottom:10px">🌅</div>
+        <h3 style="margin:0 0 8px;font-size:17px">No Attendance Log Loaded</h3>
+        <div class="tiny" style="color:var(--ink-3);margin-bottom:16px">Upload biometric .txt file to view Daily, Week &amp; Stats.</div>
+        <button class="btn pri" data-act="trigger-morning-csv" style="padding:9px 20px;font-size:13.5px">
+          ${ic('upload')} Select Biometric File (.txt)
+        </button>
+      </div>
+    </div>`;
+      }
+
+      const curDate = data.date || iso(TODAY);
+      const dailyBaseRows = (data.byDateRows && data.byDateRows[curDate]) ? data.byDateRows[curDate] : (data.rows || []);
+      dailyBaseRows.forEach(r => {
+        const realDev = (r.devoteeId && dv(r.devoteeId)) || (DB.devotees || []).find(d => d.name && (d.name.toLowerCase().trim() === (r.name || '').toLowerCase().trim() || matchDevoteeFirstName(r.name, d.name)));
+        if (realDev) {
+          r.devoteeId = realDev.id;
+          r.name = realDev.name;
+          r.avatarName = realDev.avatarName || realDev.name;
+          if (realDev.morningStandardTime) {
+            r.rawStd = realDev.morningStandardTime;
+            r.standardTime = realDev.morningStandardTime;
+            r.stdMin = parseTimeMinutes(realDev.morningStandardTime);
+            if (r.timeInMin != null) r.diffMin = r.timeInMin - r.stdMin;
+          }
+        }
+      });
+
+      const m = computeMorningMetrics(dailyBaseRows, curDate);
+      const avDates = (data.availableDates && data.availableDates.length) ? data.availableDates : [curDate];
+      const availableWeeks = getMorningAvailableWeeks(avDates);
+      const availableMonths = getMorningAvailableMonths(avDates);
+
+      const selectedWeekId = APP.morningSelectedWeek || (availableWeeks[0] ? availableWeeks[0].id : 'latest_7');
+      const selectedWeek = availableWeeks.find(w => w.id === selectedWeekId) || availableWeeks[0] || { dates: avDates.slice(-7) };
+      const selectedMonthId = APP.morningSelectedMonth || (availableMonths[0] ? availableMonths[0].id : curDate.substring(0, 7));
+      const selectedMonth = availableMonths.find(mo => mo.id === selectedMonthId) || availableMonths[0] || { id: curDate.substring(0, 7), dates: avDates };
+
+      const weekly = computePeriodMorningMetrics(data.byDateRows || {}, avDates, null, 7, selectedWeek.dates);
+      const monthly = computePeriodMorningMetrics(data.byDateRows || {}, avDates, null, 30, selectedMonth.dates);
+      data.weekly = weekly;
+      data.monthly = monthly;
+
+      const simpleView = APP.morningSimpleView || 'daily';
+      const statsPeriod = (APP.morningStatsPeriod === 'monthly') ? 'monthly' : 'weekly';
+      const activeStatsObj = statsPeriod === 'monthly' ? monthly : weekly;
+
+      const hiddenDevs = getMorningHiddenDevotees();
+      const rows = dailyBaseRows.filter(r => !isDevoteeHidden(r, hiddenDevs)).slice().sort((a, b) => {
+        if (a.timeInMin == null && b.timeInMin == null) return (a.name || '').localeCompare(b.name || '');
+        if (a.timeInMin == null) return 1;
+        if (b.timeInMin == null) return -1;
+        return (a.timeInMin - b.timeInMin) || (a.name || '').localeCompare(b.name || '');
+      });
+
+      const dateIdx = avDates.indexOf(curDate);
+      const prevDate = dateIdx > 0 ? avDates[dateIdx - 1] : '';
+      const nextDate = (dateIdx >= 0 && dateIdx < avDates.length - 1) ? avDates[dateIdx + 1] : '';
+      const weekDates = (selectedWeek && selectedWeek.dates && selectedWeek.dates.length) ? selectedWeek.dates : avDates.slice(-7);
+      const weekDevs = (weekly.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
+      const statDevs = (activeStatsObj.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
+
+      const totalAtt = statDevs.reduce((s, d) => s + (d.presentCount || 0), 0);
+      const totalPoss = statDevs.length * Math.max(activeStatsObj.totalSessions || 1, 1);
+      const totalOnTime = statDevs.reduce((s, d) => s + (d.onTimeCount || 0), 0);
+      const attPct = totalPoss > 0 ? Math.round((totalAtt / totalPoss) * 100) : 0;
+
+      return `<div class="roster-view-container">
+    <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
+
+    <div class="roster-command-bar" style="border-left:4px solid var(--saffron);justify-content:center">
+      <div class="roster-seg-nav" style="width:100%">
+        <button type="button" class="roster-seg-btn ${simpleView === 'daily' ? 'active' : ''}" data-act="morning-simple-view" data-m="daily">📆 Daily</button>
+        <button type="button" class="roster-seg-btn ${simpleView === 'weekly' ? 'active' : ''}" data-act="morning-simple-view" data-m="weekly">📅 Week</button>
+        <button type="button" class="roster-seg-btn ${simpleView === 'stats' ? 'active' : ''}" data-act="morning-simple-view" data-m="stats">📊 Stats</button>
+      </div>
+    </div>
+
+    ${simpleView === 'daily' ? `
+    <div class="card" style="margin-bottom:16px;border:1.5px solid var(--saffron);overflow:hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line-2);background:var(--surface)">
+        <button type="button" class="btn sm" ${prevDate ? `onclick="if(APP.morningData){if(APP.morningData.rawBiometricText){APP.morningData=parseMorningCSV(APP.morningData.rawBiometricText,'${prevDate}');}else{APP.morningData.date='${prevDate}';}render();}"` : 'disabled style="opacity:0.4"'} style="padding:4px 10px;font-size:13px">◀</button>
+        <div style="display:flex;flex-direction:column;align-items:center;line-height:1.2">
+          <span style="font-weight:700;font-size:13.5px;color:var(--ink)">${fullDayName(curDate)}, ${fmtD(curDate)}</span>
+          <span style="font-size:10.5px;color:var(--ink-3)">${m.attended}/${m.total} present</span>
+        </div>
+        <button type="button" class="btn sm" ${nextDate ? `onclick="if(APP.morningData){if(APP.morningData.rawBiometricText){APP.morningData=parseMorningCSV(APP.morningData.rawBiometricText,'${nextDate}');}else{APP.morningData.date='${nextDate}';}render();}"` : 'disabled style="opacity:0.4"'} style="padding:4px 10px;font-size:13px">▶</button>
+      </div>
+
+      <div id="sd-compact-rows-morning" style="display:flex;flex-direction:column;gap:7px;padding:10px">
+        ${rows.length ? rows.map(r => {
+          const isAbs = r.status === 'Absent';
+          const isLate = r.status === 'Late' || r.status === 'Very late';
+          const leftCol = isAbs ? '#EF4444' : (isLate ? '#F59E0B' : '#10B981');
+          const icon = isAbs ? '❌' : (isLate ? '⚠️' : '✅');
+          const timeLabel = isAbs ? '—' : (r.timeIn || '—').replace(/\s*(AM|PM)/i, '$1');
+          return `<div class="sd-compact-row" style="border-left:3px solid ${leftCol};${r.devoteeId ? 'cursor:pointer;' : ''}" ${r.devoteeId ? `onclick="go('#/devotee/${r.devoteeId}')"` : ''}>
+            <span class="sd-cr-time">${esc(timeLabel)}</span>
+            <span class="sd-cr-info">
+              <div class="sd-cr-name">${esc(r.name)}</div>
+            </span>
+            <div style="font-size:15px;padding-right:4px">${icon}</div>
+          </div>`;
+        }).join('') : `<div style="text-align:center;padding:24px;color:var(--ink-3);font-size:13px">No records for this date</div>`}
+      </div>
+    </div>
+    ` : simpleView === 'weekly' ? `
+    <div class="card" style="margin-bottom:16px;overflow:hidden">
+      <div class="card-h roster-weekly-card-hdr" style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span style="font-weight:800;font-size:14px;color:var(--ink)">📅 Weekly Attendance Chart</span>
+      </div>
+      <div class="roster-weekly-desktop-tbl tbl-wrap roster-table-scroll" style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="min-width:140px">Devotee</th>
+              ${weekDates.map(d => {
+                const isCur = d === curDate;
+                return `<th class="${isCur ? 'is-today-th' : ''}">${fullDayName(d).slice(0, 3)} ${d.slice(8)}</th>`;
+              }).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${weekDevs.map(d => {
+              const dk = _morningDevKey(d);
+              return `<tr>
+                <td data-l="Devotee"><div style="font-weight:700;font-size:12px;line-height:1.25">${esc(d.name)}</div></td>
+                ${weekDates.map(dt => {
+                  const dayRows = (data.byDateRows && data.byDateRows[dt]) || [];
+                  const match = dayRows.find(r => _morningDevKey(r) === dk || (r.name || '').toLowerCase().trim() === (d.name || '').toLowerCase().trim());
+                  const isAbs = !match || match.status === 'Absent';
+                  const cellTxt = isAbs ? '❌' : (match.timeIn || '✅').replace(/\s*(AM|PM)/i, '');
+                  return `<td class="roster-desk-cell${dt === curDate ? ' is-today-col' : ''}">
+                    <span class="roster-desk-dev" style="font-size:11px;color:${isAbs ? '#DC2626' : 'var(--ink)'}">${esc(cellTxt)}</span>
+                  </td>`;
+                }).join('')}
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ` : `
+    <div style="margin-bottom:20px">
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+          <h3 style="margin:0;display:flex;align-items:center;gap:8px;font-size:16px">
+            <span>📊</span> Morning Reports &amp; Stats
+          </h3>
+          <div class="roster-report-period-bar" style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;width:100%;align-items:center">
+            <button type="button" class="btn sm ${statsPeriod === 'weekly' ? 'pri' : ''}" onclick="APP.morningStatsPeriod='weekly';render();" style="width:100%;justify-content:center;padding:7px 8px">
+              📅 Weekly
+            </button>
+            <button type="button" class="btn sm ${statsPeriod === 'monthly' ? 'pri' : ''}" onclick="APP.morningStatsPeriod='monthly';render();" style="width:100%;justify-content:center;padding:7px 8px">
+              🗓️ Monthly
+            </button>
+            <button type="button" class="btn sm pri icon-only" data-act="share-morning-report" style="height:38px;width:38px;padding:0;justify-content:center;font-size:15px" title="Share Morning Report">
+              📸
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="roster-stats-3col">
+        ${stat('Present', `${totalAtt}/${totalPoss}`, `${attPct}% rate`, { em: '✅', tint: true })}
+        ${stat('On Time', `${totalOnTime}`, 'punctual', { em: '⏱️', tint: false })}
+        ${stat('Active', `${statDevs.length}`, 'devotees', { em: '👥', tint: false })}
+      </div>
+    </div>
+    `}
+  </div>`;
+    }
+
+    function _unusedMorningProgramPanelLegacy() {
+      const data = APP.morningData;
 
       // Empty state: clean slate for uploading fresh data
       if (!data || !data.rows || !data.rows.length) {
@@ -38014,7 +38192,9 @@ label {
         loadMorningAttendanceFromBackend();
       }
 
-      return head('🌅 Sadhana & Punctuality', 'Morning Program', 'Biometric log, daily punctuality, attendance trends, and progress growth tracking') +
+      return head('🌅 Sadhana & Punctuality', 'Morning Program', '',
+        `<button class="btn" data-act="trigger-morning-csv">📤 Upload .txt</button>
+        <button class="btn" data-act="open-morning-reports">📊 Reports</button>`) +
         morningProgramPanel();
     }
 
@@ -38493,54 +38673,63 @@ label {
         const md = APP.morningData;
         const todayStr = iso(TODAY);
         const curDate = (md && md.date) || todayStr;
-        const dailyRows = md ? ((md.byDateRows && md.byDateRows[curDate]) || md.rows || []) : [];
-        const hasData = dailyRows.length > 0;
-        const m = hasData ? computeMorningMetrics(dailyRows, curDate) : null;
-        const rangeLbl = period === 'today' ? fmtLong(curDate) : (period === 'week' ? `${fmtD(getWeekDays(TODAY).map(iso)[0])} – ${fmtD(getWeekDays(TODAY).map(iso)[6])} (Mon–Sun IST)` : `${monthKey} (Calendar Month)`);
-        const showRemarks = canEditMorningRemarks();
-        const mShareTxt = hasData
-          ? `🌅 *ISKCON BACE Jia Sarai*\n*Morning Programme Report*\n📅 ${rangeLbl}\n\n👥 *Present:* ${m.attended || 0} / ${m.total || dailyRows.length}\n⏰ *On Time:* ${m.onTimeCount || 0}\n🟡 *Grace:* ${m.graceCount || 0}\n⚠️ *Late:* ${m.lateCount || 0}\n❌ *Absent:* ${m.absentCount || 0}\n\n_Hare Krishna!_`
-          : '';
+        const avDates = (md && md.availableDates && md.availableDates.length) ? md.availableDates : [curDate];
+        const repPeriod = (typeof APP.rosterReportPeriod === 'string'
+          ? APP.rosterReportPeriod
+          : 'weekly');
+        const periodKey = repPeriod === 'monthly' ? 'monthly' : 'weekly';
+        const periodDates = periodKey === 'monthly'
+          ? ((getMorningAvailableMonths(avDates)[0] || {}).dates || avDates)
+          : ((getMorningAvailableWeeks(avDates)[0] || {}).dates || avDates.slice(-7));
+        const periodObj = (md && md.byDateRows)
+          ? computePeriodMorningMetrics(md.byDateRows, avDates, null, periodKey === 'monthly' ? 30 : 7, periodDates)
+          : { devStats: [], totalSessions: 0 };
+        const hiddenDevs = getMorningHiddenDevotees();
+        const devList = (periodObj.devStats || [])
+          .filter(d => !isDevoteeHidden(d, hiddenDevs))
+          .slice()
+          .sort((a, b) => (b.attendanceRate - a.attendanceRate) || (b.presentCount - a.presentCount) || (a.name || '').localeCompare(b.name || ''));
 
-        return head('📊 Reports', 'Morning Program Report', `Scope: Management → Morning Program · ${rangeLbl}`,
-          `<a class="btn" href="${backHref}">${backLabel}</a>`) +
-          scopeBar +
-          (hasData ? `
-            <div class="grid g4" style="margin-bottom:14px">
-              ${stat('Present', `${m.attended || 0}/${m.total || dailyRows.length}`, `${pct(m.attended || 0, m.total || 1)}% attendance`, { em: '✅' })}
-              ${stat('On Time', m.onTimeCount || 0, 'within standard', { em: '⏱️' })}
-              ${stat('Grace / Late', (m.graceCount || 0) + (m.lateCount || 0), `${m.graceCount || 0} grace · ${m.lateCount || 0} late`, { em: '🟡' })}
-              ${stat('Absent', m.absentCount || 0, 'not punched', { em: '❌', tint: (m.absentCount || 0) > 0 })}
-            </div>
-            <div class="card" style="margin-bottom:14px">
-              <div class="card-h">
-                <h3>👥 Devotee Attendance (${esc(rangeLbl)})</h3>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button type="button" class="btn sm pri" data-act="qr-generate-pdf" style="display:inline-flex;align-items:center;gap:5px">${pdfIconSvg(13)} Generate PDF Report</button>
-                  <button type="button" class="btn sm" data-act="qr-matrix-pdf">🏛️ 3-Dept Matrix PDF</button>
-                </div>
-              </div>
-              <div class="tbl-wrap">
-                <table class="tbl">
-                  <thead>
-                    <tr><th>Devotee</th><th>Time In</th><th>Status</th>${showRemarks ? '<th>Dated Remark</th>' : ''}</tr>
-                  </thead>
-                  <tbody>
-                    ${dailyRows.map(r => {
-                      const rk = r.devoteeId || _morningDevKey(r.name);
-                      const rem = showRemarks ? getMorningRemark('daily', curDate, rk) : '';
-                      return `<tr>
-                        <td data-l="Devotee"><b>${esc(r.name)}</b></td>
-                        <td data-l="Time In">${esc(r.timeIn || '—')}</td>
-                        <td data-l="Status"><span class="badge b-${r.statusTone || 'grey'}">${esc(r.status || '—')}</span></td>
-                        ${showRemarks ? `<td data-l="Dated Remark">${rem ? esc(rem) : '<span class="tiny muted">—</span>'}</td>` : ''}
-                      </tr>`;
-                    }).join('')}
-                  </tbody>
-                </table>
+        return head('🌅 Morning', 'Morning Dept. Report', '',
+          `<a class="btn sm" href="#/attendance">← Morning</a>`, 'has-dash-actions page-head-inline') +
+          `<div class="card" style="margin-bottom:14px">
+            <div class="card-h" style="border-bottom:1px solid var(--line-2);padding:10px 12px">
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;align-items:center">
+                <button type="button" class="btn sm ${periodKey === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="morning" data-period="weekly" style="width:100%;min-width:0;justify-content:center;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:600;gap:3px;white-space:nowrap">
+                  <span style="font-size:11px;line-height:1">📅</span> Weekly
+                </button>
+                <button type="button" class="btn sm ${periodKey === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="morning" data-period="monthly" style="width:100%;min-width:0;justify-content:center;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:600;gap:3px;white-space:nowrap">
+                  <span style="font-size:11px;line-height:1">🗓️</span> Monthly
+                </button>
+                <button class="btn pri sm" data-act="export-morning-period-pdf" data-period="${periodKey}" style="width:100%;min-width:0;justify-content:center;white-space:nowrap;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:700;gap:4px" title="Export PDF report (${periodKey})">
+                  ${pdfIconSvg(13)} Export PDF
+                </button>
               </div>
             </div>
-          ` : `<div class="card"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rangeLbl)}. Upload a biometric .txt log in Morning Program first.</div></div>`);
+            <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+              ${devList.length ? devList.map(d => {
+                const rate = d.attendanceRate || 0;
+                const abs = d.absentCount || 0;
+                const barBg = rate >= 90 ? 'linear-gradient(90deg, #10B981, #059669)' : (rate >= 75 ? 'linear-gradient(90deg, #3B82F6, #2563EB)' : (rate >= 50 ? 'linear-gradient(90deg, #F59E0B, #EA580C)' : 'linear-gradient(90deg, #EF4444, #DC2626)'));
+                const rateColor = rate >= 90 ? '#10B981' : (rate >= 75 ? '#3B82F6' : (rate >= 50 ? '#EA580C' : '#EF4444'));
+                const tier = (rate === 100 && abs === 0) ? '🌟' : (abs > 0 ? (rate >= 75 ? '⚠️' : '❗') : (rate >= 85 ? '✅' : '⚡'));
+                return `<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px">
+                  ${av(d.name)}
+                  <div style="flex:1;min-width:0">
+                    <div style="font-weight:700;font-size:13px;color:var(--ink)">${tier} ${esc(d.name)}</div>
+                    <div style="width:100%;height:7px;border-radius:999px;background:var(--paper-2);overflow:hidden;margin-top:5px">
+                      <div style="width:${Math.min(100, rate)}%;height:100%;border-radius:999px;background:${barBg}"></div>
+                    </div>
+                    <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">✅ ${d.presentCount} present · ❌ ${abs} absent · ${periodObj.totalSessions || 0} sessions</div>
+                  </div>
+                  <div style="text-align:center;flex-shrink:0">
+                    <div style="font-size:18px;font-weight:800;color:${rateColor};line-height:1">${rate}%</div>
+                    <div style="font-size:9.5px;color:var(--ink-3)">complete</div>
+                  </div>
+                </div>`;
+              }).join('') : `<div style="text-align:center;padding:24px;color:var(--ink-3)">No records loaded. Upload a biometric .txt file in Morning Program first.</div>`}
+            </div>
+          </div>`;
       }
 
       const deptKey = scope === 'cleaning' ? 'cleaning' : 'deity';
@@ -47180,6 +47369,17 @@ label {
           link.click();
           document.body.removeChild(link);
           toast(`Exported ${period} devotees progress comparison CSV`, '📥');
+          break;
+        }
+        case 'open-morning-reports': stop(); {
+          APP.qrScope = 'morning';
+          APP.qrPeriod = APP.qrPeriod || 'week';
+          go('#/quick-reports');
+          break;
+        }
+        case 'morning-simple-view': stop(); {
+          APP.morningSimpleView = t.dataset.m || 'daily';
+          render();
           break;
         }
         case 'morning-report-view': stop(); {
