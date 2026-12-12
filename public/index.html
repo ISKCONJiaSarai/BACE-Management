@@ -33134,48 +33134,6 @@ label {
       msg += `\n_Please find attached the official Weekly Service Chart photo._\n_Your servant,_\n_BACE Management_`;
 
       openShareWeeklyModal(deptKey);
-
-      canvas.toBlob(async blob => {
-        if (!blob) return;
-
-        const file = new File([blob], `${deptKey}_weekly_chart_${days[0]}_to_${days[6]}.png`, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: `${deptTitle} Weekly Service Chart`,
-              text: msg
-            });
-            toast('Weekly service chart photo shared to WhatsApp!', '📸');
-            return;
-          } catch (err) {
-            if (err.name === 'AbortError') return;
-          }
-        }
-
-        // Fallback: copy PNG blob to clipboard + download PNG + launch WhatsApp
-        let copied = false;
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          copied = true;
-        } catch (e) { }
-
-        const link = document.createElement('a');
-        link.download = `${deptKey}_weekly_service_chart_${days[0]}_to_${days[6]}.png`;
-        link.href = dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-        window.open(waUrl, '_blank');
-
-        if (copied) {
-          toast('Weekly chart copied to clipboard! In WhatsApp, press Ctrl+V to paste & send.', '📸');
-        } else {
-          toast('Weekly chart downloaded & WhatsApp opened! Send the picture in chat.', '💬');
-        }
-      }, 'image/png');
     }
 
     function openShareWeeklyModal(deptKey) {
@@ -33262,51 +33220,6 @@ label {
 
       // First open the modal so user sees the preview immediately
       openShareRosterModal(deptKey);
-
-      canvas.toBlob(async blob => {
-        if (!blob) return;
-
-        // Check if Web Share API can share the picture directly (Android, iOS, Windows 10/11)
-        const file = new File([blob], `${deptKey}_services_${iso(TODAY)}.png`, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: `${deptTitle} Services Report`,
-              text: msg
-            });
-            toast('Services picture shared to WhatsApp!', '📸');
-            return;
-          } catch (err) {
-            if (err.name === 'AbortError') return;
-          }
-        }
-
-        // Fallback: copy image directly to clipboard for instant paste into WhatsApp, download PNG, and launch WhatsApp
-        let copied = false;
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          copied = true;
-        } catch (e) { }
-
-        // Download picture PNG
-        const link = document.createElement('a');
-        link.download = `${deptKey}_services_report_${iso(TODAY)}.png`;
-        link.href = dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        // Launch WhatsApp application or web
-        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-        window.open(waUrl, '_blank');
-
-        if (copied) {
-          toast('Picture copied to clipboard! In WhatsApp, press Ctrl+V to paste & send.', '📸');
-        } else {
-          toast('Picture downloaded & WhatsApp opened! Send the picture file in chat.', '💬');
-        }
-      }, 'image/png');
     }
 
     function openShareRosterModal(deptKey) {
@@ -34494,20 +34407,6 @@ label {
       };
 
       openShareDressingModal();
-
-      canvas.toBlob(async blob => {
-        if (!blob) return;
-        const file = new File([blob], `deity_dressing_schedule_${selectedMonth}.png`, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: 'Deity Dressing Schedule',
-              text: 'Hare Krishna! Please find attached the Deity Dressing Schedule (Every 15 Days) for ' + selectedMonth + '.'
-            });
-          } catch (err) { }
-        }
-      });
     }
 
 
@@ -34896,46 +34795,6 @@ label {
       msg += `\n_Please find attached the official ${deptTitle} Seva Report photo._\n_Your servant,_\n_BACE Management_`;
 
       openShareDeptReportModal(deptKey, reportPeriod);
-
-      canvas.toBlob(async blob => {
-        if (!blob) return;
-        const file = new File([blob], `${deptKey}_seva_report_${reportPeriod}_${iso(TODAY)}.png`, { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: `${deptTitle} Seva Report (${periodLabel})`,
-              text: msg
-            });
-            toast('Seva report photo shared to WhatsApp!', '📸');
-            return;
-          } catch (err) {
-            if (err.name === 'AbortError') return;
-          }
-        }
-
-        let copied = false;
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          copied = true;
-        } catch (e) { }
-
-        const link = document.createElement('a');
-        link.download = `${deptKey}_seva_report_${reportPeriod}_${iso(TODAY)}.png`;
-        link.href = dataUrl;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-        window.open(waUrl, '_blank');
-
-        if (copied) {
-          toast('Photo copied to clipboard! In WhatsApp, press Ctrl+V to paste & send.', '📸');
-        } else {
-          toast('Photo downloaded & WhatsApp opened! Send the photo file in chat.', '💬');
-        }
-      }, 'image/png');
     }
 
     function renderDeityDressingScheduleCard() {
@@ -44909,13 +44768,6 @@ label {
         if (isOutsideClick) {
           e.preventDefault();
           e.stopPropagation();
-          const box = document.querySelector('.modal, .drawer, .scrim > .card');
-          if (box) {
-            box.classList.remove('modal-shake');
-            void box.offsetWidth;
-            box.classList.add('modal-shake');
-            setTimeout(() => box.classList.remove('modal-shake'), 340);
-          }
           return;
         }
       }
@@ -45398,13 +45250,6 @@ label {
           const isBackdropClick = e.target.classList.contains('scrim') || e.target.classList.contains('drawer-wrap') || t.classList.contains('scrim') || t.classList.contains('drawer-wrap');
           const isExplicitBtn = t.closest('.icon-btn') || t.tagName === 'BUTTON' || t.closest('button') || t.tagName === 'A' || t.closest('a');
           if (isBackdropClick && !isExplicitBtn) {
-            const box = (t.querySelector && t.querySelector('.modal, .drawer, .card')) || document.querySelector('.modal, .drawer, .scrim > .card');
-            if (box) {
-              box.classList.remove('modal-shake');
-              void box.offsetWidth;
-              box.classList.add('modal-shake');
-              setTimeout(() => box.classList.remove('modal-shake'), 340);
-            }
             break;
           }
           if (!isExplicitBtn) break;
