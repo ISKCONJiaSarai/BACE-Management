@@ -20955,6 +20955,97 @@
         }
       }
 
+      /* COASTOK-style centered mobile-width layout on Laptop/Desktop (>= 769px) */
+      @media (min-width: 769px) {
+        .app-layout {
+          background: rgba(15, 23, 42, 0.035) !important;
+        }
+        [data-theme="dark"] .app-layout {
+          background: #0B0F19 !important;
+        }
+        .main {
+          display: flex !important;
+          flex-direction: column !important;
+          align-items: center !important;
+        }
+        .main > .view {
+          width: 100% !important;
+          max-width: 490px !important;
+          margin: 0 auto !important;
+          padding-left: 12px !important;
+          padding-right: 12px !important;
+        }
+        /* Match mobile UI identically on laptop */
+        .sd-main-card-header,
+        .roster-single-day-wrap,
+        .morning-desktop-table,
+        .hide-mobile {
+          display: none !important;
+        }
+        .sd-mobile-compact-header {
+          display: block !important;
+        }
+        [id^="sd-compact-rows-"],
+        .morning-mobile-lb {
+          display: flex !important;
+        }
+        .view .grid.g2,
+        .view .grid.g4 {
+          grid-template-columns: 1fr !important;
+        }
+        .roster-seg-nav {
+          display: grid !important;
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+          width: 100% !important;
+          gap: 4px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) {
+          flex-direction: column !important;
+          align-items: flex-start !important;
+          gap: 8px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions {
+          display: grid !important;
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          width: 100% !important;
+          margin-left: 0 !important;
+          gap: 8px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions:has(> :nth-child(3)):not(:has(> :nth-child(4))) {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+          gap: 6px !important;
+        }
+        .page-head:not(.has-dash-actions):not(:has(.dash-header-btn-col)) .actions .btn {
+          width: 100% !important;
+          min-width: 0 !important;
+          justify-content: center !important;
+        }
+        .roster-weekly-desktop-tbl {
+          display: block !important;
+          width: 100% !important;
+          overflow-x: auto !important;
+        }
+        .roster-weekly-desktop-tbl table.tbl {
+          display: table !important;
+          width: max-content !important;
+          min-width: 100% !important;
+        }
+        .roster-weekly-desktop-tbl table.tbl th:first-child,
+        .roster-weekly-desktop-tbl table.tbl td:first-child {
+          position: sticky !important;
+          left: 0 !important;
+          z-index: 4 !important;
+          min-width: 116px !important;
+          max-width: 136px !important;
+        }
+        .roster-weekly-desktop-tbl table.tbl th:not(:first-child),
+        .roster-weekly-desktop-tbl table.tbl td:not(:first-child) {
+          min-width: 82px !important;
+          padding: 7px 5px !important;
+          text-align: center !important;
+        }
+      }
+
     /* ===== END COASTOK COMPACT & CLEAN GLOBAL UI ===== */
   </style>
 </head>
@@ -27606,7 +27697,19 @@
     }
     function viewMgmt() {
       const s = STATS();
-      const activeList = (DB.departments || []).filter(d => d.status === 'Active');
+      const deptOrder = d => {
+        const mod = (d.module || '').toLowerCase();
+        const nm = (d.name || '').toLowerCase();
+        if (mod === 'morning' || nm.includes('morning')) return 1;
+        if (mod === 'deity' || d.id === 'dp3' || nm.includes('deity')) return 2;
+        if (mod === 'cleaning' || d.id === 'dp8' || nm.includes('cleaning')) return 3;
+        if (nm.includes('account')) return 4;
+        if (nm.includes('birthday') || nm.includes('festival')) return 5;
+        if (nm.includes('maintenance')) return 6;
+        if (nm.includes('kitchen')) return 7;
+        return 99;
+      };
+      const activeList = (DB.departments || []).filter(d => d.status === 'Active').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
       const tot = activeList.reduce((o, d) => { const m = deptMetrics(d.id); o.done += m.done; o.missed += m.missed; o.pend += m.pending; o.vol += m.volunteers; return o }, { done: 0, missed: 0, pend: 0, vol: 0 });
       const pendReports = DB.reports.filter(r => r.kind === 'Department weekly' && r.status === 'Pending').length;
       const completionPct = pct(tot.done, tot.done + tot.missed);
@@ -32029,27 +32132,19 @@ label {
           <h3 style="margin:0">📈 Top Growth</h3>
           <span class="tiny" style="color:var(--ink-3)">Prev vs Now</span>
         </div>
-        <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px">
-          ${topGrowth.map(g => `<div>
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px">
-              <span style="font-weight:700;color:var(--ink)">${esc(g.name)}</span>
-              <span class="badge b-green" style="font-size:10px;padding:1px 6px">+${g.delta}%↑</span>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:3px">
-              <div style="display:flex;align-items:center;gap:6px">
-                <div style="flex:1;height:5px;border-radius:999px;background:var(--paper-2);overflow:hidden">
-                  <div style="width:${g.prevRate}%;height:100%;border-radius:999px;background:#94A3B8"></div>
-                </div>
-                <span style="font-size:9.5px;color:var(--ink-3);width:28px;text-align:right">${g.prevRate}%</span>
+        <div style="display:flex;flex-direction:column;gap:9px;padding-top:10px">
+          ${topGrowth.map(g => {
+            const hPrev = Math.max(3, Math.round((g.prevRate / 100) * 22));
+            const hCur = Math.max(4, Math.round((g.curRate / 100) * 22));
+            return `<div style="display:flex;align-items:center;gap:8px">
+              <span style="flex:1;min-width:0;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</span>
+              <div style="display:flex;align-items:flex-end;gap:3px;height:24px;padding:0 4px" title="Prev ${g.prevRate}% → Now ${g.curRate}%">
+                <div style="width:7px;height:${hPrev}px;border-radius:3px 3px 1px 1px;background:#94A3B8"></div>
+                <div style="width:7px;height:${hCur}px;border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,#10B981,#059669)"></div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px">
-                <div style="flex:1;height:6px;border-radius:999px;background:var(--paper-2);overflow:hidden">
-                  <div style="width:${g.curRate}%;height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#059669)"></div>
-                </div>
-                <span style="font-size:9.5px;font-weight:700;color:#059669;width:28px;text-align:right">${g.curRate}%</span>
-              </div>
-            </div>
-          </div>`).join('')}
+              <span class="badge b-green" style="font-size:10px;padding:1px 6px;flex-shrink:0">+${g.delta}%↑</span>
+            </div>`;
+          }).join('')}
         </div>
       </div>` : ''}
     </div>
@@ -34914,6 +35009,44 @@ label {
     }
 
 
+    function drawStatsCanvasHeader(ctx, rr, pad, cy, contentW, headerH, titleText, periodText) {
+      rr(pad, cy, contentW, headerH, 12);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.strokeStyle = '#E8E5DF';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Left Logo Emblem (ISKCON BACE)
+      const lx = pad + 32, ly = cy + headerH / 2;
+      ctx.beginPath(); ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+      ctx.fillStyle = '#FF6600'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 15px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🪷', lx, ly + 1);
+
+      // Title + Brand
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#EA580C'; ctx.font = 'bold 10.5px Inter,sans-serif';
+      ctx.fillText('ISKCON BACE · JIA SARAI', pad + 60, cy + 22);
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 18px Inter,sans-serif';
+      ctx.fillText(titleText, pad + 60, cy + 45);
+
+      // Right Logo Emblem + Period Pill
+      const rx = pad + contentW - 32;
+      ctx.beginPath(); ctx.arc(rx, ly, 16, 0, Math.PI * 2);
+      ctx.fillStyle = '#1E1B4B'; ctx.fill();
+      ctx.fillStyle = '#FBBF24'; ctx.font = 'bold 13px Inter,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🙏', rx, ly + 1);
+
+      ctx.font = 'bold 11.5px Inter,sans-serif';
+      const pW = Math.max(120, ctx.measureText(periodText).width + 24);
+      const pX = rx - 24 - pW;
+      rr(pX, cy + (headerH - 30) / 2, pW, 30, 8);
+      ctx.fillStyle = '#EA580C'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center';
+      ctx.fillText(periodText, pX + pW / 2, cy + headerH / 2);
+    }
+
     function generateDeptReportCanvas(deptKey, reportPeriod = 'weekly') {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
@@ -34985,36 +35118,39 @@ label {
       ctx.fillStyle = '#FAF9F6';
       ctx.fillRect(0, 0, totalW, totalH);
 
-      // 1. Header Card
+      // 1. Header Card with Both Logos & Concise Title
       let curY = pad;
-      rr(pad, curY, contentW, headerH, 12);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
-      ctx.strokeStyle = '#E8E5DF';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Header Title & Subtitle
-      ctx.fillStyle = '#0F172A';
-      ctx.font = 'bold 18px "Inter", -apple-system, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('📊 ' + deptTitle + ' Seva Reports & Stats', pad + 18, curY + 37);
-
-      // Period Badge Pill on Header right
+      if (typeof drawStatsCanvasHeader === 'function') {
+        const rangeStr = reportPeriod === 'weekly'
+          ? `Weekly · ${fmtD(iso(dayOff(-6)))} – ${fmtD(iso(TODAY))}`
+          : `Monthly · ${new Date(TODAY).toLocaleString('en-US', { month: 'short', year: 'numeric' })}`;
+        drawStatsCanvasHeader(ctx, rr, pad, curY, contentW, headerH, `${deptTitle} Department Stats`, rangeStr);
+      }
       const periodLabel = reportPeriod === 'weekly' ? '📅 Weekly (Last 7 Days)' : '🗓️ Monthly (Last 30 Days)';
-      ctx.font = 'bold 12.5px "Inter", -apple-system, sans-serif';
-      const pillW = ctx.measureText(periodLabel).width + 24;
-      const pillH = 32;
-      const pillX = pad + contentW - pillW - 16;
-      const pillY = curY + (headerH - pillH) / 2;
-
-      rr(pillX, pillY, pillW, pillH, 8);
-      ctx.fillStyle = '#EA580C';
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'center';
-      ctx.fillText(periodLabel, pillX + pillW / 2, pillY + pillH / 2);
+      if (typeof drawStatsCanvasHeader !== 'function') {
+        rr(pad, curY, contentW, headerH, 12);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#E8E5DF';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 18px "Inter", -apple-system, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(deptTitle + ' Department Stats', pad + 18, curY + 37);
+        ctx.font = 'bold 12.5px "Inter", -apple-system, sans-serif';
+        const pillW = ctx.measureText(periodLabel).width + 24;
+        const pillH = 32;
+        const pillX = pad + contentW - pillW - 16;
+        const pillY = curY + (headerH - pillH) / 2;
+        rr(pillX, pillY, pillW, pillH, 8);
+        ctx.fillStyle = '#EA580C';
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText(periodLabel, pillX + pillW / 2, pillY + pillH / 2);
+      }
 
       // 2. Three KPI Cards (Performed, Substitutions, Active)
       curY += headerH + 16;
@@ -47932,13 +48068,10 @@ label {
           }
           ctx.fillStyle = '#FAF9F6'; ctx.fillRect(0, 0, totalW, totalH);
           let cy = pad;
-          rr(pad, cy, contentW, headerH, 12); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#E8E5DF'; ctx.lineWidth = 1.5; ctx.stroke();
-          ctx.fillStyle = '#0F172A'; ctx.font = 'bold 18px Inter,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText('📊 Morning Program Stats', pad + 18, cy + headerH / 2);
-          const pLbl = snap.statsPeriod === 'monthly' ? '🗓️ Monthly' : '📅 Weekly';
-          rr(pad + contentW - 126, cy + 18, 110, 32, 8); ctx.fillStyle = '#EA580C'; ctx.fill();
-          ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 12.5px Inter,sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(pLbl, pad + contentW - 71, cy + headerH / 2);
+          const rangeText = snap.statsPeriod === 'monthly'
+            ? ('Monthly · ' + new Date(TODAY).toLocaleString('en-US', { month: 'short', year: 'numeric' }))
+            : ('Weekly · ' + fmtD(iso(dayOff(-6))) + ' – ' + fmtD(iso(TODAY)));
+          drawStatsCanvasHeader(ctx, rr, pad, cy, contentW, headerH, 'Morning Program Stats', rangeText);
 
           cy += headerH + 14;
           const kGap = 14, kW = (contentW - 2 * kGap) / 3;
