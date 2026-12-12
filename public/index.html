@@ -12417,17 +12417,17 @@
 
       .roster-seg-nav {
         display: grid !important;
-        grid-template-columns: 1.28fr 0.96fr 0.84fr 0.92fr !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
         width: 100% !important;
         overflow-x: visible !important;
-        padding: 3px !important;
-        gap: 2px !important;
+        padding: 4px !important;
+        gap: 4px !important;
       }
 
       .roster-seg-btn {
-        min-height: 42px !important;
-        padding: 6px 2px !important;
-        font-size: 11px !important;
+        min-height: 40px !important;
+        padding: 6px 4px !important;
+        font-size: 12px !important;
         line-height: 1.15 !important;
         white-space: nowrap !important;
         display: flex !important;
@@ -12488,12 +12488,42 @@
       }
 
       .roster-weekly-desktop-tbl {
-        display: none !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
+
+      .roster-weekly-desktop-tbl table.tbl {
+        min-width: 640px !important;
+      }
+
+      .roster-weekly-desktop-tbl table.tbl th:first-child,
+      .roster-weekly-desktop-tbl table.tbl td:first-child {
+        position: sticky !important;
+        left: 0 !important;
+        z-index: 2 !important;
+        background: var(--surface) !important;
+        min-width: 118px !important;
+        max-width: 140px !important;
+        border-right: 1.5px solid var(--line) !important;
+      }
+
+      .roster-weekly-desktop-tbl table.tbl td:not(:first-child) {
+        min-width: 74px !important;
+        padding: 7px 5px !important;
+        text-align: center !important;
+      }
+
+      .roster-weekly-desktop-tbl .roster-desk-dev {
+        font-size: 11px !important;
+        line-height: 1.25 !important;
+        font-weight: 600 !important;
       }
 
       .roster-weekly-mobile-wrap {
-        display: block !important;
-        width: 100% !important;
+        display: none !important;
       }
 
       .weekly-mob-day-nav {
@@ -20418,6 +20448,32 @@
       .qh-tab .qh-ico { font-size: 15px; }
       .qh-actions-grid { grid-template-columns: 1fr; }
     }
+
+      /* Universal Indian & Global Smartphone Breakpoint Coverage (320px–600px: Vivo, Oppo, OnePlus, Motorola, Xiaomi, Realme, Samsung, iPhone) */
+      @media (max-width: 600px) {
+        .view {
+          padding-left: max(10px, env(safe-area-inset-left)) !important;
+          padding-right: max(10px, env(safe-area-inset-right)) !important;
+        }
+        .card-h,
+        .card-b {
+          padding-left: 12px !important;
+          padding-right: 12px !important;
+        }
+        .page-head .actions {
+          display: grid !important;
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          width: 100% !important;
+          gap: 8px !important;
+        }
+        .page-head .actions > *:last-child:nth-child(odd) {
+          grid-column: 1 / -1 !important;
+        }
+        .page-head .actions .btn {
+          width: 100% !important;
+          justify-content: center !important;
+        }
+      }
 
     /* ===== END COASTOK COMPACT & CLEAN GLOBAL UI ===== */
   </style>
@@ -34821,10 +34877,11 @@ label {
         </div>
       </div>
 
-      <!-- Right: Segmented Navigation Switcher (Daily | Week) -->
+      <!-- Right: Symmetrical Segmented Switcher (Daily | Week | Graphs) -->
       <div class="roster-seg-nav">
         <button type="button" class="roster-seg-btn ${viewMode === 'single-day' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="single-day">📆 Daily</button>
         <button type="button" class="roster-seg-btn ${viewMode === 'weekly' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="weekly">📅 Week</button>
+        <button type="button" class="roster-seg-btn ${viewMode === 'analytics' ? 'active' : ''}" data-act="roster-view-mode" data-dept="${deptKey}" data-m="analytics">📊 Graphs</button>
       </div>
     </div>
 
@@ -35053,18 +35110,6 @@ label {
             <button type="button" class="btn sm${sdDate === tomorrowStr ? ' pri' : ''}" style="padding:5px 10px" onclick="window.setSingleDayDate('${deptKey}', '${tomorrowStr}')" title="Go to Tomorrow">Tomorrow</button>
           </div>
         </div>
-
-        <!-- Day summary pills -->
-        <div class="sd-pills-row" style="display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">
-          <span class="sd-pill sd-pill-date" style="border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">
-            📅 ${fullDayName(sdDate)}, ${fmtD(sdDate)}
-            ${isToday ? '<span style="background:var(--saffron);color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;margin-left:4px">TODAY</span>' : (isFuture ? '<span style="background:var(--blue);color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;margin-left:4px">UPCOMING</span>' : '<span style="background:var(--ink-3);color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;margin-left:4px">PAST</span>')}
-          </span>
-          <span class="sd-pill" style="background:#ECFDF5;color:#059669;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">✅ ${doneC} Done</span>
-          <span class="sd-pill" style="background:#FEF9C3;color:#B45309;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">⏳ ${pendingC} Pending</span>
-          ${missedC > 0 ? `<span class="sd-pill" style="background:#FEF2F2;color:#DC2626;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700">❌ ${missedC} Missed</span>` : ''}
-          <span class="sd-pill" style="background:var(--paper-2);color:var(--ink-2);border-radius:20px;padding:4px 12px;font-size:12px;font-weight:600">📋 ${totalCount} Total Services</span>
-        </div>
       </div>
 
       <!-- MOBILE COMPACT STICKY HEADER (hidden on desktop) -->
@@ -35208,9 +35253,6 @@ label {
         <div style="display:flex;align-items:center;gap:8px">
           <span style="font-weight:700;font-size:13.5px;color:var(--ink)">📅 Weekly Service Chart</span>
         </div>
-        <button type="button" class="btn pri sm" data-act="share-weekly-photo" data-dept="${deptKey}" style="font-size:11.5px;padding:4px 9px;font-weight:700;display:inline-flex;align-items:center;gap:5px" title="Generate and share Weekly chart photo">
-          <span>📸</span> Share Weekly Photo
-        </button>
       </div>
 
       <!-- Desktop 8-column Weekly Table (Clean Linear/Notion Grid: Hoverable, Clickable, No Clutter) -->
@@ -35253,125 +35295,8 @@ label {
         </table>
       </div>
 
-      <!-- Mobile Weekly Compact Small Table (Zero horizontal scroll, readable 12.5px font) -->
-      <div class="roster-weekly-mobile-wrap" style="padding:10px 12px">
-        <!-- Day Selector Pills Bar + Camera Button -->
-        <div class="weekly-mob-day-nav" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
-          <div class="weekly-day-pills-row" style="flex:1;overflow-x:auto">
-            <button type="button" class="btn sm weekly-day-pill${activeWeeklyDay === 'all' ? ' pri' : ''}" data-act="set-mobile-weekly-day" data-dept="${deptKey}" data-dt="all">
-              <span class="d-pill-name" style="padding:4px 0">All Days</span>
-            </button>
-            ${days.map(d => {
-          const isCur = d === todayStr;
-          const isSel = d === activeWeeklyDay;
-          const dShort = fullDayName(d).slice(0, 3);
-          const dObj = parseDate(d);
-          const dayNum = dObj ? dObj.getDate() : '';
-          return `<button type="button" class="btn sm weekly-day-pill${isSel ? ' pri' : ''}${isCur ? ' is-today' : ''}" data-act="set-mobile-weekly-day" data-dept="${deptKey}" data-dt="${d}">
-                <span class="d-pill-name">${dShort}</span>
-                <span class="d-pill-num">${dayNum}</span>
-                ${isCur ? '<span class="d-pill-dot" title="Today">●</span>' : ''}
-              </button>`;
-        }).join('')}
-          </div>
-          <button type="button" class="btn pri sm icon-only" data-act="share-weekly-photo" data-dept="${deptKey}" style="height:32px;width:32px;flex-shrink:0;padding:0;font-size:14px;display:flex;align-items:center;justify-content:center;border-radius:8px" title="Generate Weekly Chart Photo">
-            📸
-          </button>
-        </div>
-
-        <!-- Small Table Content -->
-        <div class="weekly-mob-table-container">
-          ${activeWeeklyDay === 'all' ? `
-          <!-- HEATMAP GRID: All-days view (mobile only) -->
-          <div class="roster-heatmap-wrap">
-            <div class="rhm-grid" style="--rhm-cols:${days.length + 1}">
-              <!-- Header row -->
-              <div class="rhm-cell rhm-srv-head">Service</div>
-              ${days.map(d => {
-          const isCur = d === todayStr;
-          const dObj = parseDate(d);
-          const dayNum = dObj ? dObj.getDate() : '';
-          const dShort = fullDayName(d).slice(0, 3);
-          return `<div class="rhm-cell rhm-day-head${isCur ? ' rhm-today' : ''}" data-act="set-mobile-weekly-day" data-dept="${deptKey}" data-dt="${d}" style="cursor:pointer" title="Tap to view ${dShort} day details">
-                  <span class="rhm-dname">${dShort}</span>
-                  <span class="rhm-dnum">${dayNum}</span>
-                  ${isCur ? '<span class="rhm-today-dot">●</span>' : ''}
-                </div>`;
-        }).join('')}
-              <!-- Data rows: one per service -->
-              ${services.map(s => {
-          const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
-          return `
-                  <div class="rhm-cell rhm-srv-label${isSub ? ' rhm-sub' : ''}">
-                    <span class="rhm-srv-name">${isSub ? '↳ ' : ''}${esc(s.name)}</span>
-                    ${s.time ? `<span class="rhm-srv-time">${s.time}</span>` : ''}
-                  </div>
-                  ${days.map(d => {
-            const dayK = getDayKey(d);
-            const masterSl = getWeeklyMasterSlot(roster, dayK, s.id);
-            const hasDev = masterSl.devotees && masterSl.devotees.trim() && masterSl.devotees !== '—' && masterSl.devotees !== 'Unassigned';
-            const cellIcon = hasDev ? '👤' : '—';
-            const cellCls = hasDev ? 'rhm-pending' : 'rhm-empty';
-            const isCur = d === todayStr;
-            const devTip = esc(masterSl.devotees || 'Unassigned');
-            return `<div class="rhm-cell rhm-data ${cellCls}${isCur ? ' rhm-today-col' : ''}" data-gesture-slot="true" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" title="${devTip} (Tap to edit devotee)">
-                      ${cellIcon}
-                    </div>`;
-          }).join('')}
-                `;
-        }).join('')}
-            </div>
-            <!-- Legend -->
-            <div style="display:flex;gap:10px;flex-wrap:wrap;padding:8px 4px 2px;font-size:11px;color:var(--ink-2);align-items:center">
-              <span>👤 Assigned Devotee</span><span style="color:var(--ink-3)">— Unassigned</span>
-              <span style="margin-left:auto;color:var(--ink-3);font-size:10px">Tap cell to edit weekly master devotee</span>
-            </div>
-          </div>
-          ` : (() => {
-            const d = activeWeeklyDay;
-            const isCur = d === todayStr;
-            const dName = fullDayName(d);
-            return `
-              <div style="border:1px solid var(--line);border-radius:10px;overflow:hidden">
-                <div style="background:${isCur ? 'var(--saffron-soft)' : (isDeity ? '#FFF5EA' : '#F0FDFA')};padding:8px 12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;color:var(--ink)">
-                  <span>📅 ${dName}, ${fmtD(d)}</span>
-                  ${isCur ? '<span class="badge" style="background:var(--saffron);color:#fff;font-size:9.5px;padding:1px 6px">Today</span>' : ''}
-                </div>
-                <div class="weekly-day-cards-list" style="display:flex;flex-direction:column;background:var(--surface)">
-                  ${services.map((s, idx) => {
-              const dayK = getDayKey(d);
-              const masterSl = getWeeklyMasterSlot(roster, dayK, s.id);
-              const sl = getRosterSlot(roster, d, s.id);
-              const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
-              const hasDev = sl.devotees && sl.devotees.trim() && sl.devotees !== '—' && sl.devotees !== 'Unassigned';
-              const isLast = idx === services.length - 1;
-              return `
-                      <div class="weekly-service-card" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" style="padding:9px 12px;${isLast ? '' : 'border-bottom:1px solid var(--line-2);'}display:flex;flex-direction:column;gap:4px;background:var(--surface);cursor:pointer">
-                        <!-- Row 1: Title + Time on right -->
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-                          <span style="font-weight:700;font-size:13px;color:var(--ink);line-height:1.25">
-                            ${isSub ? '<span style="color:var(--saffron)">↳ </span>' : ''}${esc(s.name)}
-                          </span>
-                          ${s.time ? `<span style="font-size:11px;color:var(--ink-3);font-family:monospace;font-weight:600;flex-shrink:0">${esc(s.time)}</span>` : ''}
-                        </div>
-                        <!-- Row 2: Assigned Devotee + Edit button -->
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                          <span style="font-weight:600;font-size:12.5px;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'};word-break:break-word" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" title="Click to assign devotee">
-                            ${esc(sl.devotees || 'Unassigned')}
-                          </span>
-                          <button type="button" class="btn sm icon-only" style="height:26px;width:26px;padding:0;font-size:12px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line)" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" title="Edit devotee">✏️</button>
-                        </div>
-                      </div>
-                    `;
-            }).join('')}
-                </div>
-              </div>
-            `;
-          })()}
-        </div>
-      </div>
       <div class="tbl-foot">
-        <span class="tiny">👉 Tap cell or ✏️ to assign devotee · Swipe left/right to change days</span>
+        <span class="tiny">👉 Tap any devotee name to edit · Scroll horizontally to view all 7 days</span>
       </div>
     </div>
 
@@ -43828,6 +43753,7 @@ label {
       if (m === 'import-csv') return importCsvModal();
       if (m === 'noticeboard-form') return noticeboardModal();
       if (m === 'morning-import-preview') return morningImportPreviewModal();
+      if (m === 'share-chart-choice') return shareChartChoiceModal();
       if (typeof m === 'string') return '';
       if (m.kind === 'activity') return activityModal(m.id);
       if (m.kind === 'contact') return contactDrawer(m.id);
@@ -43837,6 +43763,37 @@ label {
       if (m.kind === 'list') return listModal();
       if (m.kind === 'outing') return outingModal(m.outing);
       return '';
+    }
+
+    function shareChartChoiceModal() {
+      const deptKey = APP.shareChartDept || 'deity';
+      const label = deptKey === 'cleaning' ? 'Cleaning Department' : 'Deity Department';
+      return `<div class="scrim"><div class="modal" style="max-width:360px">
+        <div class="modal-h">
+          <div>
+            <h3>📤 Share Service Chart</h3>
+            <div class="tiny" style="color:var(--ink-3)">${label}</div>
+          </div>
+          <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+        </div>
+        <div class="modal-b" style="padding:18px;display:flex;flex-direction:column;gap:10px">
+          <div style="font-size:13px;color:var(--ink-2);margin-bottom:2px">Choose which chart photo to generate &amp; share:</div>
+          <button type="button" class="btn pri" data-act="share-chart-pick" data-kind="day" style="justify-content:flex-start;padding:12px 14px;gap:10px;font-size:14px">
+            <span>📋</span>
+            <span style="text-align:left">
+              <div style="font-weight:700">Day Chart</div>
+              <div class="tiny" style="opacity:.85">Today + Tomorrow service chart</div>
+            </span>
+          </button>
+          <button type="button" class="btn" data-act="share-chart-pick" data-kind="week" style="justify-content:flex-start;padding:12px 14px;gap:10px;font-size:14px">
+            <span>📅</span>
+            <span style="text-align:left">
+              <div style="font-weight:700">Week Chart</div>
+              <div class="tiny" style="color:var(--ink-3)">Full 7-day weekly service chart</div>
+            </span>
+          </button>
+        </div>
+      </div></div>`;
     }
 
     function morningImportPreviewModal() {
@@ -48140,10 +48097,9 @@ label {
           break;
         }
         case 'open-deity-share-chart': stop(); {
-          APP.qrScope = 'deity';
-          APP.qrPeriod = 'today';
-          APP.qrChartRange = 'today_tomorrow';
-          go('#/quick-reports');
+          APP.shareChartDept = 'deity';
+          APP.modal = 'share-chart-choice';
+          render();
           break;
         }
         case 'open-cleaning-reports': stop(); {
@@ -48153,10 +48109,21 @@ label {
           break;
         }
         case 'open-cleaning-share-chart': stop(); {
-          APP.qrScope = 'cleaning';
-          APP.qrPeriod = 'today';
-          APP.qrChartRange = 'today_tomorrow';
-          go('#/quick-reports');
+          APP.shareChartDept = 'cleaning';
+          APP.modal = 'share-chart-choice';
+          render();
+          break;
+        }
+        case 'share-chart-pick': stop(); {
+          const deptKey = APP.shareChartDept || 'deity';
+          const kind = t.dataset.kind || 'day';
+          APP.modal = '';
+          render();
+          if (kind === 'week') {
+            shareWeeklyChartPhotoDirectly(deptKey);
+          } else {
+            shareRosterPhotoDirectly(deptKey);
+          }
           break;
         }
         case 'qr-scope': stop(); {
