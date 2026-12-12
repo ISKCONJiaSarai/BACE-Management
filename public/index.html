@@ -31886,7 +31886,7 @@ label {
               ${reportView === 'today' ? `
               <button class="btn sm" data-act="export-morning-report" style="padding:5px 9px;font-size:11.5px">${ic('download')} <span class="morning-btn-text">Export </span>CSV</button>
               ` : `
-              <button class="btn sm pri morning-btn-pdf" data-act="export-morning-period-pdf" data-period="${reportView}" title="Export beautiful printable PDF report" style="padding:5px 9px;font-size:11.5px">${ic('download')} PDF</button>
+              <button class="btn sm pri morning-btn-pdf" data-act="export-morning-period-pdf" data-period="${reportView}" title="Export beautiful printable PDF report" style="padding:5px 9px;font-size:11.5px;display:inline-flex;align-items:center;gap:4px">${pdfIconSvg()} PDF</button>
               <button class="btn sm" data-act="export-morning-period-csv" data-period="${reportView}" title="Export as CSV" style="padding:5px 9px;font-size:11.5px">${ic('download')} CSV</button>
               `}
             </div>
@@ -33597,13 +33597,17 @@ label {
       </thead>
       <tbody>
         ${stats.map((d, i) => {
-        const statusBadge = d.rate === 100 && d.completed >= 3
-          ? '<span class="pill pill-green">🌟 100% Perfect</span>'
-          : (d.rate >= 85
-            ? '<span class="pill pill-green">✅ ' + d.rate + '% Reliable</span>'
+        const statusBadge = d.rate > 100
+          ? '<span class="pill pill-green">🏆 ' + d.rate + '% Overachiever</span>'
+          : (d.rate === 100 && d.missed === 0
+            ? '<span class="pill pill-green">🌟 100% Perfect</span>'
             : (d.missed > 0
-              ? '<span class="pill pill-red">⚠️ ' + d.rate + '% Needs Follow-up</span>'
-              : '<span class="pill pill-grey">' + d.rate + '% Active</span>'));
+              ? (d.rate >= 75
+                ? '<span class="pill pill-amber">⚠️ ' + d.rate + '% Missed Seva</span>'
+                : '<span class="pill pill-red">❗ ' + d.rate + '% Needs Follow-up</span>')
+              : (d.rate >= 85
+                ? '<span class="pill pill-green">✅ ' + d.rate + '% Reliable</span>'
+                : '<span class="pill pill-grey">' + d.rate + '% Active</span>')));
 
         return `<tr>
             <td style="text-align:center;font-weight:600;color:#64748b">${i + 1}</td>
@@ -35559,6 +35563,10 @@ label {
   </div>`;
     }
 
+    function pdfIconSvg(size = 14) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex-shrink:0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#FFFFFF" stroke="#475569" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2v6h6" fill="#E2E8F0" stroke="#475569" stroke-width="1.6" stroke-linejoin="round"/><rect x="3" y="13" width="18" height="7" rx="1.5" fill="#DC2626"/><text x="12" y="18.2" text-anchor="middle" fill="#FFFFFF" font-family="Arial,sans-serif" font-size="5.8" font-weight="bold">PDF</text></svg>`;
+    }
+
     function renderIndividualDevoteeReportCard(deptKey, reportPeriod = 'weekly') {
       initDepartmentRosters();
       const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
@@ -35574,7 +35582,7 @@ label {
               <span style="font-size:11px;line-height:1">🗓️</span> Monthly
             </button>
             <button class="btn pri sm" data-act="export-devotee-report-pdf" data-dept="${deptKey}" data-period="${reportPeriod}" style="width:100%;min-width:0;justify-content:center;white-space:nowrap;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:700;gap:4px" title="Export PDF report (${reportPeriod})">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="color:#DC2626;flex-shrink:0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2l5 5h-5V4zM8.5 13h2.2c1.1 0 1.8.6 1.8 1.6s-.7 1.6-1.8 1.6H9.7v1.8H8.5V13zm1.2 2.2h.9c.5 0 .8-.2.8-.6s-.3-.6-.8-.6h-.9v1.2zm3.6-2.2h1.9c1.3 0 2.1.8 2.1 2.5s-.8 2.5-2.1 2.5h-1.9V13zm1.2 4h.7c.6 0 1-.5 1-1.5s-.4-1.5-1-1.5h-.7v3z"/></svg> Export PDF
+              ${pdfIconSvg(13)} Export PDF
             </button>
           </div>
         </div>
@@ -38458,7 +38466,7 @@ label {
             <div class="card">
               <div class="card-h">
                 <h3>📋 Sessions (${esc(prep.rangeLabel)})</h3>
-                <button type="button" class="btn sm pri" data-act="qr-generate-pdf">📄 Generate PDF Report</button>
+                <button type="button" class="btn sm pri" data-act="qr-generate-pdf" style="display:inline-flex;align-items:center;gap:5px">${pdfIconSvg(13)} Generate PDF Report</button>
               </div>
               <div class="tbl-wrap">
                 <table class="tbl">
@@ -38508,7 +38516,7 @@ label {
               <div class="card-h">
                 <h3>👥 Devotee Attendance (${esc(rangeLbl)})</h3>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button type="button" class="btn sm pri" data-act="qr-generate-pdf">📄 Generate PDF Report</button>
+                  <button type="button" class="btn sm pri" data-act="qr-generate-pdf" style="display:inline-flex;align-items:center;gap:5px">${pdfIconSvg(13)} Generate PDF Report</button>
                   <button type="button" class="btn sm" data-act="qr-matrix-pdf">🏛️ 3-Dept Matrix PDF</button>
                 </div>
               </div>
