@@ -12439,22 +12439,30 @@
 
       .roster-report-period-bar {
         display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto !important;
         width: 100% !important;
-        gap: 8px !important;
+        gap: 6px !important;
+        align-items: center !important;
       }
 
       .roster-report-period-bar .btn[data-act="roster-report-period"] {
-        min-height: 42px !important;
-        padding: 8px 6px !important;
-        font-size: 13px !important;
+        min-height: 38px !important;
+        padding: 6px 6px !important;
+        font-size: 12.5px !important;
         justify-content: center !important;
         text-align: center !important;
+        width: 100% !important;
+        min-width: 0 !important;
       }
 
       .roster-report-period-bar .btn[data-act="share-dept-report-photo"] {
-        grid-column: 1 / -1 !important;
-        min-height: 44px !important;
+        grid-column: auto !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        max-width: 38px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        padding: 0 !important;
         justify-content: center !important;
       }
 
@@ -35285,14 +35293,14 @@ label {
             const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
             const statusBadge = isFuture
-              ? (isUnassigned ? '<span class="badge">○ Unassigned</span>' : '<span class="badge b-green">✓ Assigned</span>')
+              ? ''
               : (isDone
-                ? '<span class="badge b-green">✅ Done</span>'
+                ? '<span style="font-size:15px" title="Done">✅</span>'
                 : (isMissed
-                  ? '<span class="badge b-red">❌ Missed</span>'
+                  ? '<span style="font-size:15px" title="Missed">❌</span>'
                   : (isUnassigned
-                    ? '<span class="badge">○ Unassigned</span>'
-                    : '<span class="badge b-amber">⏳ Pending</span>')));
+                    ? '<span style="font-size:13px;color:var(--ink-3)">○</span>'
+                    : '<span style="font-size:15px" title="Pending">⏳</span>')));
             const rowBg = isDone ? 'rgba(5,150,105,0.04)' : (isMissed ? 'rgba(220,38,38,0.04)' : 'transparent');
             const isSubService = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
             return `<tr data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="background:${rowBg};${isHidden ? 'display:none;' : ''}">
@@ -35332,13 +35340,13 @@ label {
             const isSubService = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
             const leftBorderColor = isFuture ? (isUnassigned ? '#94A3B8' : '#10B981') : (isDone ? '#10B981' : (isMissed ? '#EF4444' : (isUnassigned ? '#94A3B8' : '#F59E0B')));
             const mobBadge = isFuture
-              ? (isUnassigned ? '○ Open' : '✓ Assigned')
-              : (isDone ? '✅ Done' : (isMissed ? '❌ Missed' : (isUnassigned ? '○ Open' : '⏳ Pending')));
+              ? ''
+              : (isDone ? '✅' : (isMissed ? '❌' : (isUnassigned ? '' : '⏳')));
             return `<div class="sd-compact-row" ${canEditDay ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditDay ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
             <span class="sd-cr-time">${(s.time || '—').replace(/\s*(AM|PM)/i, '$1').replace(':00', '')}</span>
             <span class="sd-cr-info">
               <div class="sd-cr-name">${isSubService ? '↳ ' : ''}${esc(s.name)}</div>
-              <div class="sd-cr-dev">${esc(devText)} · <span style="font-size:11px;color:var(--ink-3)">${mobBadge}</span></div>
+              <div class="sd-cr-dev">${esc(devText)}${mobBadge ? ` <span style="font-size:13px;margin-left:4px">${mobBadge}</span>` : ''}</div>
             </span>
             ${canEditDay ? `<div class="sd-cr-actions">
               <span class="tiny" style="color:var(--ink-3);font-weight:600">Edit</span>
@@ -35507,8 +35515,18 @@ label {
         </div>
       </div>
 
+      </div>
+    </div>
+    `}
+  </div>`;
+    }
+
+    function renderIndividualDevoteeReportCard(deptKey, reportPeriod = 'weekly') {
+      initDepartmentRosters();
+      const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
+      return `
       <!-- Individual Devotee Detailed Seva Table -->
-      <div class="card">
+      <div class="card" style="margin-bottom:14px">
         <div class="card-h" style="border-bottom:1px solid var(--line-2);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -35527,10 +35545,10 @@ label {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <!-- Weekly & Monthly Viewing Options -->
             <div style="display:inline-flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)">
-              <button type="button" class="btn sm ${reportPeriod === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-period="weekly" style="border-radius:0;border:none;padding:5px 11px;font-weight:600">
+              <button type="button" class="btn sm ${reportPeriod === 'weekly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="weekly" style="border-radius:0;border:none;padding:5px 11px;font-weight:600">
                 📅 Weekly
               </button>
-              <button type="button" class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-period="monthly" style="border-radius:0;border:none;padding:5px 11px;font-weight:600">
+              <button type="button" class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="monthly" style="border-radius:0;border:none;padding:5px 11px;font-weight:600">
                 🗓️ Monthly
               </button>
             </div>
@@ -35567,6 +35585,7 @@ label {
               ${devoteeStats.map(d => {
           const tier = d.rate === 100 && d.completed >= 3 ? '🌟 Perfect' : (d.rate >= 85 ? '✅ Reliable' : (d.missed > 0 ? '⚠️ Needs Follow-up' : '⚡ Active'));
           const tierClass = d.rate === 100 ? 'b-green' : (d.rate >= 85 ? 'b-blue' : (d.missed > 0 ? 'b-amber' : 'b-gray'));
+          const barBg = d.rate >= 90 ? 'linear-gradient(90deg, #10B981, #059669)' : (d.rate >= 75 ? 'linear-gradient(90deg, #3B82F6, #2563EB)' : (d.rate >= 50 ? 'linear-gradient(90deg, #F59E0B, #EA580C)' : 'linear-gradient(90deg, #EF4444, #DC2626)'));
           return `<tr data-name="${esc(d.name.toLowerCase())}" data-completed="${d.completed}" data-assigned="${d.assigned}" data-rate="${d.rate}">
                   <td data-l="Devotee">
                     <div style="display:flex;align-items:center;gap:8px">
@@ -35583,8 +35602,8 @@ label {
                   <td data-l="Substitutions" style="text-align:center;color:${d.substitutions > 0 ? 'var(--pri)' : 'var(--ink-3)'}">${d.substitutions || '—'}</td>
                   <td data-l="Completion %">
                     <div style="display:flex;align-items:center;gap:8px">
-                      <div style="flex:1;height:6px;background:var(--paper-2);border-radius:3px;overflow:hidden">
-                        <div style="width:${d.rate}%;height:100%;background:${d.rate >= 90 ? 'var(--green)' : (d.rate >= 75 ? 'var(--blue)' : 'var(--err)')}"></div>
+                      <div style="flex:1;height:7px;background:var(--paper-2);border-radius:999px;overflow:hidden">
+                        <div style="width:${d.rate}%;height:100%;border-radius:999px;background:${barBg}"></div>
                       </div>
                       <b style="font-size:12px">${d.rate}%</b>
                     </div>
@@ -35598,22 +35617,21 @@ label {
           </table>
         </div>
 
-        <!-- MOBILE: Devotee Hero Cards -->
+        <!-- MOBILE: Devotee Hero Cards (continuous color-filled progress bar) -->
         <div class="morning-mobile-lb" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">
           ${devoteeStats.map(d => {
           const rate = d.rate;
-          const barFilled = Math.round((rate / 100) * 5);
-          const bars = Array.from({ length: 5 }, (_, bi) => `<div style="flex:1;height:5px;border-radius:2px;background:${bi < barFilled ? (rate >= 90 ? '#10B981' : rate >= 75 ? '#3B82F6' : '#EF4444') : 'var(--paper-2)'}"></div>`).join('');
-          const rateColor = rate >= 90 ? '#10B981' : rate >= 75 ? '#3B82F6' : '#EF4444';
+          const barBg = rate >= 90 ? 'linear-gradient(90deg, #10B981, #059669)' : (rate >= 75 ? 'linear-gradient(90deg, #3B82F6, #2563EB)' : (rate >= 50 ? 'linear-gradient(90deg, #F59E0B, #EA580C)' : 'linear-gradient(90deg, #EF4444, #DC2626)'));
+          const rateColor = rate >= 90 ? '#10B981' : (rate >= 75 ? '#3B82F6' : (rate >= 50 ? '#EA580C' : '#EF4444'));
           const tier = rate === 100 && d.completed >= 3 ? '🌟' : (rate >= 85 ? '✅' : (d.missed > 0 ? '⚠️' : '⚡'));
           return `<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px">
               ${av(d.name)}
               <div style="flex:1;min-width:0">
                 <div style="font-weight:700;font-size:13px;color:var(--ink)">${tier} ${esc(d.name)}</div>
-                <div style="display:flex;gap:6px;margin-top:4px;align-items:center">
-                  ${bars}
+                <div style="width:100%;height:7px;border-radius:999px;background:var(--paper-2);overflow:hidden;margin-top:5px">
+                  <div style="width:${rate}%;height:100%;border-radius:999px;background:${barBg}"></div>
                 </div>
-                <div style="font-size:10.5px;color:var(--ink-3);margin-top:3px">✅ ${d.completed} done · ❌ ${d.missed} missed · ${d.assigned} assigned</div>
+                <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">✅ ${d.completed} done · ❌ ${d.missed} missed · ${d.assigned} assigned</div>
               </div>
               <div style="text-align:center;flex-shrink:0">
                 <div style="font-size:18px;font-weight:800;color:${rateColor};line-height:1">${rate}%</div>
@@ -35622,10 +35640,7 @@ label {
             </div>`;
         }).join('')}
         </div>
-      </div>
-    </div>
-    `}
-  </div>`;
+      </div>`;
     }
 
     function deityDepartmentPanel() {
@@ -38538,7 +38553,7 @@ label {
             </div>
           </div>
         ` : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rep.rangeLabel)}.</div></div>`) +
-        `<div class="card">
+        `<div class="card" style="margin-bottom:14px">
           <div class="card-h">
             <h3>🖼️ Seva Chart Image (Today + Tomorrow / Period)</h3>
           </div>
@@ -38549,7 +38564,8 @@ label {
               <button type="button" class="btn sm" data-act="qr-download-image">📥 Download Chart Image</button>
             </div>
           </div>
-        </div>`;
+        </div>` +
+        renderIndividualDevoteeReportCard(deptKey, (APP.rosterReportPeriod && APP.rosterReportPeriod[deptKey]) || (period === 'month' ? 'monthly' : 'weekly'));
     }
 
     /* =========================================================================
