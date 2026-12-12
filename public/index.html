@@ -31721,10 +31721,28 @@ label {
       const weekDevs = (weekly.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
       const statDevs = (activeStatsObj.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
 
+      const sessCount = Math.max(activeStatsObj.totalSessions || 1, 1);
       const totalAtt = statDevs.reduce((s, d) => s + (d.presentCount || 0), 0);
-      const totalPoss = statDevs.length * Math.max(activeStatsObj.totalSessions || 1, 1);
+      const totalPoss = statDevs.length * sessCount;
       const totalOnTime = statDevs.reduce((s, d) => s + (d.onTimeCount || 0), 0);
       const attPct = totalPoss > 0 ? Math.round((totalAtt / totalPoss) * 100) : 0;
+      const avgPresent = Math.round(totalAtt / sessCount);
+      const avgOnTime = Math.round(totalOnTime / sessCount);
+
+      const trendDates = (statsPeriod === 'monthly' ? (selectedMonth && selectedMonth.dates ? selectedMonth.dates : avDates) : weekDates).slice(-10);
+      const trendBars = trendDates.map(dt => {
+        const dRows = ((data.byDateRows && data.byDateRows[dt]) || []).filter(r => !isDevoteeHidden(r, hiddenDevs));
+        const pCnt = dRows.filter(r => r.status !== 'Absent').length;
+        const denom = Math.max(statDevs.length || dRows.length, 1);
+        const pPct = Math.min(100, Math.round((pCnt / denom) * 100));
+        return { dt, pCnt, pPct };
+      });
+      const moDevs = (monthly.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
+      const wkPoss = weekDevs.length * Math.max(weekly.totalSessions || 1, 1);
+      const wkPct = wkPoss > 0 ? Math.round((weekDevs.reduce((s, d) => s + (d.presentCount || 0), 0) / wkPoss) * 100) : 0;
+      const moPoss = moDevs.length * Math.max(monthly.totalSessions || 1, 1);
+      const moPct = moPoss > 0 ? Math.round((moDevs.reduce((s, d) => s + (d.presentCount || 0), 0) / moPoss) * 100) : 0;
+      const growthDelta = wkPct - moPct;
 
       return `<div class="roster-view-container">
     <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
@@ -31850,9 +31868,55 @@ label {
       </div>
 
       <div class="roster-stats-3col">
-        ${stat('Present', `${totalAtt}/${totalPoss}`, `${attPct}% rate`, { em: '✅', tint: true })}
-        ${stat('On Time', `${totalOnTime}`, 'punctual', { em: '⏱️', tint: false })}
+        ${stat('Present', `${avgPresent}/${statDevs.length}`, `${attPct}% avg`, { em: '✅', tint: true })}
+        ${stat('On Time', `${avgOnTime}`, 'avg / day', { em: '⏱️', tint: false })}
         ${stat('Active', `${statDevs.length}`, 'devotees', { em: '👥', tint: false })}
+      </div>
+
+      <div class="grid g2" style="margin-bottom:16px">
+        <div class="card pad">
+          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2)">
+            <h3>📊 Attendance Trend</h3>
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:16px">
+            ${trendBars.map(b => {
+              const barH = Math.max(6, Math.round((b.pPct / 100) * 72));
+              const col = b.pPct >= 75 ? 'linear-gradient(180deg,#10B981,#059669)' : (b.pPct >= 50 ? 'linear-gradient(180deg,#F59E0B,#EA580C)' : 'linear-gradient(180deg,#3B82F6,#2563EB)');
+              return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px">
+                <span style="font-size:10px;font-weight:700;color:var(--ink-2)">${b.pPct}%</span>
+                <div style="width:100%;max-width:26px;height:${barH}px;border-radius:6px 6px 3px 3px;background:${col}"></div>
+                <span style="font-size:10px;color:var(--ink-3);font-weight:600">${b.dt.slice(8)}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="card pad">
+          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2)">
+            <h3>📈 Weekly vs Monthly</h3>
+            <span class="badge ${growthDelta >= 0 ? 'b-green' : 'b-amber'}" style="margin-left:auto">${growthDelta > 0 ? `+${growthDelta}%↑` : (growthDelta < 0 ? `${growthDelta}%↓` : '0%')}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px;padding-top:14px">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
+                <span style="font-weight:700">Weekly Avg</span>
+                <b>${wkPct}%</b>
+              </div>
+              <div style="width:100%;height:9px;border-radius:999px;background:var(--paper-2);overflow:hidden">
+                <div style="width:${wkPct}%;height:100%;border-radius:999px;background:linear-gradient(90deg,#FF6600,#F59E0B)"></div>
+              </div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
+                <span style="font-weight:700">Monthly Avg</span>
+                <b>${moPct}%</b>
+              </div>
+              <div style="width:100%;height:9px;border-radius:999px;background:var(--paper-2);overflow:hidden">
+                <div style="width:${moPct}%;height:100%;border-radius:999px;background:linear-gradient(90deg,#3B82F6,#2563EB)"></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     `}
