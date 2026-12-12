@@ -20540,6 +20540,30 @@
         color: #FFFFFF !important;
       }
 
+      .morning-daily-scroll {
+        max-height: 55vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+      }
+      .morning-scroll-tbl {
+        max-height: 55vh !important;
+        overflow: auto !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+        touch-action: pan-x pan-y !important;
+      }
+      .morning-scroll-tbl table.tbl thead th {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 3 !important;
+      }
+      .morning-scroll-tbl table.tbl thead th:first-child {
+        z-index: 5 !important;
+        left: 0 !important;
+        top: 0 !important;
+      }
+
       .morning-swipe-wrap {
         border-radius: 12px !important;
         overflow: hidden !important;
@@ -31717,8 +31741,8 @@ label {
       const dateIdx = avDates.indexOf(curDate);
       const prevDate = dateIdx > 0 ? avDates[dateIdx - 1] : '';
       const nextDate = (dateIdx >= 0 && dateIdx < avDates.length - 1) ? avDates[dateIdx + 1] : '';
-      const weekDates = (selectedWeek && selectedWeek.dates && selectedWeek.dates.length) ? selectedWeek.dates : avDates.slice(-7);
-      const weekDevs = (weekly.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
+      const monthDates = (selectedMonth && selectedMonth.dates && selectedMonth.dates.length) ? selectedMonth.dates : avDates;
+      const monthDevs = (monthly.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
       const statDevs = (activeStatsObj.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
 
       const sessCount = Math.max(activeStatsObj.totalSessions || 1, 1);
@@ -31735,14 +31759,15 @@ label {
         const pCnt = dRows.filter(r => r.status !== 'Absent').length;
         const denom = Math.max(statDevs.length || dRows.length, 1);
         const pPct = Math.min(100, Math.round((pCnt / denom) * 100));
-        return { dt, pCnt, pPct };
+        return { dt, pCnt, denom, pPct };
       });
-      const moDevs = (monthly.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs));
+      const moDevs = monthDevs;
       const wkPoss = weekDevs.length * Math.max(weekly.totalSessions || 1, 1);
       const wkPct = wkPoss > 0 ? Math.round((weekDevs.reduce((s, d) => s + (d.presentCount || 0), 0) / wkPoss) * 100) : 0;
       const moPoss = moDevs.length * Math.max(monthly.totalSessions || 1, 1);
       const moPct = moPoss > 0 ? Math.round((moDevs.reduce((s, d) => s + (d.presentCount || 0), 0) / moPoss) * 100) : 0;
       const growthDelta = wkPct - moPct;
+      const toppers = statDevs.slice().sort((a, b) => (b.attendanceRate - a.attendanceRate) || (b.presentCount - a.presentCount)).slice(0, 5);
 
       return `<div class="roster-view-container">
     <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
@@ -31750,7 +31775,7 @@ label {
     <div class="roster-command-bar" style="border-left:4px solid var(--saffron);justify-content:center">
       <div class="roster-seg-nav" style="width:100%">
         <button type="button" class="roster-seg-btn ${simpleView === 'daily' ? 'active' : ''}" data-act="morning-simple-view" data-m="daily">📆 Daily</button>
-        <button type="button" class="roster-seg-btn ${simpleView === 'weekly' ? 'active' : ''}" data-act="morning-simple-view" data-m="weekly">📅 Week</button>
+        <button type="button" class="roster-seg-btn ${simpleView === 'monthly' ? 'active' : ''}" data-act="morning-simple-view" data-m="monthly">🗓️ Month</button>
         <button type="button" class="roster-seg-btn ${simpleView === 'stats' ? 'active' : ''}" data-act="morning-simple-view" data-m="stats">📊 Stats</button>
       </div>
     </div>
@@ -31759,14 +31784,15 @@ label {
     <div class="card" style="margin-bottom:16px;border:1.5px solid var(--saffron);overflow:hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line-2);background:var(--surface)">
         <button type="button" class="btn sm" ${prevDate ? `onclick="if(APP.morningData){if(APP.morningData.rawBiometricText){APP.morningData=parseMorningCSV(APP.morningData.rawBiometricText,'${prevDate}');}else{APP.morningData.date='${prevDate}';}render();}"` : 'disabled style="opacity:0.4"'} style="padding:4px 10px;font-size:13px">◀</button>
-        <div style="display:flex;flex-direction:column;align-items:center;line-height:1.2">
-          <span style="font-weight:700;font-size:13.5px;color:var(--ink)">${fullDayName(curDate)}, ${fmtD(curDate)}</span>
+        <div style="position:relative;display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:3px 10px;border-radius:8px;cursor:pointer" title="Tap to pick date">
+          <span style="font-weight:700;font-size:13.5px;color:var(--ink)">📅 ${fullDayName(curDate)}, ${fmtD(curDate)}</span>
           <span style="font-size:10.5px;color:var(--ink-3)">${m.attended}/${m.total} present</span>
+          <input type="date" value="${curDate}" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer" onchange="if(this.value&&APP.morningData){if(APP.morningData.rawBiometricText){APP.morningData=parseMorningCSV(APP.morningData.rawBiometricText,this.value);}else{APP.morningData.date=this.value;}render();}">
         </div>
         <button type="button" class="btn sm" ${nextDate ? `onclick="if(APP.morningData){if(APP.morningData.rawBiometricText){APP.morningData=parseMorningCSV(APP.morningData.rawBiometricText,'${nextDate}');}else{APP.morningData.date='${nextDate}';}render();}"` : 'disabled style="opacity:0.4"'} style="padding:4px 10px;font-size:13px">▶</button>
       </div>
 
-      <div id="sd-compact-rows-morning" style="display:flex;flex-direction:column;gap:7px;padding:10px">
+      <div id="sd-compact-rows-morning" class="morning-daily-scroll" style="display:flex;flex-direction:column;gap:7px;padding:10px">
         ${rows.length ? rows.map(r => {
           const isAbs = r.status === 'Absent';
           const isLate = r.status === 'Late' || r.status === 'Very late';
@@ -31810,28 +31836,32 @@ label {
         </div>
       </details>` : ''}
     </div>
-    ` : simpleView === 'weekly' ? `
+    ` : simpleView === 'monthly' ? `
     <div class="card" style="margin-bottom:16px;overflow:hidden">
-      <div class="card-h roster-weekly-card-hdr" style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <span style="font-weight:800;font-size:14px;color:var(--ink)">📅 Weekly Attendance Chart</span>
+      <div class="card-h roster-weekly-card-hdr" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span style="font-weight:800;font-size:14px;color:var(--ink)">🗓️ Monthly Attendance</span>
+        ${availableMonths.length > 1 ? `
+        <select onchange="APP.morningSelectedMonth=this.value;render();" style="padding:4px 8px;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)">
+          ${availableMonths.map(mo => `<option value="${mo.id}" ${mo.id === selectedMonthId ? 'selected' : ''}>${esc(mo.label)}</option>`).join('')}
+        </select>` : `<span class="tiny" style="font-weight:700;color:var(--ink-2)">${esc(selectedMonth.label || '')}</span>`}
       </div>
-      <div class="roster-weekly-desktop-tbl tbl-wrap roster-table-scroll" style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+      <div class="roster-weekly-desktop-tbl morning-scroll-tbl tbl-wrap roster-table-scroll">
         <table class="tbl">
           <thead>
             <tr>
-              <th style="min-width:140px">Devotee</th>
-              ${weekDates.map(d => {
+              <th style="min-width:130px">Devotee</th>
+              ${monthDates.map(d => {
                 const isCur = d === curDate;
-                return `<th class="${isCur ? 'is-today-th' : ''}">${fullDayName(d).slice(0, 3)} ${d.slice(8)}</th>`;
+                return `<th class="${isCur ? 'is-today-th' : ''}">${d.slice(8)} ${fullDayName(d).slice(0, 3)}</th>`;
               }).join('')}
             </tr>
           </thead>
           <tbody>
-            ${weekDevs.map(d => {
+            ${monthDevs.map(d => {
               const dk = _morningDevKey(d);
               return `<tr>
                 <td data-l="Devotee"><div style="font-weight:700;font-size:12px;line-height:1.25">${esc(d.name)}</div></td>
-                ${weekDates.map(dt => {
+                ${monthDates.map(dt => {
                   const dayRows = (data.byDateRows && data.byDateRows[dt]) || [];
                   const match = dayRows.find(r => _morningDevKey(r) === dk || (r.name || '').toLowerCase().trim() === (d.name || '').toLowerCase().trim());
                   const isAbs = !match || match.status === 'Absent';
@@ -31875,46 +31905,51 @@ label {
 
       <div class="grid g2" style="margin-bottom:16px">
         <div class="card pad">
-          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2)">
-            <h3>📊 Attendance Trend</h3>
+          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <h3 style="margin:0">📈 Attendance Trend</h3>
+            <span id="morning-line-tip" style="display:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:8px;background:var(--saffron-soft);color:var(--saffron)"></span>
           </div>
-          <div style="display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:16px">
-            ${trendBars.map(b => {
-              const barH = Math.max(6, Math.round((b.pPct / 100) * 72));
-              const col = b.pPct >= 75 ? 'linear-gradient(180deg,#10B981,#059669)' : (b.pPct >= 50 ? 'linear-gradient(180deg,#F59E0B,#EA580C)' : 'linear-gradient(180deg,#3B82F6,#2563EB)');
-              return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px">
-                <span style="font-size:10px;font-weight:700;color:var(--ink-2)">${b.pPct}%</span>
-                <div style="width:100%;max-width:26px;height:${barH}px;border-radius:6px 6px 3px 3px;background:${col}"></div>
-                <span style="font-size:10px;color:var(--ink-3);font-weight:600">${b.dt.slice(8)}</span>
-              </div>`;
-            }).join('')}
-          </div>
+          ${(() => {
+            const w = 300, h = 110, padX = 18, padY = 16;
+            const n = Math.max(trendBars.length, 1);
+            const pts = trendBars.map((b, i) => {
+              const x = n === 1 ? w / 2 : Math.round(padX + (i / (n - 1)) * (w - padX * 2));
+              const y = Math.round(h - padY - (b.pPct / 100) * (h - padY * 2));
+              return { ...b, x, y };
+            });
+            const polyPts = pts.map(p => `${p.x},${p.y}`).join(' ');
+            const areaPts = pts.length ? `${pts[0].x},${h - padY} ${polyPts} ${pts[pts.length - 1].x},${h - padY}` : '';
+            const ptColors = ['#FF6600', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B', '#06B6D4'];
+            return `<div style="padding-top:10px">
+              <svg viewBox="0 0 ${w} ${h + 18}" style="width:100%;height:auto;overflow:visible">
+                ${areaPts ? `<polygon points="${areaPts}" fill="rgba(255,102,0,0.10)"></polygon>` : ''}
+                ${polyPts ? `<polyline fill="none" stroke="#FF6600" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polyPts}"></polyline>` : ''}
+                ${pts.map((p, idx) => {
+                  const col = ptColors[idx % ptColors.length];
+                  const tipText = `${fmtD(p.dt)}: ${p.pPct}% (${p.pCnt}/${p.denom})`;
+                  return `<g style="cursor:pointer" onclick="const t=document.getElementById('morning-line-tip');if(t){t.textContent='${tipText}';t.style.display='inline-block';}">
+                    <circle cx="${p.x}" cy="${p.y}" r="11" fill="transparent"></circle>
+                    <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${col}" stroke="#FFFFFF" stroke-width="1.5"></circle>
+                    <text x="${p.x}" y="${h + 12}" text-anchor="middle" fill="var(--ink-3)" font-size="9.5" font-weight="600">${p.dt.slice(8)}</text>
+                  </g>`;
+                }).join('')}
+              </svg>
+            </div>`;
+          })()}
         </div>
 
         <div class="card pad">
-          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2)">
-            <h3>📈 Weekly vs Monthly</h3>
-            <span class="badge ${growthDelta >= 0 ? 'b-green' : 'b-amber'}" style="margin-left:auto">${growthDelta > 0 ? `+${growthDelta}%↑` : (growthDelta < 0 ? `${growthDelta}%↓` : '0%')}</span>
+          <div class="card-h" style="padding:0 0 10px;border-bottom:1px solid var(--line-2);display:flex;align-items:center;justify-content:space-between">
+            <h3 style="margin:0">🏆 Toppers</h3>
+            <span class="badge ${growthDelta >= 0 ? 'b-green' : 'b-amber'}">${growthDelta > 0 ? `+${growthDelta}%↑` : (growthDelta < 0 ? `${growthDelta}%↓` : '0%')}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:12px;padding-top:14px">
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                <span style="font-weight:700">Weekly Avg</span>
-                <b>${wkPct}%</b>
-              </div>
-              <div style="width:100%;height:9px;border-radius:999px;background:var(--paper-2);overflow:hidden">
-                <div style="width:${wkPct}%;height:100%;border-radius:999px;background:linear-gradient(90deg,#FF6600,#F59E0B)"></div>
-              </div>
-            </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                <span style="font-weight:700">Monthly Avg</span>
-                <b>${moPct}%</b>
-              </div>
-              <div style="width:100%;height:9px;border-radius:999px;background:var(--paper-2);overflow:hidden">
-                <div style="width:${moPct}%;height:100%;border-radius:999px;background:linear-gradient(90deg,#3B82F6,#2563EB)"></div>
-              </div>
-            </div>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
+            ${toppers.map((d, idx) => `<div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:11.5px;font-weight:800;width:18px;color:var(--ink-3)">#${idx + 1}</span>
+              <span style="flex:1;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.name)}</span>
+              <span class="tiny" style="color:var(--ink-3)">${d.presentCount}/${sessCount}</span>
+              <span class="badge ${d.attendanceRate >= 85 ? 'b-green' : 'b-blue'}" style="font-size:10.5px;padding:1px 7px">${d.attendanceRate}%</span>
+            </div>`).join('')}
           </div>
         </div>
       </div>
