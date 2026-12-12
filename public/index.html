@@ -20532,6 +20532,74 @@
         color: #FFFFFF !important;
       }
 
+      /* Remove small breadcrumb pills across the whole website */
+      .crumbs {
+        display: none !important;
+      }
+
+      /* Attractive BACE-themed Weekly Service Chart table (desktop & mobile) */
+      .roster-weekly-card-hdr {
+        background: linear-gradient(135deg, #FFF7ED 0%, #FEF3C7 100%) !important;
+        border-bottom: 1.5px solid rgba(234, 88, 12, 0.20) !important;
+      }
+      [data-theme="dark"] .roster-weekly-card-hdr {
+        background: linear-gradient(135deg, #1E1B4B 0%, #272343 100%) !important;
+        border-bottom: 1.5px solid rgba(251, 146, 60, 0.25) !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl {
+        border-collapse: separate !important;
+        border-spacing: 5px !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl th,
+      .roster-weekly-desktop-tbl table.tbl td {
+        border-radius: 10px !important;
+        border: 1px solid var(--line) !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl thead th:first-child {
+        background: linear-gradient(135deg, #1E1B4B 0%, #312E81 100%) !important;
+        color: #FFFFFF !important;
+        border-color: rgba(129, 140, 248, 0.35) !important;
+        font-size: 11px !important;
+        letter-spacing: 0.5px !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl thead th:not(:first-child) {
+        background: linear-gradient(180deg, #FFF7ED 0%, #FFEDD5 100%) !important;
+        color: #9A3412 !important;
+        border-color: rgba(234, 88, 12, 0.22) !important;
+        font-size: 11px !important;
+        font-weight: 800 !important;
+      }
+      [data-theme="dark"] .roster-weekly-desktop-tbl table.tbl thead th:not(:first-child) {
+        background: linear-gradient(180deg, #272B3F 0%, #1F2334 100%) !important;
+        color: #FDBA74 !important;
+        border-color: rgba(251, 146, 60, 0.22) !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl thead th.is-today-th {
+        background: linear-gradient(135deg, #FF6600 0%, #EA580C 100%) !important;
+        color: #FFFFFF !important;
+        border-color: #EA580C !important;
+        box-shadow: 0 2px 8px rgba(234, 88, 12, 0.28) !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl tbody td:first-child {
+        background: #FAF8F5 !important;
+        border-left: 3px solid var(--saffron) !important;
+      }
+      [data-theme="dark"] .roster-weekly-desktop-tbl table.tbl tbody td:first-child {
+        background: #1B1F30 !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl tbody td.roster-desk-cell {
+        background: var(--surface) !important;
+        transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      }
+      .roster-weekly-desktop-tbl table.tbl tbody td.roster-desk-cell.is-today-col {
+        background: rgba(255, 102, 0, 0.06) !important;
+        border-color: rgba(255, 102, 0, 0.30) !important;
+      }
+      .roster-weekly-desktop-tbl table.tbl tbody td.roster-desk-cell:hover {
+        border-color: var(--saffron) !important;
+        box-shadow: 0 2px 8px rgba(234, 88, 12, 0.12) !important;
+      }
+
       /* Always pin modal close button (✕) to top-right corner */
       .modal-h {
         display: flex !important;
@@ -20669,8 +20737,6 @@
           display: table-cell !important;
           vertical-align: middle !important;
           border-radius: 10px !important;
-          border: 1px solid var(--line) !important;
-          background: var(--surface) !important;
         }
         .roster-weekly-desktop-tbl table.tbl td::before {
           display: none !important;
@@ -33718,19 +33784,17 @@ label {
       const box = document.getElementById(listId);
       if (!box) return;
       const term = (q || '').trim().toLowerCase();
+      if (!term) { box.innerHTML = ''; return; }
       const devs = (typeof DB !== 'undefined' && Array.isArray(DB.devotees)) ? DB.devotees : [];
-      const matches = (term ? devs.filter(d => (d.name || '').toLowerCase().includes(term)) : devs).slice(0, 8);
+      const matches = devs.filter(d => (d.name || '').toLowerCase().includes(term)).slice(0, 6);
       if (!matches.length) {
-        box.innerHTML = term
-          ? `<div class="tiny" style="padding:6px 8px;color:var(--ink-3)">No DB match — tap Save to use "<b>${esc(q.trim())}</b>"</div>`
-          : '';
+        box.innerHTML = '';
         return;
       }
       box.innerHTML = matches.map(d => {
         const safeName = esc(d.name).replace(/'/g, '&#39;');
-        return `<button type="button" class="btn sm" style="justify-content:space-between;width:100%;text-align:left;padding:6px 10px;font-size:12.5px" onclick="const inp=document.getElementById('${inputId}');if(inp){inp.value='${safeName}';}document.getElementById('${listId}').innerHTML='';">
+        return `<button type="button" class="btn sm" style="justify-content:flex-start;width:100%;text-align:left;padding:6px 10px;font-size:12.5px" onclick="const inp=document.getElementById('${inputId}');if(inp){inp.value='${safeName}';}document.getElementById('${listId}').innerHTML='';">
           <span style="font-weight:600">${esc(d.name)}</span>
-          <span class="tiny" style="color:var(--ink-3)">${esc(d.bace || d.phone || 'Select')}</span>
         </button>`;
       }).join('');
     };
@@ -33838,6 +33902,40 @@ label {
             </div>
           `}
           <button type="button" class="btn pri" data-act="tomorrow-slot-save" style="width:100%;justify-content:center">Save</button>
+        </div>
+      </div>`;
+        APP.modal = 'custom';
+        APP.customModalHtml = modalHtml;
+        render();
+        return;
+      }
+
+      // WEEKLY CHART: Simple type-box popup with DB suggestions only when typing
+      if (isWeeklyChart) {
+        const [wDev1, wDev2] = splitTwo(origDev);
+        const modalHtml = `
+      <div class="modal" data-stop="1" style="max-width:420px;width:94%">
+        <div class="modal-h">
+          <div>
+            <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">${dayK}</div>
+          </div>
+          <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+        </div>
+        <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+          ${isTwoDevService ? `
+            <input type="text" id="weekly-dev-input" value="${esc(wDev1)}" placeholder="Devotee 1" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-1','weekly-dev-input')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            <div id="weekly-dev-suggest-1" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+            <input type="text" id="weekly-dev-input-2" value="${esc(wDev2)}" placeholder="Devotee 2" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-2','weekly-dev-input-2')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            <div id="weekly-dev-suggest-2" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+          ` : `
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="text" id="weekly-dev-input" value="${esc(origDev)}" placeholder="Devotee name" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-1','weekly-dev-input')" style="flex:1;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+              <button type="button" class="btn sm" onclick="const i=document.getElementById('weekly-dev-input');if(i){i.value='';i.focus();}const s=document.getElementById('weekly-dev-suggest-1');if(s)s.innerHTML='';">Clear</button>
+            </div>
+            <div id="weekly-dev-suggest-1" style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+          `}
+          <button type="button" class="btn pri" data-act="weekly-slot-save" style="width:100%;justify-content:center">Save</button>
         </div>
       </div>`;
         APP.modal = 'custom';
@@ -35455,9 +35553,9 @@ label {
     <!-- WEEKLY DEITY/CLEANING DEPARTMENT SERVICE CHART -->
     <div class="card" style="margin-bottom:16px;overflow:hidden">
       <!-- Clean Sleek Header -->
-      <div class="card-h" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line-2)">
+      <div class="card-h roster-weekly-card-hdr" style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-weight:700;font-size:13.5px;color:var(--ink)">📅 Weekly Service Chart</span>
+          <span style="font-weight:800;font-size:14px;color:var(--ink)">📅 Weekly Service Chart</span>
         </div>
       </div>
 
@@ -35470,7 +35568,7 @@ label {
               ${days.map(d => {
           const isCur = d === todayStr;
           const dName = fullDayName(d);
-          return `<th style="cursor:pointer;${isCur ? 'background:var(--saffron-soft);color:var(--saffron);font-weight:700' : ''}" onclick="APP.rosterViewMode['${deptKey}']='single-day';window.setSingleDayDate('${deptKey}','${d}');" title="Open ${dName} in Daily editor">${dName}${isCur ? ' (Today)' : ''}</th>`;
+          return `<th class="${isCur ? 'is-today-th' : ''}" style="cursor:pointer" onclick="APP.rosterViewMode['${deptKey}']='single-day';window.setSingleDayDate('${deptKey}','${d}');" title="Open ${dName} in Daily editor">${dName}${isCur ? ' (Today)' : ''}</th>`;
         }).join('')}
             </tr>
           </thead>
@@ -35479,11 +35577,11 @@ label {
           const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
           return `<tr>
               <td data-l="Service">
-                <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:5px">
+                <div style="font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:4px;line-height:1.25">
                   ${isSub ? '<span style="color:var(--saffron);font-weight:bold">↳</span>' : ''}
                   <span>${esc(s.name)}</span>
                 </div>
-                ${isSub ? '<div class="tiny" style="color:#b45309;font-style:italic">Deity Worship Sub-category</div>' : (s.time ? `<div class="tiny" style="color:var(--ink-3)">${s.time}</div>` : '')}
+                ${s.time ? `<div class="tiny" style="color:var(--ink-3);margin-top:2px;font-weight:600">${s.time}</div>` : ''}
               </td>
               ${days.map(d => {
             const dayK = getDayKey(d);
@@ -47940,6 +48038,30 @@ label {
           saveStoredRoster(deptKey, roster);
           APP.modal = '';
           toast('Tomorrow schedule updated', '✅');
+          render();
+          break;
+        }
+        case 'weekly-slot-save': stop(); {
+          if (!APP.editingSlot) break;
+          const { deptKey, dateStr, sId } = APP.editingSlot;
+          const inp1 = document.getElementById('weekly-dev-input');
+          const inp2 = document.getElementById('weekly-dev-input-2');
+          const dev = [inp1 ? inp1.value.trim() : '', inp2 ? inp2.value.trim() : ''].filter(Boolean).join(' & ');
+          initDepartmentRosters();
+          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
+          const dayK = getDayKey(dateStr);
+          const masterSlot = getWeeklyMasterSlot(roster, dayK, sId);
+          masterSlot.devotees = dev;
+          if (roster.slots) {
+            Object.keys(roster.slots).forEach(dStr => {
+              if (getDayKey(dStr) === dayK && roster.slots[dStr][sId] && !roster.slots[dStr][sId].isDailyOverride) {
+                roster.slots[dStr][sId].devotees = dev;
+              }
+            });
+          }
+          saveStoredRoster(deptKey, roster);
+          APP.modal = '';
+          toast(`Updated ${dayK}`, '✅');
           render();
           break;
         }
