@@ -38512,60 +38512,11 @@ label {
 
       const deptKey = scope === 'cleaning' ? 'cleaning' : 'deity';
       const deptTitle = deptKey === 'cleaning' ? 'Cleaning' : 'Deity';
-      const rep = computeDeityPeriodReport(period, monthKey, deptKey);
-      const sm = rep.summary;
+      const repPeriod = (APP.rosterReportPeriod && APP.rosterReportPeriod[deptKey]) || (period === 'month' ? 'monthly' : 'weekly');
 
-      return head('📊 Reports', `${deptTitle} Reports & Chart Share`, `Scope: Management → ${deptTitle} · ${rep.rangeLabel}`,
+      return head(deptKey === 'cleaning' ? '🧹 Cleaning' : '🪔 Deity', `${deptTitle} Dept. Report`, '',
         `<a class="btn" href="${backHref}">${backLabel}</a>`) +
-        scopeBar +
-        (rep.hasRecords ? `
-          <div class="grid g4" style="margin-bottom:14px">
-            ${stat('Assigned', `${sm.assigned}/${sm.scheduled}`, `${sm.unassigned} unassigned`, { em: '📋' })}
-            ${stat('Completed', sm.completed, 'past/today done', { em: '✅' })}
-            ${stat('Missed', sm.missed, 'not performed', { em: '❌', tint: sm.missed > 0 })}
-            ${stat('Pending', sm.pending, 'today/past open', { em: '⏳' })}
-          </div>
-          <div class="card" style="margin-bottom:14px">
-            <div class="card-h">
-              <h3>📋 Seva Summary (${esc(rep.rangeLabel)})</h3>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn sm pri" data-act="qr-generate-pdf">📄 Generate PDF Report</button>
-                <button type="button" class="btn sm" data-act="qr-matrix-pdf">🏛️ 3-Dept Matrix PDF</button>
-              </div>
-            </div>
-            <div class="tbl-wrap">
-              <table class="tbl">
-                <thead>
-                  <tr><th>Seva</th><th>Scheduled</th><th>Assigned</th><th>Unassigned</th><th>Completed</th><th>Missed</th><th>Pending</th></tr>
-                </thead>
-                <tbody>
-                  ${rep.rows.map(row => `<tr>
-                    <td data-l="Seva"><b>${esc(row.name)}</b>${row.time ? `<div class="tiny">${esc(row.time)}</div>` : ''}</td>
-                    <td data-l="Scheduled">${row.scheduled}</td>
-                    <td data-l="Assigned">${row.assigned}</td>
-                    <td data-l="Unassigned">${row.unassigned}</td>
-                    <td data-l="Completed">${row.completed}</td>
-                    <td data-l="Missed">${row.missed}</td>
-                    <td data-l="Pending">${row.pending}</td>
-                  </tr>`).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ` : `<div class="card" style="margin-bottom:14px"><div class="card-b" style="text-align:center;padding:24px;color:var(--ink-3)">No records for ${esc(rep.rangeLabel)}.</div></div>`) +
-        `<div class="card" style="margin-bottom:14px">
-          <div class="card-h">
-            <h3>🖼️ Seva Chart Image (Today + Tomorrow / Period)</h3>
-          </div>
-          <div class="card-b">
-            <div class="tiny" style="color:var(--ink-3);margin-bottom:10px">Group-safe image: omits phone numbers, internal notes, and attendance history.</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn pri sm" data-act="qr-share-image">🖼️ Share Chart Image</button>
-              <button type="button" class="btn sm" data-act="qr-download-image">📥 Download Chart Image</button>
-            </div>
-          </div>
-        </div>` +
-        renderIndividualDevoteeReportCard(deptKey, (APP.rosterReportPeriod && APP.rosterReportPeriod[deptKey]) || (period === 'month' ? 'monthly' : 'weekly'));
+        renderIndividualDevoteeReportCard(deptKey, repPeriod);
     }
 
     /* =========================================================================
