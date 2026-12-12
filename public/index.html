@@ -20540,6 +20540,23 @@
         color: #FFFFFF !important;
       }
 
+      .morning-swipe-wrap {
+        border-radius: 12px !important;
+        overflow: hidden !important;
+      }
+      .morning-swipe-wrap .swipe-row-content {
+        background: transparent !important;
+      }
+      .morning-swipe-wrap .swipe-row-actions {
+        gap: 4px !important;
+        padding: 2px 4px !important;
+      }
+      .morning-swipe-wrap .swipe-row-action-btn {
+        min-width: 54px !important;
+        border-radius: 10px !important;
+        font-size: 11px !important;
+      }
+
       /* Inline compact page header (e.g. Dept. Report title + very small ← Deity / ← Cleaning button on same row) */
       .page-head.has-dash-actions.page-head-inline {
         display: flex !important;
@@ -31685,12 +31702,17 @@ label {
       const activeStatsObj = statsPeriod === 'monthly' ? monthly : weekly;
 
       const hiddenDevs = getMorningHiddenDevotees();
-      const rows = dailyBaseRows.filter(r => !isDevoteeHidden(r, hiddenDevs)).slice().sort((a, b) => {
+      const statusTier = st => (st === 'Absent' ? 2 : ((st === 'Late' || st === 'Very late') ? 1 : 0));
+      const sortDailyRows = (a, b) => {
+        const ta = statusTier(a.status), tb = statusTier(b.status);
+        if (ta !== tb) return ta - tb;
         if (a.timeInMin == null && b.timeInMin == null) return (a.name || '').localeCompare(b.name || '');
         if (a.timeInMin == null) return 1;
         if (b.timeInMin == null) return -1;
         return (a.timeInMin - b.timeInMin) || (a.name || '').localeCompare(b.name || '');
-      });
+      };
+      const rows = dailyBaseRows.filter(r => !isDevoteeHidden(r, hiddenDevs)).slice().sort(sortDailyRows);
+      const hiddenRows = dailyBaseRows.filter(r => isDevoteeHidden(r, hiddenDevs)).slice().sort(sortDailyRows);
 
       const dateIdx = avDates.indexOf(curDate);
       const prevDate = dateIdx > 0 ? avDates[dateIdx - 1] : '';
@@ -31733,15 +31755,42 @@ label {
           const leftCol = isAbs ? '#EF4444' : (isLate ? '#F59E0B' : '#10B981');
           const icon = isAbs ? '❌' : (isLate ? '⚠️' : '✅');
           const timeLabel = isAbs ? '—' : (r.timeIn || '—').replace(/\s*(AM|PM)/i, '$1');
-          return `<div class="sd-compact-row" style="border-left:3px solid ${leftCol};${r.devoteeId ? 'cursor:pointer;' : ''}" ${r.devoteeId ? `onclick="go('#/devotee/${r.devoteeId}')"` : ''}>
+          const dk = _morningDevKey(r);
+          const cardHtml = `<div class="sd-compact-row" style="border-left:3px solid ${leftCol}">
             <span class="sd-cr-time">${esc(timeLabel)}</span>
             <span class="sd-cr-info">
               <div class="sd-cr-name">${esc(r.name)}</div>
             </span>
             <div style="font-size:15px;padding-right:4px">${icon}</div>
           </div>`;
+          return swipeRow(cardHtml, [
+            { cls: 'edit', icon: '✏️', label: 'Edit', act: 'morning-edit-devotee-name', id: dk, arg: r.name },
+            { cls: 'delete', icon: '🙈', label: 'Hide', act: 'morning-hide-devotee', id: dk }
+          ], 'morning-swipe-wrap');
         }).join('') : `<div style="text-align:center;padding:24px;color:var(--ink-3);font-size:13px">No records for this date</div>`}
       </div>
+
+      ${hiddenRows.length ? `
+      <details style="margin:0 10px 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)">
+        <summary style="padding:9px 12px;font-weight:700;font-size:12.5px;color:var(--ink-2);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;background:var(--surface-2)">
+          <span>🙈 Hidden (${hiddenRows.length})</span>
+          <span class="tiny" style="color:var(--ink-3)">Tap to expand</span>
+        </summary>
+        <div style="display:flex;flex-direction:column;gap:6px;padding:8px">
+          ${hiddenRows.map(r => {
+            const dk = _morningDevKey(r);
+            const isAbs = r.status === 'Absent';
+            const timeLabel = isAbs ? '—' : (r.timeIn || '—').replace(/\s*(AM|PM)/i, '$1');
+            return `<div class="sd-compact-row" style="padding:8px 10px">
+              <span class="sd-cr-time">${esc(timeLabel)}</span>
+              <span class="sd-cr-info">
+                <div class="sd-cr-name">${esc(r.name)}</div>
+              </span>
+              <button type="button" class="btn sm" data-act="morning-hide-devotee" data-id="${esc(dk)}" style="padding:4px 9px;font-size:11px;white-space:nowrap">👁️ Unhide</button>
+            </div>`;
+          }).join('')}
+        </div>
+      </details>` : ''}
     </div>
     ` : simpleView === 'weekly' ? `
     <div class="card" style="margin-bottom:16px;overflow:hidden">
@@ -47491,6 +47540,70 @@ label {
         case 'morning-hide-devotee': stop(); {
           const dId = t.dataset.id;
           if (dId) toggleHideMorningDevotee(dId);
+          break;
+        }
+        case 'morning-edit-devotee-name': stop(); {
+          const dKey = t.dataset.id || '';
+          const oldName = t.dataset.arg || '';
+          APP.editingMorningRow = { devKey: dKey, oldName };
+          APP.modal = 'custom';
+          APP.customModalHtml = `
+          <div class="modal" data-stop="1" style="max-width:400px;width:94%">
+            <div class="modal-h">
+              <h3 style="margin:0;font-size:15.5px">Edit Devotee</h3>
+              <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+            </div>
+            <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+              <input type="text" id="morning-edit-name-input" value="${esc(oldName)}" placeholder="Devotee name" oninput="window.filterQuickDevSuggest(this.value,'morning-edit-name-suggest','morning-edit-name-input')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+              <div id="morning-edit-name-suggest" style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+              <button type="button" class="btn pri" data-act="save-morning-edit-name" style="width:100%;justify-content:center">Save</button>
+            </div>
+          </div>`;
+          render();
+          break;
+        }
+        case 'save-morning-edit-name': stop(); {
+          if (!APP.editingMorningRow) break;
+          const inp = document.getElementById('morning-edit-name-input');
+          const newName = (inp ? inp.value : '').trim();
+          if (!newName) { toast('Enter a name', '⚠️'); break; }
+
+          const { devKey, oldName } = APP.editingMorningRow;
+          let targetDev = (DB.devotees || []).find(d => (d.name || '').trim().toLowerCase() === newName.toLowerCase());
+          let createdNew = false;
+          if (!targetDev) {
+            targetDev = {
+              id: uid('dv'),
+              name: newName,
+              status: 'Active',
+              level: 1,
+              joined: iso(TODAY)
+            };
+            DB.devotees.push(targetDev);
+            createdNew = true;
+            if (typeof save === 'function') save();
+          }
+
+          if (APP.morningData) {
+            const matchRow = r => _morningDevKey(r) === devKey || (oldName && (r.name || '').trim().toLowerCase() === oldName.trim().toLowerCase());
+            const applyTarget = r => {
+              r.devoteeId = targetDev.id;
+              r.name = targetDev.name;
+              r.avatarName = targetDev.avatarName || targetDev.name;
+            };
+            (APP.morningData.rows || []).forEach(r => { if (matchRow(r)) applyTarget(r); });
+            if (APP.morningData.byDateRows) {
+              Object.values(APP.morningData.byDateRows).forEach(arr => {
+                (arr || []).forEach(r => { if (matchRow(r)) applyTarget(r); });
+              });
+            }
+            if (typeof saveMorningAttendanceToBackend === 'function') saveMorningAttendanceToBackend(APP.morningData);
+          }
+
+          APP.editingMorningRow = null;
+          APP.modal = '';
+          toast(createdNew ? `Added & updated: ${targetDev.name}` : `Updated: ${targetDev.name}`, '✅');
+          render();
           break;
         }
         case 'morning-unhide-all': stop(); {
