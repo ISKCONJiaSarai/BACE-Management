@@ -20532,6 +20532,15 @@
         color: #FFFFFF !important;
       }
 
+      /* Remove empty space above page main title throughout the website */
+      .view {
+        padding-top: 6px !important;
+      }
+      .page-head {
+        margin-top: 0 !important;
+        padding-top: 2px !important;
+      }
+
       /* Remove small breadcrumb pills across the whole website */
       .crumbs {
         display: none !important;
@@ -20709,7 +20718,32 @@
           max-width: 100% !important;
           overflow-x: auto !important;
           -webkit-overflow-scrolling: touch !important;
+          touch-action: pan-x pan-y !important;
           padding: 6px 8px !important;
+        }
+        /* Keep Deity Dressing Schedule as a clean 2-column table on mobile */
+        .deity-dressing-table {
+          display: table !important;
+          width: 100% !important;
+        }
+        .deity-dressing-table tbody {
+          display: table-row-group !important;
+        }
+        .deity-dressing-table tr {
+          display: table-row !important;
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+          padding: 0 !important;
+          margin: 0 !important;
+        }
+        .deity-dressing-table td {
+          display: table-cell !important;
+          vertical-align: middle !important;
+        }
+        .deity-dressing-table td::before {
+          display: none !important;
+          content: none !important;
         }
         .roster-weekly-desktop-tbl table.tbl {
           display: table !important;
@@ -34227,133 +34261,170 @@ label {
       };
       const monthTitle = selectedMonth === 'all' ? 'All Scheduled Dates' : (monthNames[selectedMonth] || selectedMonth);
 
-      const col0W = 280; // Date & Day column
-      const col1W = 440; // Responsible Devotee column
-      const totalW = col0W + col1W;
+      const col0W = 240; // Date column
+      const col1W = 480; // Devotee column
+      const pad = 28;
+      const innerW = col0W + col1W;
+      const totalW = innerW + (pad * 2);
 
-      const headerH = 90;
-      const subHeaderH = 46;
+      const headerH = 96;
+      const subHeaderH = 40;
       const rowCount = Math.max(schedule.length, 1);
       const rowH = 54;
-      const footerH = 42;
-      const totalH = headerH + subHeaderH + (rowCount * rowH) + footerH;
+      const footerH = 44;
+      const cardH = headerH + subHeaderH + (rowCount * rowH) + footerH;
+      const totalH = cardH + (pad * 2);
 
       const canvas = document.createElement('canvas');
-      const scale = 2; // 2x Retina
+      const scale = 2;
       canvas.width = totalW * scale;
       canvas.height = totalH * scale;
 
       const ctx = canvas.getContext('2d');
       ctx.scale(scale, scale);
 
-      // Background
-      ctx.fillStyle = '#FFFFFF';
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      // Outer Dark Background (#0B0F19)
+      ctx.fillStyle = '#0B0F19';
       ctx.fillRect(0, 0, totalW, totalH);
 
-      // Banner Header (Deep saffron gradient / solid)
-      if (ctx.createLinearGradient) {
-        const grad = ctx.createLinearGradient(0, 0, totalW, 0);
-        grad.addColorStop(0, '#C9601B');
-        grad.addColorStop(1, '#E06012');
-        ctx.fillStyle = grad;
-      } else {
-        ctx.fillStyle = '#C9601B';
-      }
-      ctx.fillRect(0, 0, totalW, headerH);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('ISKCON Jia Sarai · Deity Department', totalW / 2, 34);
-
-      ctx.font = 'bold 15px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('🥻 Deity Dressing Schedule (Every 15 Days)', totalW / 2, 58);
-
-      ctx.font = 'normal 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('Monthly Schedule · ' + monthTitle, totalW / 2, 78);
-
-      // Table Headers Bar (#F5A869 Peach)
-      const subY = headerH;
-      ctx.fillStyle = '#F5A869';
-      ctx.fillRect(0, subY, totalW, subHeaderH);
-
-      ctx.fillStyle = '#111111';
-      ctx.font = 'bold 15px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Date & Day', col0W / 2, subY + 28);
-      ctx.fillText('Responsible Devotee', col0W + (col1W / 2), subY + 28);
-
-      // Header border
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(0, subY, totalW, subHeaderH);
-      ctx.beginPath();
-      ctx.moveTo(col0W, subY);
-      ctx.lineTo(col0W, subY + subHeaderH);
+      // Main Card Container
+      rr(pad, pad, innerW, cardH, 16);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
+
+      // Top Saffron Accent Bar
+      ctx.save();
+      rr(pad, pad, innerW, 5, 3);
+      ctx.clip();
+      const topGrad = ctx.createLinearGradient(pad, pad, pad + innerW, pad);
+      topGrad.addColorStop(0, '#FF6600');
+      topGrad.addColorStop(1, '#F59E0B');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(pad, pad, innerW, 5);
+      ctx.restore();
+
+      // Header Area
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#F59E0B';
+      ctx.font = 'bold 11px "Inter", -apple-system, sans-serif';
+      ctx.fillText('ISKCON BACE JIA SARAI · DEITY DEPARTMENT', pad + 24, pad + 32);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 21px "Inter", -apple-system, sans-serif';
+      ctx.fillText('Deity Dressing Schedule', pad + 24, pad + 58);
+
+      // Official Schedule Badge on Right
+      rr(pad + innerW - 156, pad + 24, 132, 26, 8);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 10.5px "Inter", -apple-system, sans-serif';
+      ctx.fillText('OFFICIAL SCHEDULE', pad + innerW - 90, pad + 41);
+
+      // Month Pill
+      rr(pad + 24, pad + 68, 180, 22, 6);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E5E7EB';
+      ctx.font = 'bold 11.5px "Inter", -apple-system, sans-serif';
+      ctx.fillText(monthTitle, pad + 34, pad + 83);
+
+      // Table Sub-header
+      const subY = pad + headerH;
+      ctx.fillStyle = '#182032';
+      ctx.fillRect(pad + 1, subY, innerW - 2, subHeaderH);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad, subY);
+      ctx.lineTo(pad + innerW, subY);
+      ctx.moveTo(pad, subY + subHeaderH);
+      ctx.lineTo(pad + innerW, subY + subHeaderH);
+      ctx.stroke();
+
+      ctx.fillStyle = '#9CA3AF';
+      ctx.font = 'bold 11px "Inter", -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('DATE', pad + 24, subY + 24);
+      ctx.textAlign = 'right';
+      ctx.fillText('DEVOTEE(S)', pad + innerW - 24, subY + 24);
 
       // Rows
       let curY = subY + subHeaderH;
       if (schedule.length === 0) {
-        ctx.fillStyle = '#FBF8F3';
-        ctx.fillRect(0, curY, totalW, rowH);
-        ctx.fillStyle = '#777777';
+        ctx.fillStyle = '#9CA3AF';
         ctx.font = 'italic 14px "Inter", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('No dressing schedule slots set for this month', totalW / 2, curY + 32);
-
-        ctx.strokeStyle = '#222222';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(0, curY, totalW, rowH);
+        ctx.fillText('No dressing dates scheduled', pad + innerW / 2, curY + 32);
         curY += rowH;
       } else {
         schedule.forEach((item, idx) => {
-          const isAlt = idx % 2 === 1;
-          const dayStr = fullDayName(item.date);
-          const isToday = item.date === iso(TODAY);
+          if (idx % 2 === 1) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+            ctx.fillRect(pad + 1, curY, innerW - 2, rowH);
+          }
 
-          // Col 0: Date & Day (Pale Golden Yellow #FFE5A3)
-          ctx.fillStyle = isToday ? '#FFD479' : (isAlt ? '#FFF0C7' : '#FFE5A3');
-          ctx.fillRect(0, curY, col0W, rowH);
+          // Date pill on left
+          rr(pad + 20, curY + 11, 150, 32, 8);
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.25)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
 
-          // Col 1: Responsible Devotee (Pale Lavender #E5DCF7)
-          ctx.fillStyle = isAlt ? '#EDE6FB' : '#E5DCF7';
-          ctx.fillRect(col0W, curY, col1W, rowH);
-
-          // Text Col 0: Date
-          ctx.fillStyle = '#111111';
+          ctx.fillStyle = '#FBBF24';
           ctx.textAlign = 'center';
-          ctx.font = 'bold 14.5px "Inter", sans-serif';
-          ctx.fillText(fmtD(item.date) + ' (' + dayStr + ')' + (isToday ? ' ★' : ''), col0W / 2, curY + (rowH / 2) + 5);
+          ctx.font = 'bold 13.5px "Inter", sans-serif';
+          ctx.fillText(fmtD(item.date), pad + 95, curY + 32);
 
-          // Text Col 1: Devotee
-          ctx.font = 'bold 15px "Inter", sans-serif';
+          // Devotee name on right
           const devName = item.devotees && item.devotees.trim() && item.devotees !== 'Unassigned' && item.devotees !== '—'
             ? item.devotees
             : 'Unassigned';
-          ctx.fillStyle = devName === 'Unassigned' ? '#666666' : '#111111';
-          ctx.fillText(devName, col0W + (col1W / 2), curY + (rowH / 2) + 5);
+          ctx.textAlign = 'right';
+          ctx.font = 'bold 14.5px "Inter", sans-serif';
+          ctx.fillStyle = devName === 'Unassigned' ? '#6B7280' : '#F9FAFB';
+          ctx.fillText(devName, pad + innerW - 24, curY + 32);
 
-          // Borders
-          ctx.strokeStyle = '#000000';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(0, curY, totalW, rowH);
+          // Row divider
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(col0W, curY);
-          ctx.lineTo(col0W, curY + rowH);
+          ctx.moveTo(pad + 16, curY + rowH);
+          ctx.lineTo(pad + innerW - 16, curY + rowH);
           ctx.stroke();
 
           curY += rowH;
         });
       }
 
-      // Footer bar
-      ctx.fillStyle = '#222222';
-      ctx.fillRect(0, curY, totalW, footerH);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'normal 12px "Inter", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('ISKCON BACE Jia Sarai · Sacred Deity Dressing Seva Schedule', totalW / 2, curY + 26);
+      // Footer
+      ctx.fillStyle = '#6B7280';
+      ctx.font = 'normal 11px "Inter", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Hare Krishna · ISKCON BACE Jia Sarai', pad + 24, curY + 26);
 
       return canvas;
     }
@@ -34910,108 +34981,42 @@ label {
 
       return `
     <div class="card" style="margin-bottom:20px;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh-1)">
-      <!-- Header with Fortnightly Cadence (Every 15 Days) -->
-      <div class="card-h" style="border-bottom:1px solid var(--line-2);padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:linear-gradient(to right, rgba(224,96,18,0.06), rgba(245,168,105,0.12))">
-        <div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:20px">🥻</span>
-            <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--ink)">Deity Dressing Schedule</h3>
-            <span class="badge" style="background:var(--saffron);color:#fff;font-size:11px;font-weight:600;border-radius:12px;padding:3px 10px;letter-spacing:0.3px">
-              Every 15 Days Seva
-            </span>
-            <span class="badge" style="background:var(--surface);border:1px solid var(--line);color:var(--ink-2);font-size:11px;font-weight:600;border-radius:12px;padding:3px 8px">
-              Monthly Schedule
-            </span>
-          </div>
-          <div class="tiny" style="color:var(--ink-3);margin-top:4px">
-            Fortnightly Altar & Deity dressing schedule with responsible devotees assigned from database.
-          </div>
-        </div>
-
-        <!-- Month Filter Selector & Action Buttons -->
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <div style="display:flex;align-items:center;gap:6px">
-            <span class="tiny" style="font-weight:600;color:var(--ink-2)">Month:</span>
-            <select class="sel sm" id="dressing-month-select" style="font-weight:600;border:1.5px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 10px;cursor:pointer" data-act="dressing-filter-month" onchange="window.changeDressingMonth(this.value)">
-              ${allMonths.map(m => `
-                <option value="${m}" ${selectedMonth === m ? 'selected' : ''}>${monthNames[m] || m}${m === '2026-09' ? ' (Current)' : ''}</option>
-              `).join('')}
-              <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>View All Months</option>
-            </select>
-          </div>
-          <button class="btn pri sm" data-act="share-dressing-photo" title="Generate & Share Photo screenshot for WhatsApp">
-            <span>📸</span> Generate & Share Photo
-          </button>
-          <button class="btn sm" data-act="add-dressing-slot" title="Schedule an upcoming dressing date">
-            <span>➕</span> Schedule Dressing Date
-          </button>
+      <div class="card-h roster-weekly-card-hdr" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--ink)">Deity Dressing Schedule</h3>
+        <div style="display:flex;align-items:center;gap:6px">
+          <select class="sel sm" id="dressing-month-select" style="font-weight:600;border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;cursor:pointer;font-size:12.5px" data-act="dressing-filter-month" onchange="window.changeDressingMonth(this.value)">
+            ${allMonths.map(m => `
+              <option value="${m}" ${selectedMonth === m ? 'selected' : ''}>${monthNames[m] || m}</option>
+            `).join('')}
+            <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Months</option>
+          </select>
+          <button type="button" class="btn pri sm icon-only" data-act="share-dressing-photo" title="Generate Schedule Image" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">📸</button>
         </div>
       </div>
 
-      <!-- Dressing Schedule Table (Strictly 2 Columns: Date & Day, Responsible Devotee) -->
-      <div class="tbl-wrap">
-        <table class="tbl deity-dressing-table" style="width:100%">
-          <thead>
-            <tr>
-              <th class="col-dress-date" style="width:40%;min-width:180px">Date & Day</th>
-              <th class="col-dress-dev" style="width:60%;min-width:240px">Responsible Devotee</th>
-            </tr>
-          </thead>
+      <div class="tbl-wrap" style="padding:8px 10px">
+        <table class="tbl deity-dressing-table" style="width:100%;border-collapse:separate;border-spacing:0 6px">
           <tbody>
             ${schedule.length === 0 ? `
               <tr>
-                <td colspan="2" style="text-align:center;padding:26px 16px;color:var(--ink-3)">
-                  <div style="font-size:24px;margin-bottom:6px">🥻</div>
-                  <div style="font-weight:600;color:var(--ink-2);font-size:14px">No dressing slots scheduled for ${monthNames[selectedMonth] || selectedMonth}</div>
-                  <div style="margin-top:12px">
-                    <button class="btn pri sm" data-act="add-dressing-slot">+ Schedule Dressing Date</button>
-                  </div>
-                </td>
+                <td colspan="2" style="text-align:center;padding:18px 12px;color:var(--ink-3);font-size:13px">No dressing dates scheduled</td>
               </tr>
             ` : schedule.map(item => {
         const isToday = item.date === todayStr;
-        const isPast = item.date < todayStr;
-        const dayStr = fullDayName(item.date);
         const hasDev = item.devotees && item.devotees.trim() && item.devotees !== 'Unassigned' && item.devotees !== '—';
-
         return `
-                <tr style="${isToday ? 'background:rgba(245,168,105,0.08)' : ''}">
-                  <!-- Column 1: Date & Day -->
-                  <td data-l="Date & Day" style="padding:12px 16px;vertical-align:middle">
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                      <span style="font-weight:700;color:var(--ink);font-size:14px">${fmtD(item.date)}</span>
-                      <span style="color:var(--ink-3);font-size:12.5px;font-weight:500">${dayStr}</span>
-                      ${isToday ? '<span class="badge" style="background:var(--saffron);color:#fff;font-size:10px;padding:1px 6px">Today</span>' : ''}
-                      ${!isToday && isPast ? '<span class="badge" style="background:var(--surface-2);color:var(--ink-3);font-size:10px;padding:1px 6px">Past</span>' : ''}
-                    </div>
+                <tr data-act="edit-dressing-modal" data-id="${item.id}" style="cursor:pointer">
+                  <td data-l="Date" style="padding:10px 12px;border:1px solid var(--line);border-right:none;border-radius:10px 0 0 10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};white-space:nowrap;width:1%">
+                    <span style="font-weight:700;color:var(--ink);font-size:13px">${fmtD(item.date)}</span>
                   </td>
-
-                  <!-- Column 2: Responsible Devotee (with ✏️ edit button) -->
-                  <td data-l="Responsible Devotee" style="padding:12px 16px;vertical-align:middle">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                      <div>
-                        ${hasDev
-            ? `<span style="font-size:14px;font-weight:700;color:var(--ink)">${esc(item.devotees)}</span>`
-            : `<span style="font-size:13px;color:var(--ink-3);font-style:italic">Unassigned</span>`}
-                      </div>
-                      <button class="btn sm icon-only" data-act="edit-dressing-modal" data-id="${item.id}" title="Edit dressing schedule slot" style="height:26px;width:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:12px">✏️</button>
-                    </div>
+                  <td data-l="Name" style="padding:10px 12px;border:1px solid var(--line);border-left:none;border-radius:0 10px 10px 0;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};text-align:right">
+                    <span style="font-size:13px;font-weight:700;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'}">${hasDev ? esc(item.devotees) : 'Unassigned'}</span>
                   </td>
                 </tr>
               `;
       }).join('')}
           </tbody>
         </table>
-      </div>
-
-      <!-- Table Footer Note -->
-      <div class="tbl-foot" style="background:var(--surface-2);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 18px">
-        <span class="tiny" style="color:var(--ink-2)">
-          💡 <b>15-Day Cadence:</b> Deity dressing occurs fortnightly. Click ✏️ to assign or edit responsible devotee.
-        </span>
-        <span class="tiny" style="color:var(--ink-3);font-weight:600">
-          Total ${schedule.length} scheduled in ${selectedMonth === 'all' ? 'All Months' : (monthNames[selectedMonth] || selectedMonth)}
-        </span>
       </div>
     </div>
   `;
@@ -35040,108 +35045,21 @@ label {
       APP.editingDressingSlot = { ...item, isNew };
 
       const modalHtml = `
-    <div class="modal" data-stop="1" style="max-width:520px;width:95%">
-      <div class="modal-h" style="display:flex;align-items:center;justify-content:space-between">
-        <h3 style="margin:0;display:flex;align-items:center;gap:8px;font-size:16px">
-          <span>🥻</span> ${isNew ? 'Schedule New Deity Dressing (Every 15 Days)' : 'Edit Deity Dressing Seva Slot'}
-        </h3>
-        <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
+    <div class="modal" data-stop="1" style="max-width:420px;width:94%">
+      <div class="modal-h">
+        <div>
+          <h3 style="margin:0;font-size:15.5px">Deity Dressing</h3>
+          <div class="tiny" style="color:var(--ink-3);margin-top:2px">${fmtD(item.date)}</div>
+        </div>
+        <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
       </div>
-
-      <div class="modal-b" style="padding:16px;display:flex;flex-direction:column;gap:14px">
-        <div style="background:var(--saffron-soft);border:1px solid rgba(224,96,18,0.2);padding:10px 12px;border-radius:8px">
-          <div style="font-weight:700;color:var(--saffron);font-size:12.5px;display:flex;align-items:center;gap:6px">
-            <span>✨</span> Fortnightly Deity Dressing (Every 15 Days Cadence)
-          </div>
-          <div class="tiny" style="color:var(--ink-2);margin-top:2px">
-            Assign the date and responsible devotee(s) from our database for this sacred seva.
-          </div>
+      <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="text" id="edit-dressing-devotees" value="${esc(item.devotees || '')}" placeholder="Devotee name" oninput="window.filterQuickDevSuggest(this.value,'dressing-dev-suggest','edit-dressing-devotees')" style="flex:1;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+          <button type="button" class="btn sm" onclick="const i=document.getElementById('edit-dressing-devotees');if(i){i.value='';i.focus();}const s=document.getElementById('dressing-dev-suggest');if(s)s.innerHTML='';">Clear</button>
         </div>
-
-        <!-- Date Field -->
-        <div>
-          <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)">
-            Dressing Seva Date
-          </label>
-          <input type="date" id="edit-dressing-date" value="${item.date}" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;background:var(--surface)">
-          <div class="tiny" style="color:var(--ink-3);margin-top:4px">Occurs every 15 days (e.g. 1st & 15th, or Pratipada & Ekadashi).</div>
-        </div>
-
-        <!-- Seva Title / Occasion -->
-        <div>
-          <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)">
-            Seva Title / Occasion
-          </label>
-          <input type="text" id="edit-dressing-title" value="${esc(item.title || 'Fortnightly Altar & Deity Dressing')}" placeholder="e.g. Fortnightly Altar & Deity Dressing" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;background:var(--surface)">
-        </div>
-
-        <!-- Responsible Devotees Text Input -->
-        <div>
-          <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)">
-            Responsible Devotee Name(s)
-          </label>
-          <div style="display:flex;gap:6px;align-items:center">
-            <input type="text" id="edit-dressing-devotees" value="${esc(item.devotees || '')}" placeholder="e.g. Sai Sriram Pr & Neetesh" style="flex:1;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;background:var(--surface)">
-            <button type="button" class="btn sm" onclick="clearDressingDevoteesInput()" title="Clear names">Clear</button>
-          </div>
-          <div class="tiny" style="color:var(--ink-3);margin-top:4px">
-            Pick devotee from database dropdown below or type custom name. Multiple devotees can be separated with "&".
-          </div>
-        </div>
-
-        
-
-        <!-- Devotee Search & Database Quick List -->
-        <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-            <label style="font-size:12px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px">
-              <span>👥</span> Search Devotees in Database
-            </label>
-            <span class="tiny" style="color:var(--ink-3)">${(DB.devotees || []).length} registered</span>
-          </div>
-          <input type="text" placeholder="Type name to filter database devotees..." oninput="filterDressingDevoteeDropdown(this.value)" style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:var(--surface);margin-bottom:8px">
-
-          <div id="dressing-devotee-dropdown-list" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px">
-            ${(DB.devotees || []).slice(0, 15).map(d => `
-              <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-radius:6px;background:var(--surface);cursor:pointer;border:1px solid var(--line);font-size:12px" onclick="addDevoteeToDressingInput('${esc(d.name)}')">
-                <div style="font-weight:600;color:var(--ink)">${esc(d.name)}</div>
-                <div class="tiny" style="color:var(--ink-3)">${esc(d.phone || d.bace || 'Member')} <span style="color:var(--pri);font-weight:700;margin-left:6px">+ Select</span></div>
-              </div>
-            `).join('')}
-          </div>
-
-          <!-- Custom Devotee Name Option -->
-          <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);display:flex;gap:6px;align-items:center">
-            <input type="text" id="custom-dressing-devotee-input" placeholder="Type custom devotee name (if not in DB)..." style="flex:1;padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;background:var(--surface)">
-            <button type="button" class="btn sm pri" onclick="addCustomDressingDevotee()">+ Add Custom</button>
-          </div>
-        </div>
-
-        <!-- Status & Notes -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div>
-            <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)">
-              Service Status
-            </label>
-            <select id="edit-dressing-status" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:var(--surface)">
-              <option value="pending" ${item.status !== 'done' ? 'selected' : ''}>⏳ Scheduled / Upcoming</option>
-              <option value="done" ${item.status === 'done' ? 'selected' : ''}>✅ Done / Completed</option>
-            </select>
-          </div>
-          <div>
-            <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)">
-              Cadence
-            </label>
-            <input type="text" readonly value="Every 15 Days" style="width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:var(--surface-2);color:var(--ink-2);font-weight:600">
-          </div>
-        </div>
-
-        
-      </div>
-
-      <div class="modal-f" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line-2)">
-        <button class="btn" data-act="close-scrim">Cancel</button>
-        <button class="btn pri" data-act="save-dressing-slot-modal">Save Dressing Seva</button>
+        <div id="dressing-dev-suggest" style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+        <button type="button" class="btn pri" data-act="save-dressing-slot-modal" style="width:100%;justify-content:center">Save</button>
       </div>
     </div>
   `;
@@ -35210,7 +35128,7 @@ label {
       APP.mobileWeeklyDay = APP.mobileWeeklyDay || {};
       const activeWeeklyDay = APP.mobileWeeklyDay[deptKey] || 'all';
 
-      return `<div class="roster-view-container" data-gesture-swipe="${viewMode === 'single-day' ? 'single-day' : (viewMode === 'weekly' ? 'weekly' : '')}" data-dept="${deptKey}">
+      return `<div class="roster-view-container" data-gesture-swipe="${viewMode === 'single-day' ? 'single-day' : ''}" data-dept="${deptKey}">
     <!-- Unified Top Command Bar (Symmetrical Switcher) -->
     <div class="roster-command-bar" style="border-left:4px solid ${isDeity ? 'var(--saffron)' : 'var(--teal)'};justify-content:center">
       <!-- Symmetrical Segmented Switcher (Daily | Week | Graphs) -->
@@ -47806,10 +47724,10 @@ label {
           const devInput = document.getElementById('edit-dressing-devotees');
           const statusSelect = document.getElementById('edit-dressing-status');
 
-          const dateVal = dateInput ? dateInput.value.trim() : iso(TODAY);
-          const titleVal = titleInput ? titleInput.value.trim() : 'Fortnightly Altar & Deity Dressing';
+          const dateVal = dateInput ? dateInput.value.trim() : (APP.editingDressingSlot.date || iso(TODAY));
+          const titleVal = titleInput ? titleInput.value.trim() : (APP.editingDressingSlot.title || 'Fortnightly Altar & Deity Dressing');
           const devVal = devInput ? devInput.value.trim() : '';
-          const statusVal = statusSelect ? statusSelect.value : 'pending';
+          const statusVal = statusSelect ? statusSelect.value : (APP.editingDressingSlot.status || 'pending');
 
           if (!dateVal) {
             toast('Please enter a valid dressing date', '⚠️');
