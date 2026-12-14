@@ -49112,13 +49112,16 @@ label {
           if (!APP.deptReportModalData || !APP.deptReportModalData.canvas) break;
           const deptK = APP.deptReportModalData.deptKey;
           const period = APP.deptReportModalData.reportPeriod || 'weekly';
-          const periodLabel = period === 'weekly' ? 'Weekly' : 'Monthly';
+          const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const periodInfo = period === 'weekly'
+            ? `Weekly (${fmtD(iso(dayOff(-6)))} – ${fmtD(iso(TODAY))})`
+            : `Monthly (${monthsShort[TODAY.getMonth()]}, ${TODAY.getFullYear()})`;
           let shortTitle = '';
           if (deptK === 'morning') {
-            shortTitle = `🌅 *Morning Program Stats*\n${periodLabel} (${fmtD(iso(TODAY))})`;
+            shortTitle = `🌅 *Morning Program Stats*\n${periodInfo}`;
           } else {
             const isD = deptK === 'deity';
-            shortTitle = `${isD ? '🛕' : '🧹'} *${isD ? 'Deity' : 'Cleaning'} Department Stats*\n${periodLabel} (${fmtD(iso(TODAY))})`;
+            shortTitle = `${isD ? '🛕' : '🧹'} *${isD ? 'Deity' : 'Cleaning'} Department Stats*\n${periodInfo}`;
           }
           shareCanvasPhotoToWhatsApp(APP.deptReportModalData.canvas, `${deptK}_stats_${period}_${iso(TODAY)}.png`, shortTitle);
           break;
@@ -49153,7 +49156,15 @@ label {
         case 'whatsapp-dressing-canvas': stop(); {
           if (!APP.dressingModalData || !APP.dressingModalData.canvas) break;
           const month = APP.dressingModalData.selectedMonth || '';
-          const shortTitle = `🪷 *Deity Dressing Schedule*\n${month}`;
+          const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          let monthFmt = 'All Months';
+          if (month && month !== 'all' && /^\d{4}-\d{2}$/.test(month)) {
+            const [yr, mo] = month.split('-');
+            monthFmt = `${monthsShort[parseInt(mo, 10) - 1] || mo}, ${yr}`;
+          } else if (month && month !== 'all') {
+            monthFmt = month;
+          }
+          const shortTitle = `🪷 *Deity Dressing Schedule*\n${monthFmt}`;
           shareCanvasPhotoToWhatsApp(APP.dressingModalData.canvas, `deity_dressing_schedule_${month}.png`, shortTitle);
           break;
         }
@@ -49305,8 +49316,7 @@ label {
           if (!APP.weeklyModalData || !APP.weeklyModalData.canvas) break;
           const deptK = APP.weeklyModalData.deptKey || 'deity';
           const isDeity = deptK === 'deity';
-          const days = getWeekDays(TODAY).map(iso);
-          const shortTitle = `${isDeity ? '🛕' : '🧹'} *${isDeity ? 'Deity' : 'Cleaning'} Weekly Seva Schedule*\n${fmtD(days[0])} – ${fmtD(days[6])}`;
+          const shortTitle = `${isDeity ? '🛕' : '🧹'} *${isDeity ? 'Deity' : 'Cleaning'} Weekly Seva Schedule*`;
           shareCanvasPhotoToWhatsApp(APP.weeklyModalData.canvas, `${deptK}_weekly_service_chart_${iso(TODAY)}.png`, shortTitle);
           break;
         }
