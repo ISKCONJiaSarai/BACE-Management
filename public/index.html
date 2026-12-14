@@ -45236,36 +45236,70 @@ label {
       ctx.fillStyle = '#E8C34A';
       ctx.fillRect(0, 144, W, 4);
 
-      // Load logo.png on dark background circle (logo is gold/white on transparent)
-      await new Promise(resolve => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(82, 74, 42, 0, Math.PI * 2);
-          ctx.fillStyle = '#140B2E';
-          ctx.fill();
-          ctx.clip();
-          ctx.drawImage(img, 44, 36, 76, 76);
-          ctx.restore();
-          ctx.strokeStyle = '#E8C34A';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(82, 74, 42, 0, Math.PI * 2);
-          ctx.stroke();
-          resolve();
-        };
-        img.onerror = resolve;
-        img.src = '/logo.png?v=2';
-      });
+      // Load ISKCON Logo (left) with aspect-fit (never cropped) + Srila Prabhupada Portrait (right)
+      await Promise.all([
+        new Promise(resolve => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const cxL = 82, cyL = 74, radL = 42;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cxL, cyL, radL, 0, Math.PI * 2);
+            ctx.fillStyle = '#140B2E';
+            ctx.fill();
+            ctx.clip();
+            const box = 66;
+            const sc = Math.min(box / (img.width || box), box / (img.height || box));
+            const dw = img.width * sc, dh = img.height * sc;
+            ctx.drawImage(img, cxL - dw / 2, cyL - dh / 2, dw, dh);
+            ctx.restore();
+            ctx.strokeStyle = '#E8C34A';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cxL, cyL, radL, 0, Math.PI * 2);
+            ctx.stroke();
+            resolve();
+          };
+          img.onerror = resolve;
+          img.src = '/logo.png?v=2';
+        }),
+        new Promise(resolve => {
+          const pImg = new Image();
+          pImg.crossOrigin = 'anonymous';
+          pImg.onload = () => {
+            const cxR = W - 82, cyR = 74, radR = 42;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cxR, cyR, radR, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.clip();
+            const box = radR * 2;
+            const sc = Math.max(box / (pImg.width || box), box / (pImg.height || box));
+            const dw = pImg.width * sc, dh = pImg.height * sc;
+            ctx.drawImage(pImg, cxR - dw / 2, cyR - radR - (dh - box) * 0.12, dw, dh);
+            ctx.restore();
+            ctx.strokeStyle = '#E8C34A';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cxR, cyR, radR, 0, Math.PI * 2);
+            ctx.stroke();
+            resolve();
+          };
+          pImg.onerror = resolve;
+          pImg.src = (typeof BACE_PRABHUPADA_SRC !== 'undefined' && BACE_PRABHUPADA_SRC) ? BACE_PRABHUPADA_SRC : '/prabhupada.png';
+        })
+      ]);
 
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 32px Manrope, sans-serif';
-      ctx.fillText('ISKCON BACE — JIA SARAI', 146, 68);
+      ctx.fillText('ISKCON BACE — JIA SARAI', W / 2, 68);
       ctx.fillStyle = '#E8C34A';
       ctx.font = '700 20px Manrope, sans-serif';
-      ctx.fillText('Community Analytics Overview', 146, 102);
+      ctx.fillText('Community Analytics Overview', W / 2, 102);
+      ctx.textAlign = 'left';
 
       // 4 KPI Cards Row
       const pad = 32, gap = 16;
@@ -51754,7 +51788,7 @@ label {
         if (u && u.id && u.role) {
           const email = (u.email || '').toLowerCase().trim();
           const isBace = isBaceAdminEmail(email);
-          const isSurya = isSuryaEmail(email);
+          const isSurya = isSuryaEmail(email) || (u.name && u.name.toLowerCase().trim() === 'surya narayana das');
           const counsellorInfo = getCounsellorInfo(email);
           const isCounsellor = !!counsellorInfo || u.role === 'counsellor';
 
@@ -51874,7 +51908,7 @@ label {
           const u = data.user;
           const email = (u.email || '').toLowerCase().trim();
           const isBace = isBaceAdminEmail(email);
-          const isSurya = isSuryaEmail(email);
+          const isSurya = isSuryaEmail(email) || (u.name && u.name.toLowerCase().trim() === 'surya narayana das');
           const counsellorInfo = getCounsellorInfo(email);
           const isCounsellor = !!counsellorInfo || u.role === 'counsellor';
           const d = DB.devotees.find(x => x.id === u.devotee || (x.email && x.email.toLowerCase() === email));
@@ -51965,11 +51999,11 @@ label {
     }, { passive: true });
 
     // Mobile Long-Press + Strong Pull-to-Reload
-    // Activates only when scrolled to top, held for >= 450ms, and pulled down strongly (>= 95px)
+    // Activates only when scrolled to top, held for >= 400ms, and pulled down strongly (>= 80px)
     (function initMobileLongPullReload() {
-      const MIN_HOLD_MS = 450;
-      const MIN_PULL_PX = 95;
-      const ENGAGE_DEADZONE_PX = 16;
+      const MIN_HOLD_MS = 400;
+      const MIN_PULL_PX = 80;
+      const ENGAGE_DEADZONE_PX = 14;
       const RING_CIRCUMFERENCE = 50.265;
 
       let pill = null;
@@ -52102,11 +52136,11 @@ label {
         const dx = touch.clientX - state.startX;
 
         if (!state.engaged) {
-          if (dy < -6 || Math.abs(dx) > Math.max(14, Math.abs(dy) * 1.2)) {
+          if (dy < -8 || (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5)) {
             resetPill();
             return;
           }
-          if (dy >= 8 && e.cancelable) e.preventDefault();
+          if (dy >= 6 && e.cancelable) e.preventDefault();
           if (dy >= ENGAGE_DEADZONE_PX) {
             if ((window.scrollY || document.documentElement.scrollTop || 0) > 2 || isOverlayOpen()) {
               resetPill();
