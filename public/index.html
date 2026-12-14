@@ -22345,7 +22345,7 @@
       if (!APP || !APP.user) return false;
       const curEmail = (APP.user.email || '').toLowerCase().trim();
       const r = APP.user.role || '';
-      return r === 'admin' || r === 'area_leader' || r === 'counsellor' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isCounsellorEmail(curEmail);
+      return r === 'admin' || r === 'area_leader' || r === 'counsellor' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isSuryaUser() || isCounsellorEmail(curEmail);
     };
     const canManageMorningProgram = () => ownsDept('dp3');
     const canManagePreachingOutreach = () => {
@@ -45236,7 +45236,7 @@ label {
       ctx.fillStyle = '#E8C34A';
       ctx.fillRect(0, 144, W, 4);
 
-      // Load logo.png
+      // Load logo.png on dark background circle (logo is gold/white on transparent)
       await new Promise(resolve => {
         const img = new Image();
         img.crossOrigin = 'anonymous';
@@ -45244,10 +45244,10 @@ label {
           ctx.save();
           ctx.beginPath();
           ctx.arc(82, 74, 42, 0, Math.PI * 2);
-          ctx.fillStyle = '#FFFFFF';
+          ctx.fillStyle = '#140B2E';
           ctx.fill();
           ctx.clip();
-          ctx.drawImage(img, 40, 32, 84, 84);
+          ctx.drawImage(img, 44, 36, 76, 76);
           ctx.restore();
           ctx.strokeStyle = '#E8C34A';
           ctx.lineWidth = 3;
@@ -45257,7 +45257,7 @@ label {
           resolve();
         };
         img.onerror = resolve;
-        img.src = '/logo.png';
+        img.src = '/logo.png?v=2';
       });
 
       ctx.fillStyle = '#FFFFFF';
@@ -45266,12 +45266,6 @@ label {
       ctx.fillStyle = '#E8C34A';
       ctx.font = '700 20px Manrope, sans-serif';
       ctx.fillText('Community Analytics Overview', 146, 102);
-
-      ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = '600 18px Manrope, sans-serif';
-      ctx.fillText(fmtD(iso(TODAY)), W - 40, 82);
-      ctx.textAlign = 'left';
 
       // 4 KPI Cards Row
       const pad = 32, gap = 16;
@@ -51971,11 +51965,11 @@ label {
     }, { passive: true });
 
     // Mobile Long-Press + Strong Pull-to-Reload
-    // Activates only when scrolled to top, held for >= 550ms, and pulled down strongly (>= 140px)
+    // Activates only when scrolled to top, held for >= 450ms, and pulled down strongly (>= 95px)
     (function initMobileLongPullReload() {
-      const MIN_HOLD_MS = 550;
-      const MIN_PULL_PX = 140;
-      const ENGAGE_DEADZONE_PX = 24;
+      const MIN_HOLD_MS = 450;
+      const MIN_PULL_PX = 95;
+      const ENGAGE_DEADZONE_PX = 16;
       const RING_CIRCUMFERENCE = 50.265;
 
       let pill = null;
@@ -52078,7 +52072,7 @@ label {
 
       document.addEventListener('touchstart', (e) => {
         if (reloading) return;
-        if (window.innerWidth > 900) return;
+        if (window.innerWidth > 1080) return;
         if (!e.touches || e.touches.length !== 1) return;
         if ((window.scrollY || document.documentElement.scrollTop || 0) > 2) return;
         if (isOverlayOpen()) return;
@@ -52108,10 +52102,11 @@ label {
         const dx = touch.clientX - state.startX;
 
         if (!state.engaged) {
-          if (dy < -6 || Math.abs(dx) > Math.max(12, Math.abs(dy) * 1.1)) {
+          if (dy < -6 || Math.abs(dx) > Math.max(14, Math.abs(dy) * 1.2)) {
             resetPill();
             return;
           }
+          if (dy >= 8 && e.cancelable) e.preventDefault();
           if (dy >= ENGAGE_DEADZONE_PX) {
             if ((window.scrollY || document.documentElement.scrollTop || 0) > 2 || isOverlayOpen()) {
               resetPill();
