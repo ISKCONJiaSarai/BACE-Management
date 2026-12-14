@@ -28442,6 +28442,7 @@
         return 99;
       };
       const activeList = (DB.departments || []).filter(d => d.status === 'Active').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
+      const inactiveList = (DB.departments || []).filter(d => d.status === 'Inactive' || d.status === 'Archived').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
       const tot = activeList.reduce((o, d) => { const m = deptMetrics(d.id); o.done += m.done; o.missed += m.missed; o.pend += m.pending; o.vol += m.volunteers; return o }, { done: 0, missed: 0, pend: 0, vol: 0 });
       const pendReports = DB.reports.filter(r => r.kind === 'Department weekly' && r.status === 'Pending').length;
       const completionPct = pct(tot.done, tot.done + tot.missed);
@@ -28705,11 +28706,51 @@
         </a>`;
       }).join('');
 
+      const isMeOrAdmin = isSuryaUser() || isBaceAdminEmail(APP?.user?.email) || APP?.user?.role === 'admin';
+      const inactiveRows = inactiveList.map(d => {
+        const mod = (d.module || '').toLowerCase();
+        const nm = (d.name || '').toLowerCase();
+        const route = (mod === 'morning' || nm.includes('morning'))
+          ? '#/attendance'
+          : (nm.includes('accounts') ? '#/accounts' : `#/dept/${d.id}`);
+        const fallbackIcon = (mod === 'deity' || d.id === 'dp3' || nm.includes('deity')) ? '🪔'
+          : (mod === 'morning' || nm.includes('morning')) ? '🌅'
+          : (mod === 'cleaning' || d.id === 'dp8' || nm.includes('cleaning')) ? '🧹'
+          : '🏛️';
+        if (!isMeOrAdmin) {
+          return `<div class="li" style="padding:11px 14px;align-items:center;gap:12px;opacity:0.4;filter:grayscale(0.6);cursor:not-allowed">
+          <span class="av m dept-list-icon">${d.icon || fallbackIcon}</span>
+          <span class="grow" style="min-width:0">
+            <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
+          </span>
+          <span style="width:28px;height:28px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:12px;flex-shrink:0">🔒</span>
+        </div>`;
+        }
+        return `<a class="li click" href="${route}" style="padding:11px 14px;align-items:center;gap:12px;opacity:0.55;filter:grayscale(0.35)">
+          <span class="av m dept-list-icon">${d.icon || fallbackIcon}</span>
+          <span class="grow" style="min-width:0">
+            <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
+          </span>
+          <span style="width:28px;height:28px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);flex-shrink:0">${ic('arrow')}</span>
+        </a>`;
+      }).join('');
+
+      const inactiveDropdown = inactiveList.length ? `
+        <details class="card" style="margin-top:16px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)">
+          <summary style="padding:12px 16px;font-weight:700;font-size:13.5px;color:var(--ink-2);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);user-select:none">
+            <span>Inactive (${inactiveList.length})</span>
+            <span class="tiny" style="color:var(--ink-3)">Tap to expand ▾</span>
+          </summary>
+          <div class="list">${inactiveRows}</div>
+        </details>
+      ` : '';
+
       return head('🛕 BACE Management', 'Management', '',
         `<a class="btn" href="#/sops">📘 SOPs</a>`) +
         section('Active departments', activeList.length
           ? `<div class="list">${deptRows}</div>`
           : emptyState('No active departments', 'No departments available.', '')) +
+        inactiveDropdown +
         (pendReports > 0 ? section('Needs attention', `<div class="list">
           ${attnRow('var(--amber)', pendReports, 'weekly report approvals pending', '#/dept-reports')}
         </div>`, '', 'mgmt_rpt', true) : '');
@@ -28961,8 +29002,9 @@
     }
     function viewDept(id) {
       const dp = dept(id); if (!dp) return emptyState('Department not found', '', '<a class="btn" href="#/mgmt">Back to departments</a>');
-      if (isFadedDept(dp) && !isSuryaUser()) {
-        return denied('This department is currently restricted to Surya Narayana Das.');
+      const isMeOrAdmin = isSuryaUser() || isBaceAdminEmail(APP?.user?.email) || APP?.user?.role === 'admin';
+      if ((dp.status === 'Inactive' || dp.status === 'Archived' || isFadedDept(dp)) && !isMeOrAdmin) {
+        return denied('This department is currently restricted to Surya Narayana Das and BACE Administrator.');
       }
       APP.crumbLeaf = dp.name;
 
