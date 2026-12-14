@@ -36400,21 +36400,48 @@ label {
       openShareDeptReportModal(deptKey, reportPeriod);
     }
 
+    function ensureMonthDressingSlots(roster, ym) {
+      if (!roster.dressingSchedule) roster.dressingSchedule = [];
+      const monthSlots = roster.dressingSchedule
+        .filter(s => s.date && s.date.startsWith(ym))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (monthSlots.length >= 2) return monthSlots.slice(0, 2);
+
+      const addDaysIso = (isoStr, days) => {
+        const [y, m, d] = isoStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d + days);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      };
+
+      const d1 = monthSlots[0]?.date || `${ym}-01`;
+      let d2 = addDaysIso(d1, 15);
+      if (!d2.startsWith(ym)) d2 = `${ym}-16`;
+
+      const slot1 = monthSlots[0] || {
+        id: `dress-${d1}`,
+        date: d1,
+        title: 'Fortnightly Altar & Deity Dressing',
+        cadence: '15 Days',
+        devotees: '',
+        status: d1 < iso(TODAY) ? 'done' : 'pending'
+      };
+      const slot2 = {
+        id: `dress-${d2}`,
+        date: d2,
+        title: 'Fortnightly Altar & Deity Dressing',
+        cadence: '15 Days',
+        devotees: '',
+        status: d2 < iso(TODAY) ? 'done' : 'pending'
+      };
+      return [slot1, slot2];
+    }
+
     function renderDeityDressingScheduleCard() {
       initDepartmentRosters();
       const roster = APP.deityRoster;
       if (!roster.dressingSchedule || !roster.dressingSchedule.length) {
         roster.dressingSchedule = getDefaultDressingSchedule();
         saveStoredRoster('deity', roster);
-      }
-
-      // Ensure strictly 2 rows per month (15-day cadence: 1st and 15th) and clean up any test slots
-      if (roster.dressingSchedule) {
-        const originalLen = roster.dressingSchedule.length;
-        roster.dressingSchedule = roster.dressingSchedule.filter(s => s.date !== '2026-09-12');
-        if (roster.dressingSchedule.length !== originalLen) {
-          saveStoredRoster('deity', roster);
-        }
       }
 
       const currentMonth = getCurrentDressingMonth();
@@ -36425,29 +36452,26 @@ label {
       APP.dressingSelectedMonth = selectedMonth;
 
       const allSchedule = roster.dressingSchedule.slice().sort((a, b) => a.date.localeCompare(b.date));
-
-      // Filter by selected month unless 'all' (for 'all', show upcoming/current months)
       const schedule = selectedMonth === 'all'
-        ? allSchedule.filter(s => s.date.substring(0, 7) >= currentMonth)
-        : allSchedule.filter(s => s.date.startsWith(selectedMonth));
+        ? comingMonths.flatMap(m => ensureMonthDressingSlots(roster, m))
+        : ensureMonthDressingSlots(roster, selectedMonth);
 
       const futureScheduledMonths = allSchedule.map(s => s.date.substring(0, 7)).filter(m => m >= currentMonth);
       const allMonths = Array.from(new Set([...comingMonths, ...futureScheduledMonths])).sort();
-
       const todayStr = iso(TODAY);
 
       return `
     <div class="card" style="margin-bottom:20px;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh-1)">
       <div class="card-h roster-weekly-card-hdr" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--ink)">Deity Dressing Schedule</h3>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:6px">
           <select class="sel sm" id="dressing-month-select" style="font-weight:600;border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;cursor:pointer;font-size:12.5px" data-act="dressing-filter-month" onchange="window.changeDressingMonth(this.value)">
             ${allMonths.map(m => `
               <option value="${m}" ${selectedMonth === m ? 'selected' : ''}>${formatDressingMonthLabel(m)}</option>
             `).join('')}
             <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Upcoming</option>
           </select>
-          <button type="button" class="btn sm" data-act="add-dressing-slot" title="Add or edit dressing date" style="height:32px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:700">+ Add</button>
+          <button type="button" class="btn sm icon-only" data-act="edit-dressing-month" title="Edit Dates & Devotees" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:13px">✏️</button>
           <button type="button" class="btn pri sm icon-only" data-act="share-dressing-photo" title="Generate Schedule Image" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">📸</button>
         </div>
       </div>
@@ -36455,27 +36479,16 @@ label {
       <div class="tbl-wrap" style="padding:8px 10px">
         <table class="tbl deity-dressing-table" style="width:100%;border-collapse:separate;border-spacing:0 6px">
           <tbody>
-            ${schedule.length === 0 ? `
-              <tr>
-                <td colspan="2" style="text-align:center;padding:18px 12px;color:var(--ink-3);font-size:13px">
-                  <div>No dressing dates scheduled for ${esc(formatDressingMonthLabel(selectedMonth))}</div>
-                  <div style="display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap">
-                    <button type="button" class="btn sm pri" data-act="add-dressing-slot">+ Add date</button>
-                    ${selectedMonth !== 'all' ? `<button type="button" class="btn sm" data-act="auto-generate-15day">Auto-fill 1st &amp; 15th</button>` : ''}
-                  </div>
-                </td>
-              </tr>
-            ` : schedule.map(item => {
+            ${schedule.map(item => {
         const isToday = item.date === todayStr;
         const hasDev = item.devotees && item.devotees.trim() && item.devotees !== 'Unassigned' && item.devotees !== '—';
         return `
-                <tr data-act="edit-dressing-modal" data-id="${item.id}" style="cursor:pointer">
+                <tr data-act="edit-dressing-month" data-month="${item.date.substring(0, 7)}" style="cursor:pointer">
                   <td data-l="Date" style="padding:10px 12px;border:1px solid var(--line);border-right:none;border-radius:10px 0 0 10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};white-space:nowrap;width:1%">
                     <span style="font-weight:700;color:var(--ink);font-size:13px">${fmtD(item.date)}</span>
                   </td>
                   <td data-l="Name" style="padding:10px 12px;border:1px solid var(--line);border-left:none;border-radius:0 10px 10px 0;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};text-align:right">
                     <span style="font-size:13px;font-weight:700;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'}">${hasDev ? esc(item.devotees) : 'Unassigned'}</span>
-                    <span style="margin-left:8px;font-size:12px;opacity:0.65" title="Edit">✏️</span>
                   </td>
                 </tr>
               `;
@@ -36485,6 +36498,40 @@ label {
       </div>
     </div>
   `;
+    }
+
+    function openEditDressingMonthModal(targetMonth) {
+      initDepartmentRosters();
+      const roster = APP.deityRoster;
+      const ym = (targetMonth && targetMonth !== 'all')
+        ? targetMonth
+        : (APP.dressingSelectedMonth && APP.dressingSelectedMonth !== 'all' ? APP.dressingSelectedMonth : getCurrentDressingMonth());
+      const [s1, s2] = ensureMonthDressingSlots(roster, ym);
+      APP.editingDressingMonth = { ym, id1: s1.id, id2: s2.id };
+
+      const modalHtml = `
+    <div class="modal" data-stop="1" style="max-width:400px;width:94%">
+      <div class="modal-h">
+        <h3 style="margin:0;font-size:15.5px">${esc(formatDressingMonthLabel(ym))}</h3>
+        <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+      </div>
+      <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center">
+          <input type="date" id="dm-date-1" value="${esc(s1.date)}" style="padding:8px 9px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:var(--surface)">
+          <input type="text" id="dm-dev-1" value="${esc(s1.devotees || '')}" placeholder="Devotee names" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:var(--surface)">
+        </div>
+        <div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center">
+          <input type="date" id="dm-date-2" value="${esc(s2.date)}" style="padding:8px 9px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:var(--surface)">
+          <input type="text" id="dm-dev-2" value="${esc(s2.devotees || '')}" placeholder="Devotee names" style="padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;background:var(--surface)">
+        </div>
+        <button type="button" class="btn pri" data-act="save-dressing-month-modal" style="width:100%;justify-content:center">Save</button>
+      </div>
+    </div>
+  `;
+
+      APP.modal = 'custom';
+      APP.customModalHtml = modalHtml;
+      render();
     }
 
     function openEditDressingSlotModal(slotId) {
@@ -50048,6 +50095,36 @@ label {
           break;
         }
 
+        case 'edit-dressing-month': stop(); {
+          openEditDressingMonthModal(t.dataset.month);
+          break;
+        }
+        case 'save-dressing-month-modal': stop(); {
+          if (!APP.editingDressingMonth) break;
+          const { ym, id1, id2 } = APP.editingDressingMonth;
+          const d1 = (document.getElementById('dm-date-1')?.value || '').trim();
+          const v1 = (document.getElementById('dm-dev-1')?.value || '').trim();
+          const d2 = (document.getElementById('dm-date-2')?.value || '').trim();
+          const v2 = (document.getElementById('dm-dev-2')?.value || '').trim();
+          if (!d1 || !d2) { toast('Please select both dates', '⚠️'); break; }
+
+          initDepartmentRosters();
+          const roster = APP.deityRoster;
+          if (!roster.dressingSchedule) roster.dressingSchedule = [];
+          const otherSlots = roster.dressingSchedule.filter(s => !(s.date && s.date.startsWith(ym)) && s.id !== id1 && s.id !== id2);
+          otherSlots.push(
+            { id: id1 || ('dress-' + d1), date: d1, title: 'Fortnightly Altar & Deity Dressing', cadence: '15 Days', devotees: v1, status: d1 < iso(TODAY) ? 'done' : 'pending' },
+            { id: id2 || ('dress-' + d2), date: d2, title: 'Fortnightly Altar & Deity Dressing', cadence: '15 Days', devotees: v2, status: d2 < iso(TODAY) ? 'done' : 'pending' }
+          );
+          otherSlots.sort((a, b) => a.date.localeCompare(b.date));
+          roster.dressingSchedule = otherSlots;
+          APP.deityRoster = roster;
+          saveStoredRoster('deity', roster);
+          APP.modal = '';
+          toast('Deity dressing schedule saved', '🥻');
+          render();
+          break;
+        }
         case 'add-dressing-slot': stop(); {
           openEditDressingSlotModal(null);
           break;
