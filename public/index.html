@@ -22046,6 +22046,13 @@
       if (loc === 'shubhamshukla6606' || clean.startsWith('shubham.shukla6606@gmail')) return true;
       return false;
     };
+    const isHiddenFromDirectory = (d) => {
+      if (!d) return true;
+      if (isBaceAdminEmail(d.email) || isCounsellorEmail(d.email)) return true;
+      if (d.appointment === 'BACE Administrator' || d.appointment === 'System Administrator' || d.name === 'ISKCON BACE Admin') return true;
+      const nm = String(d.name || '').toLowerCase();
+      return nm.includes('ashray krishna') || nm.includes('sarojmukha madhav');
+    };
     const getCounsellorInfo = (email) => {
       if (!email) return null;
       const clean = String(email).toLowerCase().trim();
@@ -27171,7 +27178,7 @@
       if (!f.sort) f.sort = 'name_asc';
 
       let rows = DB.devotees.filter(d => {
-        if (isBaceAdminEmail(d.email) || d.appointment === 'BACE Administrator' || d.appointment === 'System Administrator' || d.name === 'ISKCON BACE Admin') return false;
+        if (isHiddenFromDirectory(d)) return false;
         if (f.q) {
           const query = f.q.toLowerCase().trim();
           const searchable = [
@@ -27297,7 +27304,7 @@
       };
 
       const isAllChips = !f.status && !f.level && !f.role;
-      const totalDevoteesCount = DB.devotees.filter(d => !isBaceAdminEmail(d.email)).length;
+      const totalDevoteesCount = DB.devotees.filter(d => !isHiddenFromDirectory(d)).length;
       const quickChipsHtml = `
     <div class="dev-quick-chips-row">
       <button type="button" class="dev-qchip ${isAllChips ? 'on' : ''}" data-act="dev-chip" data-chip="all">All (${totalDevoteesCount})</button>
@@ -29606,7 +29613,7 @@
         .trim();
     }
     function findDbDevoteeByAliasOrExact(rawName, dbList, enNo) {
-      const list = (dbList || []).filter(d => d && !isBaceAdminEmail(d.email) && d.appointment !== 'BACE Administrator');
+      const list = (dbList || []).filter(d => d && !isHiddenFromDirectory(d));
       const key = String(rawName || '').trim().toLowerCase();
       const aliases = getBioNameAliases();
       if (key && aliases[key]) {
@@ -29625,7 +29632,7 @@
       return null;
     }
     function classifyNameMatch(uploadedName, dbList, enNo) {
-      const list = (dbList || []).filter(d => d && !isBaceAdminEmail(d.email) && d.appointment !== 'BACE Administrator');
+      const list = (dbList || []).filter(d => d && !isHiddenFromDirectory(d));
       const exact = findDbDevoteeByAliasOrExact(uploadedName, list, enNo);
       if (exact) return { status: 'exact', devotee: exact };
 
