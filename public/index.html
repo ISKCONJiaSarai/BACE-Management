@@ -22179,7 +22179,7 @@
     /* =========================================================================
        ISKCON BACE — JIA SARAI · COMMUNITY OPERATING SYSTEM
        DATA LAYER (mock service layer — swap for a real API/Postgres client)
-    
+
        Core principle: ONE devotee record. Everything else is a relationship.
        Unified activity model: Seva / Service / Class / Event / Task / Responsibility
        all live in DB.activities. DB.services, DB.classes, DB.tasks and DB.events
@@ -22690,7 +22690,7 @@
           'rp1', 'rp2', 'rp3', 'inv1', 'inv2', 'ir1', 'mn1', 'rb1', 'fb1', 'sop1',
           'at1', 'at2', 'at3', 'tv1', 'sd1', 'n0', 'm_g1', 'm_n1', 'm_c1', 'm_d1', 'th_gaur', 'th_narad', 'th_comm', 'th_dm'
         ]);
-        ['bace_activities_store', 'bace_assignments_store', 'bace_reports_store', 'bace_followups_store', 'bace_deleted_activities_store', 'bace_deleted_followups_store'].forEach(key => {
+        ['bace_followups_store', 'bace_deleted_followups_store'].forEach(key => {
           const raw = localStorage.getItem(key);
           if (raw) {
             try {
@@ -23751,10 +23751,10 @@
     <dl class="kv" style="grid-template-columns:96px 1fr;font-size:12.5px;gap:8px 12px;margin:0 0 16px 0">
       <dt style="color:var(--ink-3)">Batch / Stage</dt>
       <dd style="margin:0;font-weight:600">${d.batch && batch(d.batch) ? `📖 L${d.level || 1} · ${esc(batch(d.batch).name)}` : '<span style="color:var(--ink-3)">No batch</span>'}</dd>
-      
+
       <dt style="color:var(--ink-3)">Department</dt>
       <dd style="margin:0;font-weight:600">${d.dept && dept(d.dept) ? `🛕 ${esc(dept(d.dept).name)}` : '<span style="color:var(--ink-3)">Unallocated</span>'}</dd>
-      
+
       <dt style="color:var(--ink-3)">Facilitator</dt>
       <dd style="margin:0">${d.facilitator ? `🤝 ${esc(nameOf(d.facilitator))}` : '<span style="color:var(--ink-3)">None</span>'}</dd>
 
@@ -24470,7 +24470,7 @@
       <button class="icon-btn hide-desktop bace-header-search" onclick="openSpotlightSearch()" title="Spotlight search">${ic('search')}</button>
       <button type="button" class="icon-btn hide-desktop bace-refresh-control" data-act="refresh-bace-page" aria-label="Refresh page" title="Tap to refresh, or hold and pull down" style="touch-action:none;flex-shrink:0">&#8635;</button>
       <button class="theme-toggle" data-act="toggle-theme" title="Toggle theme">${APP.theme === 'dark' ? sunSvg : moonSvg}</button>
-      
+
       <button class="icon-btn" data-act="notifications" title="Notifications">${ic('bell')}${unread ? `<i class="dot">${unread}</i>` : ''}</button>
       <button class="icon-btn" data-act="account" title="Account" style="border:none;background:none">${av(nameOf(APP.user.devotee), 's')}</button>
     </div>
@@ -32700,7 +32700,7 @@ label {
       </span>
       <div class="lb-bar-wrap">${bars}</div>
       <span class="lb-pct" style="color:${pctColor}">${d.attendanceRate}%</span>
-      
+
       <span class="lb-expand-indicator" id="mdev-chev-${periodKey}-${d.devotee.id}">${isExp ? '▲' : '▼'}</span>
       <a class="lb-action" href="#/devotee/${d.devotee.id}" onclick="event.stopPropagation()" title="View profile">👤</a>
     </div>
@@ -32718,7 +32718,7 @@ label {
       <!-- Quick Metrics Strip -->
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--ink-2);margin-bottom:8px;padding:6px 8px;background:var(--surface);border-radius:6px;border:1px solid var(--line-2)">
         <div>🎯 <b>Target:</b> ${d.standardTime}</div>
-        
+
         <div>🏷️ <b>Badge:</b> ${d.statusBadge || 'Regular'}</div>
         ${d.attendanceGrowthDelta !== undefined ? `<div>📈 <b>Trend:</b> <span style="color:${d.attendanceGrowthDelta >= 0 ? 'var(--green)' : 'var(--danger)'};font-weight:700">${d.attendanceGrowthDelta >= 0 ? '+' : ''}${d.attendanceGrowthDelta}%</span></div>` : ''}
       </div>
@@ -33268,7 +33268,7 @@ label {
 
       return `<div>
     <input type="file" id="morning-csv-input" accept=".txt,.csv,.log,.dat,text/plain" style="display:none" data-act="morning-csv-file">
-    
+
     <!-- Action Banner & Mode Navigation -->
     <div class="card" style="margin-bottom:16px;border-left:4px solid var(--saffron);box-shadow:var(--sh-m)">
       <div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
@@ -40143,7 +40143,7 @@ label {
         return `<line x1="${pad}" x2="${w - pad}" y1="${gy}" y2="${gy}" stroke="var(--line-2)" stroke-dasharray="2 3" opacity="0.6"/>
           <text x="${pad - 4}" y="${gy + 3}" font-size="8" fill="var(--ink-3)" text-anchor="end" font-family="Inter">${pctVal}%</text>`;
       }).join('')}
-        
+
         <!-- Target benchmark line -->
         <line x1="${pad}" x2="${w - pad}" y1="${targetY}" y2="${targetY}" stroke="#3B82F6" stroke-dasharray="4 3" stroke-width="1.4" opacity="0.85"/>
         <text x="${w - pad}" y="${targetY - 4}" font-size="8.5" font-weight="600" fill="#3B82F6" text-anchor="end" font-family="Inter">Target 70%</text>
@@ -41010,62 +41010,146 @@ label {
 
 
     /* ---------- LocalStorage Persistence Layer for Batches, Reports & Filters ---------- */
-    function saveActivitiesToStorage() {
-      try {
-        let deletedIds = new Set();
-        try {
-          const delRaw = localStorage.getItem('bace_deleted_activities_store');
-          if (delRaw) deletedIds = new Set(JSON.parse(delRaw));
-        } catch (e) { }
-        const cleanList = (DB.activities || []).filter(a => a && a.id && !deletedIds.has(a.id));
-        localStorage.setItem('bace_activities_store', JSON.stringify(cleanList));
-      } catch (e) { console.warn('saveActivitiesToStorage error:', e) }
+    // Programmes, recurring templates and linked assignments are committed together.
+    let programmeToken = null, programmeState = 'idle', programmeRead = null, programmeBusy = false, programmeCapture = null;
+    let programmeVersions = new Map(), programmeTouched = 0;
+    const programmeActions = new Set(['save-calendar-program','save-assign','complete-self','save-performer',
+      'accept-assign','decline-assign','unassign','assign-one','assign-custom-devotee','assign-from-sel',
+      'save-act-need','complete-activity','save-edited-activity','delete-activity','save-act-prasadam',
+      'clear-act-prasadam','quick-add-item','del-action-item','reopen-activity','toggle-item','save-item',
+      'toggle-task','save-except-one','save-except-future','save-template','side-select-assign']);
+    const programmeScreen = () => /^#\/(?:$|home|mgmt|dept|depts|preaching|batch|classes|calendar|assign|reports|preaching-reports|batch-attendance|calendar-attendance|today|tasks|devotee)(?:[/?]|$)/.test(APP.route || '#/');
+    function prepareProgrammeSession() {
+      const token = APP.user ? localStorage.getItem('bace_token') : null;
+      if (token !== programmeToken) {
+        programmeToken = token; programmeState = 'idle'; programmeRead = null; programmeTouched = 0;
+        programmeVersions = new Map(); DB.activities = []; DB.assignments = []; DB.templates = [];
+      }
+      return token;
     }
-
-    function loadActivitiesFromStorage() {
-      try {
-        let deletedIds = new Set();
+    function installProgrammeEntries(entries, replace) {
+      const records = new Map(entries.map(x=>[x.id,x]));
+      if(replace) programmeVersions = new Map();
+      DB.activities = (replace ? [] : DB.activities.filter(a=>!records.has(a.id)));
+      DB.templates = (replace ? [] : DB.templates.filter(a=>!records.has(a.id)));
+      DB.assignments = (replace ? [] : DB.assignments.filter(a=>!records.has(a.activity)));
+      for(const x of entries) {
+        if(x.removed) { programmeVersions.delete(x.id); continue; }
+        programmeVersions.set(x.id,x.revision);
+        (x.record.kind === 'template' ? DB.templates : DB.activities).push(x.record);
+        DB.assignments.push(...x.assignments);
+      }
+      DB.activities.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+      DB.templates.sort((a,b)=>a.id.localeCompare(b.id));
+    }
+    function programmePayloadValid(data) {
+      return data?.success && Array.isArray(data.entries) && data.entries.every(x=>x && typeof x.id==='string' &&
+        (x.removed===true || (Number.isSafeInteger(x.revision) && x.record?.id===x.id && Array.isArray(x.assignments))));
+    }
+    function programmeStatus() {
+      if(!programmeScreen() || programmeState==='ready')return '';
+      if(programmeState==='error')return '<div class="note" role="status">Could not load shared activities. <button class="btn sm" data-act="retry-shared-programmes">Retry</button></div>';
+      return '<div class="note" role="status">Loading shared activities and assignments…</div>';
+    }
+    function loadSharedProgrammes(force=false) {
+      const token = prepareProgrammeSession();
+      if(!token||programmeBusy||programmeCapture)return Promise.resolve(false);
+      if(programmeRead)return programmeRead;
+      if(!force && programmeState==='ready' && Date.now()-programmeTouched<12000)return Promise.resolve(true);
+      const task=(async()=>{
+        let redraw=false;
         try {
-          const delRaw = localStorage.getItem('bace_deleted_activities_store');
-          if (delRaw) deletedIds = new Set(JSON.parse(delRaw));
-        } catch (e) { }
-
-        const raw = localStorage.getItem('bace_activities_store');
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            DB.activities = list.filter(a => a && a.id && !deletedIds.has(a.id));
+          const res=await fetch('/api/programmes',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+          if(!res.ok)throw Error('Unavailable');
+          const data=await res.json();
+          if(!programmePayloadValid(data))throw Error('Invalid list');
+          if(programmeToken!==token || localStorage.getItem('bace_token')!==token || programmeBusy)return false;
+          redraw=programmeState!=='ready'||data.entries.length!==programmeVersions.size||data.entries.some(e=>programmeVersions.get(e.id)!==e.revision);
+          if(redraw)installProgrammeEntries(data.entries,true);
+          programmeState='ready';programmeTouched=Date.now();
+          return true;
+        } catch {
+          if(programmeToken===token){redraw=programmeState!=='error';programmeState='error';}
+          return false;
+        } finally {
+          if(programmeRead===task)programmeRead=null;
+          if(redraw && programmeToken===token && APP.user && !APP.modal && programmeScreen())render();
+        }
+      })();
+      programmeRead=task;
+      return task;
+    }
+    function programmeRows(db=DB) {
+      const rows=new Map();
+      for(const a of db.activities)rows.set(a.id,{id:a.id,kind:'activity',record:a,assignments:[]});
+      for(const tpl of db.templates){
+        if(rows.has(tpl.id))throw Error('Duplicate programme identity');
+        rows.set(tpl.id,{id:tpl.id,kind:'template',record:tpl,assignments:[]});
+      }
+      for(const x of db.assignments)rows.get(x.activity)?.assignments.push(x);
+      return rows;
+    }
+    const programmeFormState = () => ({modal:APP.modal,draft:APP.draft,drawer:APP.drawer,drawerId:APP.drawerId,
+      openActMenuId:APP.openActMenuId,customDevoteeAct:APP.customDevoteeAct,editNeedAct:APP.editNeedAct,filters:APP.filters});
+    function withProgrammeChange(event,run) {
+      const token=prepareProgrammeSession();
+      event.preventDefault();
+      event.stopPropagation();
+      if(!token||programmeState!=='ready'||programmeBusy||programmeRead){
+        toast(programmeBusy?'A shared save is already in progress.':'Wait for shared activities to load, then try again.');
+        if(!programmeBusy)void loadSharedProgrammes();
+        return;
+      }
+      const before=structuredClone({activities:DB.activities,templates:DB.templates,assignments:DB.assignments,
+        notifications:DB.notifications,audit:DB.audit});
+      const forms=structuredClone(programmeFormState());
+      programmeCapture={toast:null};
+      let changes=[],after,afterForms,msg,failed=false;
+      try {
+        run();
+        const prev=programmeRows(before),next=programmeRows();
+        for(const [id,x] of next)if(JSON.stringify(prev.get(id))!==JSON.stringify(x)){
+          const body=structuredClone(x);
+          // The template follows the scope of its generated occurrences.
+          if(body.kind==='template'){
+            const sample=DB.activities.find(a=>a.templateId===id);
+            if(sample){body.record.dept=sample.dept;body.record.batch=sample.batch;}
+          }
+          changes.push({...body,revision:programmeVersions.get(id)||0});
+        }
+        for(const [id,x] of prev)if(!next.has(id))changes.push({id,kind:x.kind,remove:true,revision:programmeVersions.get(id)||0});
+        after=structuredClone({notifications:DB.notifications,audit:DB.audit});
+        afterForms=structuredClone(programmeFormState());
+        msg=programmeCapture.toast;
+      }catch{failed=true;}
+      finally {
+        Object.assign(DB,before);Object.assign(APP,forms);programmeCapture=null;
+      }
+      if(failed){toast('This activity could not be updated.');return;}
+      if(!changes.length){if(msg)toast(...msg);return;}
+      if(changes.length>100){toast('Too many changes in one save. Update a smaller group.');return;}
+      const routeAtStart=APP.route, waitingModal=APP.modal;
+      programmeBusy=true;
+      void (async()=>{
+        try {
+          const res=await fetch('/api/programmes/changes',{method:'POST',cache:'no-store',headers:{Authorization:'Bearer '+token,
+            'Content-Type':'application/json'},body:JSON.stringify({changes}),signal:AbortSignal.timeout(20000)});
+          if(programmeToken!==token||localStorage.getItem('bace_token')!==token)return;
+          const data=await res.json().catch(()=>null);
+          if(!res.ok || !programmePayloadValid(data)){
+            toast(data?.message || (res.status===403?'You do not have permission for this activity.':'Save not confirmed. Your unsaved changes are still on this screen.'));
             return;
           }
-        }
-        if (deletedIds.size > 0) {
-          DB.activities = (DB.activities || []).filter(a => a && a.id && !deletedIds.has(a.id));
-        }
-      } catch (e) { console.warn('loadActivitiesFromStorage error:', e) }
-    }
-
-    function saveAssignmentsToStorage() {
-      try {
-        localStorage.setItem('bace_assignments_store', JSON.stringify(DB.assignments || []));
-      } catch (e) { console.warn('saveAssignmentsToStorage error:', e) }
-    }
-
-    function loadAssignmentsFromStorage() {
-      try {
-        const raw = localStorage.getItem('bace_assignments_store');
-        if (!raw) return;
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          list.forEach(saved => {
-            const as = (DB.assignments || []).find(x => x.id === saved.id);
-            if (as) {
-              Object.assign(as, saved);
-            } else {
-              DB.assignments.push(saved);
-            }
-          });
-        }
-      } catch (e) { console.warn('loadAssignmentsFromStorage error:', e) }
+          installProgrammeEntries(data.entries,false);
+          const appended=(newRows,existing) => newRows.filter(row=>!existing.some(x=>x.id===row.id));
+          DB.audit=[...appended(after.audit,before.audit),...DB.audit];
+          DB.notifications=[...appended(after.notifications,before.notifications),...DB.notifications];
+          if(APP.route===routeAtStart && APP.modal===waitingModal){Object.assign(APP,afterForms);render();}
+          if(msg)toast(...msg);else toast('Saved to BACE.');
+        }catch{
+          if(programmeToken===token)toast('Save not confirmed. Refresh the shared list before retrying.');
+        }finally{programmeBusy=false;}
+      })();
     }
 
     function saveBatchesToStorage(bToSync) {
@@ -43044,13 +43128,27 @@ label {
       } catch { out.textContent='Choose a BACE device backup JSON under 15 MB.'; }
       finally { input.value=''; }
     }
+    function recoveryHistoryPreview(records) {
+      const list = Array.isArray(records.bace_activities_store) ? records.bace_activities_store : [];
+      const assignments = Array.isArray(records.bace_assignments_store) ? records.bace_assignments_store : [];
+      const reports = Array.isArray(records.bace_reports_store) ? records.bace_reports_store : [];
+      if (!list.length && !reports.length) return '';
+      return '<details><summary>Older local records (not shared)</summary><p class="tiny">Read-only preview. The private backup contains the full originals.</p><ul>' +
+        list.slice(0,30).filter(x=>x&&typeof x==='object').map(x=>{
+          const linked=assignments.filter(a=>a?.activity===x.id);
+          return '<li>'+esc([x.date,x.name||x.title,x.status].filter(v=>typeof v==='string').join(' · '))+
+            ' ('+linked.length+' assignment'+(linked.length===1?'':'s')+')</li>';
+        }).join('') +
+        reports.slice(0,30).filter(x=>x&&typeof x==='object').map(x=>'<li>'+esc([x.kind,x.period,x.status].filter(v=>typeof v==='string').join(' · '))+'</li>').join('')+
+        '</ul></details>';
+    }
     function continuityBackupPanel() {
       const records = localContinuityBackup();
       const items = Object.entries(records).map(([key, data]) => '<li>' + baceContinuityKeys[key] + ": " + (Array.isArray(data) ? data.length : "saved copy") + "</li>").join("");
       return section("Device-only recovery copies",
         '<p class="tiny">This lists saved copies in this browser. Download only for a private comparison; nothing is uploaded.</p>' +
         (items ? "<ul>" + items + "</ul>" : '<p class="tiny">None found on this device.</p>'),
-        (items ? '<button type="button" class="btn sm" data-act="download-device-recovery">Download private backup</button>' : "") + '<p class="tiny"><label>Compare another device’s backup <input type="file" accept=".json,application/json" data-act="compare-device-recovery"></label></p><div id="bace-recovery-comparison" role="status"></div>');
+        (items ? '<button type="button" class="btn sm" data-act="download-device-recovery">Download private backup</button>' : "") + recoveryHistoryPreview(records) + '<p class="tiny"><label>Compare another device’s backup <input type="file" accept=".json,application/json" data-act="compare-device-recovery"></label></p><div id="bace-recovery-comparison" role="status"></div>');
     }
     function viewAdmin() {
       fetchServerPendingApprovals();
@@ -43423,6 +43521,7 @@ label {
     });
 
     function toast(msg, em = '✅') {
+      if(programmeCapture){programmeCapture.toast=[msg,em];return;}
       document.querySelectorAll('.toast').forEach(t => t.remove());
       const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<span>${em}</span>${esc(msg)}`;
       document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
@@ -46181,6 +46280,9 @@ label {
       }
     }
     function render() {
+      if(programmeCapture)return;
+      prepareProgrammeSession();
+      if(programmeState==='idle' && programmeScreen() && APP.user && programmeToken)void loadSharedProgrammes();
       DB.devotees.forEach(normalizeDevotee);
       const app = document.getElementById('app');
       prepareReportSession();
@@ -46234,7 +46336,7 @@ label {
       document.documentElement.setAttribute('data-theme', APP.theme);
 
       applyAccent(APP.route);
-      const body = routeView();
+      const body = programmeStatus() + routeView();
       const panelCollapsed = !APP.todayPanelOpen;
       const isPinned = !!APP.todayPinned;
       const layoutClass = `app-layout ${panelCollapsed || !isPinned ? 'panel-collapsed' : 'panel-pinned'}`;
@@ -46307,6 +46409,7 @@ label {
     }
 
     function renderModalOnly() {
+      if(programmeCapture)return;
       const host = document.getElementById('modal-host');
       if (!host || !APP.modal) {
         render();
@@ -46375,6 +46478,7 @@ label {
       if (APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
       if (r === '#/sops') void loadSharedSops();
       if (reportRoutes()) void loadSharedReports();
+      if (programmeScreen() && !APP.modal) void loadSharedProgrammes();
     }
     async function syncDevoteeToBackend(d, roleKey) {
       const token = localStorage.getItem('bace_token');
@@ -46502,7 +46606,7 @@ label {
         const idx = DB.devotees.findIndex(x => x.id === id || x.customId === id);
         if (idx !== -1) DB.devotees.splice(idx, 1);
 
-        DB.assignments = DB.assignments.filter(a => a.devotee !== id);
+        // Programme assignment history is retained if a devotee record is removed.
         DB.attendance = DB.attendance.filter(a => a.devotee !== id);
         DB.deptMembers = DB.deptMembers.filter(m => m.devotee !== id);
         DB.careGroups.forEach(g => { g.members = (g.members || []).filter(m => m !== id); });
@@ -46766,7 +46870,7 @@ label {
         e.preventDefault(); go(t.getAttribute('href')); return
       }
       const stop = () => { e.preventDefault(); e.stopPropagation() };
-      switch (a) {
+      const action = () => { switch (a) {
         case 'toggle-preach-level': {
           const card = t.closest('.preach-level-card');
           if (card) {
@@ -48938,7 +49042,7 @@ label {
             logAudit('Seva assigned', `${d.name} — ${d.volunteers.length} assigned${created > 1 ? ', ' + created + ' occurrences generated' : ''}`);
             toast(created > 1 ? `Seva assigned — ${created} occurrences generated` : `Seva assigned`, '📋');
           }
-          saveActivitiesToStorage(); saveAssignmentsToStorage();
+
           APP.draft.assign = null; APP.modal = ''; render(); break
         }
         /* ---- completion & performer ---- */
@@ -48976,7 +49080,7 @@ label {
         case 'unassign': stop(); {
           const i = DB.assignments.findIndex(x => x.id === id); const as = DB.assignments[i];
           DB.assignments.splice(i, 1); logAudit('Assignment removed', nameOf(as.devotee) + ' removed from ' + act(as.activity).name);
-          saveAssignmentsToStorage(); saveActivitiesToStorage(); toast('Removed'); render(); break
+          toast('Removed'); render(); break
         }
         case 'assign-one': stop(); {
           const aId = t.dataset.a, dId = t.dataset.d;
@@ -49006,7 +49110,7 @@ label {
           APP.customDevoteeAct = null;
           logAudit('Devotee assigned', `${name} → ${a?.name || ''}`);
           toast(name + ' assigned');
-          saveAssignmentsToStorage(); saveActivitiesToStorage();
+
           render();
           break
         }
@@ -49020,7 +49124,7 @@ label {
           DB.notifications.unshift({ id: uid('n'), em: '🪔', title: 'Seva assigned', body: `${nameOf(dId)} assigned to ${a?.name || ''}`, date: iso(TODAY), read: false, cat: 'Management' });
           logAudit('Seva assigned', `${nameOf(dId)} → ${a?.name || ''}`);
           toast(nameOf(dId) + ' assigned');
-          saveAssignmentsToStorage(); saveActivitiesToStorage();
+
           render();
           break
         }
@@ -49050,7 +49154,7 @@ label {
             a.vols = val;
             APP.editNeedAct = null;
             logAudit('Required volunteers updated', `${a.name}: ${val}`);
-            saveActivitiesToStorage();
+
             toast('Required volunteers set to ' + val);
             render();
           }
@@ -49059,7 +49163,7 @@ label {
         case 'complete-activity': stop(); {
           const a = act(id); a.status = 'Completed';
           assignsFor(a.id).forEach(x => { if (!x.state.startsWith('Completed')) { x.state = 'Completed'; x.actualPerformer = x.devotee; x.completedAt = `${iso(TODAY)} ${nowTime()}` } });
-          saveActivitiesToStorage(); saveAssignmentsToStorage();
+
           logAudit('Activity completed', a.name); toast('Marked completed', '✅'); render(); break
         }
 
@@ -49094,7 +49198,7 @@ label {
             }
             if (v.prasadamMenu !== undefined) a.prasadamMenu = v.prasadamMenu.trim();
             a.desc = v.desc || '';
-            saveActivitiesToStorage();
+
             logAudit('Programme updated', a.name);
             toast('Programme details updated', '✅');
             APP.modal = '';
@@ -49106,21 +49210,11 @@ label {
           const aId = t.dataset.id || id;
           const a = act(aId);
           if (!a) break;
-          if (confirm(`Are you sure you want to delete programme "${a.name}"? This cannot be undone.`)) {
+          if (confirm(`Archive programme "${a.name}"? Its history will be kept.`)) {
             const idx = DB.activities.findIndex(x => x.id === aId);
             if (idx !== -1) DB.activities.splice(idx, 1);
             DB.assignments = (DB.assignments || []).filter(x => x.activity !== aId);
 
-            // Record deleted activity ID in permanent tombstone store so it never reappears
-            try {
-              const delRaw = localStorage.getItem('bace_deleted_activities_store');
-              const deletedIds = new Set(delRaw ? JSON.parse(delRaw) : []);
-              deletedIds.add(aId);
-              localStorage.setItem('bace_deleted_activities_store', JSON.stringify(Array.from(deletedIds)));
-            } catch (e) { }
-
-            saveActivitiesToStorage();
-            saveAssignmentsToStorage();
             if (APP.drawer === 'activity' && APP.drawerId === aId) {
               APP.drawer = null;
               APP.drawerId = null;
@@ -49139,7 +49233,7 @@ label {
           const a = act(aId);
           if (a) {
             a.prasadamMenu = val;
-            saveActivitiesToStorage();
+
             logAudit('Prasadam menu updated', a.name + ': ' + (val || '(cleared)'));
             toast(val ? 'Prasadam menu saved' : 'Prasadam menu cleared', '🍲');
             render();
@@ -49151,7 +49245,7 @@ label {
           const a = act(aId);
           if (a) {
             a.prasadamMenu = '';
-            saveActivitiesToStorage();
+
             logAudit('Prasadam menu cleared', a.name);
             toast('Prasadam menu cleared', '🍲');
             render();
@@ -49169,7 +49263,7 @@ label {
             if (!a.actionItems) a.actionItems = [];
             a.actionItems.push({ t: text, done: false });
             logAudit('Action item added', a.name + ': ' + text);
-            saveActivitiesToStorage();
+
             toast('Action item added');
             render();
           }
@@ -49181,7 +49275,7 @@ label {
           if (a && a.actionItems) {
             a.actionItems.splice(idx, 1);
             logAudit('Action item removed', a.name);
-            saveActivitiesToStorage();
+
             toast('Action item removed');
             render();
           }
@@ -49191,7 +49285,7 @@ label {
           const a = act(id);
           if (a) {
             a.status = 'Scheduled';
-            saveActivitiesToStorage(); saveAssignmentsToStorage();
+
             logAudit('Activity reopened', a.name);
             toast('Activity reopened', '🔄');
             render();
@@ -49207,7 +49301,7 @@ label {
         }
 
         case 'toggle-item': {
-          const a = act(id); a.actionItems[+t.dataset.i].done = !a.actionItems[+t.dataset.i].done; saveActivitiesToStorage();
+          const a = act(id); a.actionItems[+t.dataset.i].done = !a.actionItems[+t.dataset.i].done;
           logAudit('Action item updated', a.name); render(); break
         }
         case 'add-item': stop(); openForm('Add action item', [FLD('t', 'Action item', 'text', { ph: 'Confirm venue' })], 'save-item', { id }); break;
@@ -50652,6 +50746,7 @@ label {
           if(r && r.status === 'Submitted') openReportForm(r.dept || r.batch, r.reportType, r);
           break;
         }
+        case 'retry-shared-programmes': stop(); void loadSharedProgrammes(true); break;
         case 'retry-shared-reports': stop(); void loadSharedReports(); break;
         case 'add-report': stop(); APP.fabOpen = false; openReportForm(id, t.dataset.kind); break;
         case 'save-report': stop(); {
@@ -50813,7 +50908,6 @@ label {
           target.budget = { allocated: +v.allocated || 0, spent: +v.spent || 0 };
           logAudit('Budget updated', (target.name || 'Activity') + ' — ' + money(target.budget.allocated));
           if (kind === 'batch') saveBatchesToStorage();
-          if (kind === 'activity') saveActivitiesToStorage();
           toast('Budget updated', '🧾'); APP.modal = kind === 'activity' ? { kind: 'activity', id: bid } : ''; render(); break
         }
         /* ---- care extras ---- */
@@ -51488,6 +51582,9 @@ label {
           if (e) toast(e[0] + '.csv downloaded', '⬇️'); break
         }
       }
+      };
+      if(programmeActions.has(a)||(a==='save-budget'&&APP.modal?.ctx?.kind==='activity'))withProgrammeChange(e,action);
+      else action();
     });
     /* keep assign-modal form values when the modal re-renders */
     function syncAssign() {
@@ -51508,7 +51605,7 @@ label {
       }
       const t = e.target.closest('[data-act]'); if (!t) return;
       const a = t.dataset.act;
-      switch (a) {
+      const action = () => { switch (a) {
         case 'side-filter-batch': { APP.sideDevFilterBatch = t.value; render(); break }
         case 'qr-month': { APP.qrMonth = t.value || iso(TODAY).slice(0, 7); render(); break }
         case 'qr-preach-batch': { APP.qrPreachBatch = t.value || ''; render(); break }
@@ -51536,7 +51633,7 @@ label {
               DB.notifications.unshift({ id: uid('n'), em: '🪔', title: 'Seva assigned', body: `${nameOf(dId)} assigned to ${a?.name || ''}`, date: iso(TODAY), read: false, cat: 'Management' });
               logAudit('Seva assigned', `${nameOf(dId)} → ${a?.name || ''}`);
               toast(nameOf(dId) + ' assigned');
-              saveAssignmentsToStorage(); saveActivitiesToStorage();
+
             }
             render();
           }
@@ -51660,6 +51757,9 @@ label {
           break;
         }
       }
+      };
+      if(programmeActions.has(a))withProgrammeChange(e,action);
+      else action();
     });
     /* input events: search fields with focus retention */
     document.addEventListener('input', e => {
@@ -51751,6 +51851,7 @@ label {
     });
     window.addEventListener('hashchange', () => {
       APP.route = location.hash || '#/';
+      if (programmeScreen()) void loadSharedProgrammes();
       if (reportRoutes()) void loadSharedReports();
       if (!APP.keepModalOnNextRoute) { APP.modal = ''; }
       APP.keepModalOnNextRoute = false;
@@ -51908,8 +52009,6 @@ label {
     });
     loadBatchesFromStorage();
     loadSopsFromStorage();
-    loadActivitiesFromStorage();
-    loadAssignmentsFromStorage();
     loadDevoteesFromStorage();
     loadPreachingFilters();
     loadAttendanceFromStorage();
@@ -52164,10 +52263,12 @@ label {
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend(true);
       if (!document.hidden && APP.route === '#/sops') void loadSharedSops();
       if (!document.hidden && !APP.modal && reportRoutes()) void loadSharedReports();
+      if (!document.hidden && !APP.modal && programmeScreen()) void loadSharedProgrammes(true);
     });
     setInterval(() => {
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
     }, 60000);
+    setInterval(() => { if (!document.hidden && !APP.modal && programmeScreen()) void loadSharedProgrammes(); }, 60000);
     loadBatchesFromBackend();
     loadRostersFromBackend();
     loadNotificationsFromBackend();
