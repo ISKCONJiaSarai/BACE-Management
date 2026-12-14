@@ -29578,6 +29578,12 @@
       };
     }
 
+    function isProperDevoteeName(name) {
+      const s = String(name || '').trim();
+      if (!s || s.length < 2) return false;
+      if (/^(unknown|devotee(\s*#?\d+)?|user(\s*#?\d+)?|guest|n\/a|na|none|-+)$/i.test(s)) return false;
+      return (s.match(/[a-z]/gi) || []).length >= 2;
+    }
     function getBioNameAliases() {
       try {
         return JSON.parse(localStorage.getItem('bace_bio_name_aliases') || '{}') || {};
@@ -31728,6 +31734,8 @@ label {
             const cls = classifyNameMatch(rawN, DB.devotees, rawEn);
             if (cls.status === 'exact') {
               matched++;
+            } else if (!isProperDevoteeName(rawN)) {
+              // Skip creating a profile if the row lacks a proper name (e.g. "Devotee #12" or numeric ID)
             } else if (cls.status === 'partial') {
               const cand = cls.candidate;
               partialMap.set(rowKey, {
@@ -43959,8 +43967,8 @@ label {
 
       rows.forEach((row, idx) => {
         const rawName = (row.name || '').trim();
-        if (!rawName) {
-          invalid.push({ index: idx + 1, reason: 'Missing devotee name' });
+        if (!isProperDevoteeName(rawName)) {
+          invalid.push({ index: idx + 1, name: rawName || '—', reason: 'Missing or invalid proper devotee name' });
           return;
         }
 
@@ -46809,73 +46817,80 @@ label {
           });
           (pv.newDevotees || []).forEach(nd => toCreate.push(nd));
 
-          let createdCount = 0;
-          const token = localStorage.getItem('bace_token');
-          for (const item of toCreate) {
-            const cleanN = String(item.rawName || '').trim();
-            if (!cleanN) continue;
-            const existingNow = findDbDevoteeByAliasOrExact(cleanN, DB.devotees, item.rawEnNo);
-            if (existingNow) {
-              setBioNameAlias(cleanN, existingNow.id || existingNow._id);
-              continue;
-            }
-            const newId = uid('d');
-            const newDev = normalizeDevotee({
-              id: newId,
-              customId: item.rawEnNo || newId,
-              name: cleanN,
-              status: 'Active',
-              appointment: 'Devotee',
-              joined: iso(TODAY),
-              sadhana: { rounds: 0, morningProgram: 0, lastReported: '' }
-            });
-            DB.devotees.push(newDev);
-            setBioNameAlias(cleanN, newId);
-            createdCount++;
+          (async () => {
+            let createdCount = 0;
+            const token = localStorage.getItem('bace_token');
+            const createPromises = [];
 
-            if (token) {
-              fetch('/api/devotees', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': 'Bearer ' + token
-                },
-                body: JSON.stringify({
-                  customId: newDev.customId,
-                  name: newDev.name,
-                  status: 'Active',
-                  appointment: 'Devotee'
-                })
-              }).then(r => r.json()).then(res => {
-                if (res && res.success && res.data && res.data._id) {
-                  newDev._id = res.data._id;
-                  saveDevoteesToLocal();
-                }
-              }).catch(() => {});
-            }
-          }
-          if (createdCount > 0 && typeof saveDevoteesToLocal === 'function') {
-            saveDevoteesToLocal();
-          }
+            for (const item of toCreate) {
+              const cleanN = String(item.rawName || '').trim();
+              if (!isProperDevoteeName(cleanN)) continue;
+              const existingNow = findDbDevoteeByAliasOrExact(cleanN, DB.devotees, item.rawEnNo);
+              if (existingNow) {
+                setBioNameAlias(cleanN, existingNow.id || existingNow._id);
+                continue;
+              }
+              const newId = uid('d');
+              const newDev = normalizeDevotee({
+                id: newId,
+                customId: item.rawEnNo || newId,
+                name: cleanN,
+                status: 'Active',
+                appointment: 'Devotee',
+                joined: iso(TODAY),
+                sadhana: { rounds: 0, morningProgram: 0, lastReported: '' }
+              });
+              DB.devotees.push(newDev);
+              setBioNameAlias(cleanN, newId);
+              createdCount++;
 
-          const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
-          const mergedText = mergeBiometricTexts(prevText, pv.rawText);
-          const parsed = parseMorningCSV(mergedText);
-          if (parsed && parsed.rows && parsed.rows.length) {
-            APP.morningData = parsed;
-            APP.morningView = 'csv';
-            try {
-              localStorage.setItem('bace_morning_text', mergedText);
-              localStorage.setItem('bace_morning_date', parsed.date || iso(TODAY));
-            } catch (e) { }
-            saveMorningAttendanceToDB(false);
-            syncMorningAttendanceToBackend(mergedText, parsed);
-            const sessionCount = parsed.availableDates ? parsed.availableDates.length : 1;
-            toast(`Saved ${parsed.rows.length} check-ins across ${sessionCount} session(s)${createdCount ? ` · Created ${createdCount} new devotee(s)` : ''}!`, '🌅');
-          }
-          APP.morningImportPreview = null;
-          APP.modal = '';
-          render();
+              createPromises.push(
+                fetch('/api/devotees', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+                  },
+                  body: JSON.stringify({
+                    customId: newDev.customId,
+                    name: newDev.name,
+                    status: 'Active',
+                    appointment: 'Devotee'
+                  })
+                }).then(r => r.json()).then(res => {
+                  if (res && res.success && res.data && res.data._id) {
+                    newDev._id = res.data._id;
+                  }
+                }).catch(() => {})
+              );
+            }
+
+            if (createPromises.length > 0) {
+              await Promise.all(createPromises);
+            }
+            if (createdCount > 0 && typeof saveDevoteesToLocal === 'function') {
+              saveDevoteesToLocal();
+            }
+
+            const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
+            const mergedText = mergeBiometricTexts(prevText, pv.rawText);
+            const parsed = parseMorningCSV(mergedText);
+            if (parsed && parsed.rows && parsed.rows.length) {
+              APP.morningData = parsed;
+              APP.morningView = 'csv';
+              try {
+                localStorage.setItem('bace_morning_text', mergedText);
+                localStorage.setItem('bace_morning_date', parsed.date || iso(TODAY));
+              } catch (e) { }
+              saveMorningAttendanceToDB(false);
+              await syncMorningAttendanceToBackend(mergedText, parsed);
+              const sessionCount = parsed.availableDates ? parsed.availableDates.length : 1;
+              toast(`Saved ${parsed.rows.length} check-ins across ${sessionCount} session(s)${createdCount ? ` · Created ${createdCount} new devotee(s)` : ''}!`, '🌅');
+            }
+            APP.morningImportPreview = null;
+            APP.modal = '';
+            render();
+          })();
           break;
         }
         case 'open-batch-facilitators': stop(); {
