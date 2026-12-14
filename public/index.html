@@ -23567,18 +23567,6 @@
       </div>
     </div>
 
-    ${cleanPhone.length >= 10 ? `
-      <div class="dev-quick-actions" style="margin-bottom:10px">
-        <a href="tel:+91${cleanPhone}" data-act="direct-call" data-phone="${cleanPhone}" class="btn sm mobile-only-btn" style="justify-content:center;background:rgba(16,185,129,0.08);color:#059669;border-color:rgba(16,185,129,0.25);font-weight:600;text-decoration:none;min-height:38px;align-items:center;gap:6px" title="Call devotee phone">${callIcon()} Call</a>
-        <a href="https://wa.me/91${cleanPhone}?text=${waGreeting}" target="_blank" rel="noopener" data-act="open-whatsapp" data-wa="https://wa.me/91${cleanPhone}?text=${waGreeting}" class="btn sm" style="flex:1;justify-content:center;background:rgba(37,211,102,0.1);color:#128C7E;border-color:rgba(37,211,102,0.35);font-weight:600;text-decoration:none;min-height:38px;display:inline-flex;align-items:center;gap:6px" title="Open WhatsApp chat with greeting">${waIcon()} WhatsApp</a>
-      </div>
-      <div class="mobile-only-flex" style="gap:6px;margin-bottom:14px">
-        <button class="btn sm ghost" data-act="save-vcard-contact" data-id="${d.id}" onclick="saveDevoteeContact('${d.id}')" style="flex:1;justify-content:center;font-size:12px;min-height:34px;border:1px solid var(--line);gap:5px" title="Download .vcf contact for phone Contacts app">
-          👤 Save Contact
-        </button>
-      </div>
-    ` : ''}
-
     <dl class="kv" style="grid-template-columns:96px 1fr;font-size:12.5px;gap:8px 12px;margin:0 0 16px 0">
       <dt style="color:var(--ink-3)">Batch / Stage</dt>
       <dd style="margin:0;font-weight:600">${d.batch && batch(d.batch) ? `📖 L${d.level || 1} · ${esc(batch(d.batch).name)}` : '<span style="color:var(--ink-3)">No batch</span>'}</dd>
@@ -44164,13 +44152,12 @@ label {
     let lastDevoteesSync = 0;
     async function syncDevoteesFromServer(forceImmediate) {
       const token = localStorage.getItem('bace_token');
-      if (!token) return;
       // Rate-limit: skip if called within 10s, unless forceImmediate is set
       if (!forceImmediate && Date.now() - lastDevoteesSync < 10000) return;
       lastDevoteesSync = Date.now();
       try {
         const res = await fetch('/api/devotees', {
-          headers: { 'Authorization': 'Bearer ' + token }
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
         });
         if (!res.ok) return;
         const json = await res.json();
@@ -44356,7 +44343,10 @@ label {
             }
           }
 
-          if (changed) render();
+          if (changed) {
+            if (typeof saveDevoteesToStorage === 'function') saveDevoteesToStorage();
+            render();
+          }
         }
       } catch (e) {
         console.warn('Server devotees sync notice:', e);
@@ -46579,8 +46569,8 @@ label {
             if (createPromises.length > 0) {
               await Promise.all(createPromises);
             }
-            if (createdCount > 0 && typeof saveDevoteesToLocal === 'function') {
-              saveDevoteesToLocal();
+            if (createdCount > 0 && typeof saveDevoteesToStorage === 'function') {
+              saveDevoteesToStorage();
             }
 
             const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
