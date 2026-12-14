@@ -27328,7 +27328,7 @@
         { label: 'Needs Attention', sub: '< 40%', count: attLow, total: devotees.length, color: '#EF4444', valKey: 'critical' }
       ];
 
-      // 4. Spiritual Levels (4 Batch Level Categories: Foundation, Development, Advanced, Discipleship)
+      // 4. Spiritual Levels (4 Batch Level Categories: Foundation, Development, Committed, Discipleship)
       let preacherCount = 0, facCount = 0, coordCount = 0;
       let bLvl4 = 0, bLvl3 = 0, bLvl2 = 0, bLvl1 = 0;
       devotees.forEach(d => {
@@ -27348,7 +27348,7 @@
 
       const levelLadder = [
         { tag: 'L4', title: 'Level 4 · Discipleship', count: bLvl4, total: devotees.length, color: '#DC2626', badgeBg: 'rgba(220,38,38,0.12)', filterKey: 'level', filterVal: '4' },
-        { tag: 'L3', title: 'Level 3 · Advanced', count: bLvl3, total: devotees.length, color: '#D97706', badgeBg: 'rgba(217,119,6,0.12)', filterKey: 'level', filterVal: '3' },
+        { tag: 'L3', title: 'Level 3 · Committed', count: bLvl3, total: devotees.length, color: '#D97706', badgeBg: 'rgba(217,119,6,0.12)', filterKey: 'level', filterVal: '3' },
         { tag: 'L2', title: 'Level 2 · Development', count: bLvl2, total: devotees.length, color: '#059669', badgeBg: 'rgba(5,150,105,0.12)', filterKey: 'level', filterVal: '2' },
         { tag: 'L1', title: 'Level 1 · Foundation', count: bLvl1, total: devotees.length, color: '#4F46E5', badgeBg: 'rgba(79,70,229,0.12)', filterKey: 'level', filterVal: '1' }
       ];
@@ -27712,7 +27712,7 @@
       ${quickChipsHtml}
     </div>
     ${(() => {
-      const lvlNames = { '1': 'Level 1 · Foundation', '2': 'Level 2 · Development', '3': 'Level 3 · Advanced', '4': 'Level 4 · Discipleship', '0': 'Unassigned Level' };
+      const lvlNames = { '1': 'Level 1 · Foundation', '2': 'Level 2 · Development', '3': 'Level 3 · Committed', '4': 'Level 4 · Discipleship', '0': 'Unassigned Level' };
       const attNames = { high: 'Attendance ≥80%', mid: 'Attendance 50–79%', low: 'Attendance <50%', critical: 'Attendance <30%' };
       const activeParts = [];
       if (f.roundsBucket) activeParts.push(f.roundsBucket === '16' ? '16+ Rounds Fixed' : (f.roundsBucket === '0' ? '0 / Exploring Rounds' : f.roundsBucket + '–' + (Number(f.roundsBucket) === 8 ? '15' : Number(f.roundsBucket) === 4 ? '7' : '3') + ' Rounds'));
@@ -40385,7 +40385,7 @@ label {
           L2 Sadhana: ${levelCounts[2]} (${l2Pct}%)
         </span>
         <span class="badge" style="background:rgba(245,158,11,0.12);color:#F59E0B;font-size:11px;font-weight:600">
-          L3 Discipleship: ${levelCounts[3]} (${l3Pct}%)
+          L3 Committed: ${levelCounts[3]} (${l3Pct}%)
         </span>
       </div>
       <span class="badge b-purple" style="font-size:11px">${totalMembers} Total Devotees</span>
@@ -40445,7 +40445,7 @@ label {
       const levels = [
         { key: 'l1', num: 1, label: 'Level 1', sub: 'Foundation', color: '#4F46E5', badge: 'b-indigo' },
         { key: 'l2', num: 2, label: 'Level 2', sub: 'Development', color: '#059669', badge: 'b-green' },
-        { key: 'l3', num: 3, label: 'Level 3', sub: 'Advanced', color: '#D97706', badge: 'b-mustard' },
+        { key: 'l3', num: 3, label: 'Level 3', sub: 'Committed', color: '#D97706', badge: 'b-mustard' },
         { key: 'l4', num: 4, label: 'Level 4', sub: 'Discipleship', color: '#DC2626', badge: 'b-danger' },
       ];
       // Member count per batch
@@ -40482,23 +40482,18 @@ label {
   <div class="preach-levels-wrap" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
     ${levels.map(l => {
           const lBatches = allBatches.filter(b => Number(b.level || 1) === l.num);
-          const lDevs = lBatches.reduce((n, b) => n + batchMemberCount(b.id), 0);
           const isOpen = !!(APP.preachLevelOpen && APP.preachLevelOpen[l.num]);
-          return `<div class="card preach-level-card ${isOpen ? 'is-open' : ''}" data-level="${l.num}" style="border-left:4px solid ${l.color}">
-        <div class="preach-level-header" data-act="toggle-preach-level" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;padding:11px 13px;cursor:pointer">
-          <div style="display:flex;align-items:center;gap:9px;min-width:0">
-            <span class="badge ${l.badge}" style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px">L${l.num}</span>
-            <div style="min-width:0">
-              <div style="display:flex;align-items:baseline;gap:6px">
-                <span style="font-weight:800;font-size:14px;font-family:var(--f-head);color:var(--ink)">${esc(l.label)}</span>
-                <span style="font-size:12px;color:var(--ink-3);font-weight:500">· ${esc(l.sub)}</span>
-              </div>
-              <div style="font-size:11px;color:var(--ink-3);margin-top:1px">
-                ${lBatches.length} ${lBatches.length === 1 ? 'batch' : 'batches'} · ${lDevs} ${lDevs === 1 ? 'devotee' : 'devotees'}
-              </div>
+          return `<div class="card preach-level-card ${isOpen ? 'is-open' : ''}" data-level="${l.num}" style="border-left:4px solid ${l.color};border-radius:14px;overflow:hidden">
+        <div class="preach-level-header" data-act="toggle-preach-level" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;padding:13px 15px;cursor:pointer;gap:10px">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="width:9px;height:9px;border-radius:50%;background:${l.color};flex-shrink:0;box-shadow:0 0 0 3px ${l.color}22"></span>
+            <div style="display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap">
+              <span style="font-weight:800;font-size:14.5px;font-family:var(--f-head);color:var(--ink);letter-spacing:0.01em">${esc(l.label)}</span>
+              <span style="font-size:12.5px;color:var(--ink-3);font-weight:600">· ${esc(l.sub)}</span>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+            <span style="min-width:24px;height:22px;padding:0 7px;border-radius:999px;background:${l.color}18;color:${l.color};font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${lBatches.length}</span>
             <span class="preach-level-arrow">${isOpen ? '▴' : '▾'}</span>
           </div>
         </div>
@@ -45764,7 +45759,7 @@ label {
       drawCard(rX, r1Y, colW, r1H, '🎓 Spiritual Levels', '4 Batch Level Categories');
       const lvls = [
         { tag: 'L4', lbl: 'Discipleship', val: b4, col: '#DC2626' },
-        { tag: 'L3', lbl: 'Advanced', val: b3, col: '#D97706' },
+        { tag: 'L3', lbl: 'Committed', val: b3, col: '#D97706' },
         { tag: 'L2', lbl: 'Development', val: b2, col: '#059669' },
         { tag: 'L1', lbl: 'Foundation', val: b1, col: '#4F46E5' }
       ];
