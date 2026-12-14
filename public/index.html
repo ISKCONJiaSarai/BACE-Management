@@ -22222,6 +22222,39 @@
 
     const logAudit = (action, record) => DB.audit.unshift({ id: uid('au'), user: (APP.user ? nameOf(APP.user.devotee) : 'System'), action, record, at: 'Just now', ts: Date.now() });
 
+    /* One-time client cache reset so stale morning text, rosters, and dummy/old data are cleared on all devices */
+    (function ensureCleanClientReset() {
+      try {
+        const RESET_KEY = 'bace_reset_v2026_12_14';
+        if (!localStorage.getItem(RESET_KEY)) {
+          const keysToRemove = [
+            'bace_morning_text',
+            'bace_morning_date',
+            'bace_morning_remarks',
+            'bace_morning_hidden_devotees',
+            'bace_morning_pdf_batch_filter',
+            'bace_roster_deity',
+            'bace_roster_cleaning',
+            'bace_devotees_store',
+            'bace_departments_store',
+            'bace_activities_store',
+            'bace_assignments_store',
+            'bace_reports_store',
+            'bace_followups_store',
+            'bace_deleted_activities_store',
+            'bace_deleted_followups_store',
+            'bace_sops_store'
+          ];
+          keysToRemove.forEach(k => localStorage.removeItem(k));
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('bace_morning_remark_')) localStorage.removeItem(k);
+          }
+          localStorage.setItem(RESET_KEY, '1');
+        }
+      } catch (e) { }
+    })();
+
     (function seed() {
       /* departments: 20 Official BACE Departments initialized clean, persisted in localStorage & MongoDB */
       let loadedDepts = false;
@@ -31951,153 +31984,7 @@ label {
     }
 
     function getDefaultWeeklySlots(deptKey) {
-      if (deptKey === 'deity') {
-        return {
-          Mon: {
-            d1: { devotees: 'Sai Sriram Pr & Neetesh', time: '04:30 AM' },
-            d2: { devotees: 'Dhirendra Pr', time: '05:15 AM' },
-            d3: { devotees: 'HG Janardan Shyam Pr', time: '06:30 AM' },
-            d4: { devotees: 'Sameer Pr', time: '' },
-            d5: { devotees: 'Sumit Pr', time: '' },
-            d6: { devotees: 'Mayank Pr', time: '07:30 AM' },
-            d7: { devotees: 'Sumit Pr', time: '05:30 PM' },
-            d8: { devotees: 'Suraj Pr', time: '08:45 PM' }
-          },
-          Tue: {
-            d1: { devotees: 'Suraj Pr & Sumit Pr', time: '04:30 AM' },
-            d2: { devotees: 'Neetesh', time: '05:15 AM' },
-            d3: { devotees: 'Neetesh', time: '06:30 AM' },
-            d4: { devotees: 'Mayank Pr', time: '' },
-            d5: { devotees: 'Rajesh Roy Pr', time: '' },
-            d6: { devotees: 'Himanshu Pr', time: '07:30 AM' },
-            d7: { devotees: 'Mayank Pr', time: '05:30 PM' },
-            d8: { devotees: 'Suresh Pr', time: '08:45 PM' }
-          },
-          Wed: {
-            d1: { devotees: 'Sai Sriram Pr & Suresh Pr', time: '04:30 AM' },
-            d2: { devotees: 'Dhirendra Pr', time: '05:15 AM' },
-            d3: { devotees: 'HG Janardan Shyam Pr', time: '06:30 AM' },
-            d4: { devotees: 'Sameer Pr', time: '' },
-            d5: { devotees: 'Sumit Pr', time: '' },
-            d6: { devotees: 'Mayank Pr', time: '07:30 AM' },
-            d7: { devotees: 'Suraj Pr', time: '05:30 PM' },
-            d8: { devotees: 'Aman Pr', time: '08:45 PM' }
-          },
-          Thu: {
-            d1: { devotees: 'Neetesh & Sumit Pr', time: '04:30 AM' },
-            d2: { devotees: 'Dhirendra Pr', time: '05:15 AM' },
-            d3: { devotees: 'Suraj Pr', time: '06:30 AM' },
-            d4: { devotees: 'Mayank Pr', time: '' },
-            d5: { devotees: 'Rajesh Roy Pr', time: '' },
-            d6: { devotees: 'Himanshu Pr', time: '07:30 AM' },
-            d7: { devotees: 'Sameer Pr', time: '05:30 PM' },
-            d8: { devotees: 'Suresh Pr', time: '08:45 PM' }
-          },
-          Fri: {
-            d1: { devotees: 'Sai Sriram Pr & Neetesh', time: '04:30 AM' },
-            d2: { devotees: 'Neetesh', time: '05:15 AM' },
-            d3: { devotees: 'HG Janardan Shyam Pr', time: '06:30 AM' },
-            d4: { devotees: 'Sameer Pr', time: '' },
-            d5: { devotees: 'Sumit Pr', time: '' },
-            d6: { devotees: 'Mayank Pr', time: '07:30 AM' },
-            d7: { devotees: 'Sumit Pr', time: '05:30 PM' },
-            d8: { devotees: 'Suraj Pr', time: '08:45 PM' }
-          },
-          Sat: {
-            d1: { devotees: 'Suraj Pr & Sumit Pr', time: '04:30 AM' },
-            d2: { devotees: 'Dhirendra Pr', time: '05:15 AM' },
-            d3: { devotees: 'HG Janardan Shyam Pr', time: '06:30 AM' },
-            d4: { devotees: 'Mayank Pr', time: '' },
-            d5: { devotees: 'Rajesh Roy Pr', time: '' },
-            d6: { devotees: 'Himanshu Pr', time: '07:30 AM' },
-            d7: { devotees: 'Mayank Pr', time: '05:30 PM' },
-            d8: { devotees: 'Aman Pr', time: '08:45 PM' }
-          },
-          Sun: {
-            d1: { devotees: 'Sai Sriram Pr & Suresh Pr', time: '04:30 AM' },
-            d2: { devotees: 'Dhirendra Pr', time: '05:15 AM' },
-            d3: { devotees: 'HG Janardan Shyam Pr', time: '06:30 AM' },
-            d4: { devotees: 'Sameer Pr', time: '' },
-            d5: { devotees: 'Sumit Pr', time: '' },
-            d6: { devotees: 'Mayank Pr', time: '07:30 AM' },
-            d7: { devotees: 'Suraj Pr', time: '05:30 PM' },
-            d8: { devotees: 'Neetesh', time: '08:45 PM' }
-          }
-        };
-      } else {
-        return {
-          Mon: {
-            c1: { devotees: 'Ankit Pr & Rahul Pr', time: '04:30 AM' },
-            c2: { devotees: 'Sai Sriram Pr', time: '05:30 AM' },
-            c3: { devotees: 'Mayank Pr', time: '08:00 AM' },
-            c4: { devotees: 'Dhirendra Pr', time: '09:30 AM' },
-            c5: { devotees: 'Keshav Pr & Sumit Pr', time: '02:00 PM' },
-            c6: { devotees: 'Suraj Pr', time: '04:00 PM' },
-            c7: { devotees: 'Neetesh', time: '06:00 PM' },
-            c8: { devotees: 'Himanshu Pr', time: '09:00 PM' }
-          },
-          Tue: {
-            c1: { devotees: 'Suraj Pr & Suresh Pr', time: '04:30 AM' },
-            c2: { devotees: 'Dhirendra Pr', time: '05:30 AM' },
-            c3: { devotees: 'Sameer Pr', time: '08:00 AM' },
-            c4: { devotees: 'Sumit Pr', time: '09:30 AM' },
-            c5: { devotees: 'Rahul Pr & Ankit Pr', time: '02:00 PM' },
-            c6: { devotees: 'Neetesh', time: '04:00 PM' },
-            c7: { devotees: 'Rajesh Roy Pr', time: '06:00 PM' },
-            c8: { devotees: 'Mayank Pr', time: '09:00 PM' }
-          },
-          Wed: {
-            c1: { devotees: 'Keshav Pr & Sumit Pr', time: '04:30 AM' },
-            c2: { devotees: 'Sai Sriram Pr', time: '05:30 AM' },
-            c3: { devotees: 'Mayank Pr', time: '08:00 AM' },
-            c4: { devotees: 'Dhirendra Pr', time: '09:30 AM' },
-            c5: { devotees: 'Ankit Pr & Rahul Pr', time: '02:00 PM' },
-            c6: { devotees: 'Suraj Pr', time: '04:00 PM' },
-            c7: { devotees: 'Neetesh', time: '06:00 PM' },
-            c8: { devotees: 'Himanshu Pr', time: '09:00 PM' }
-          },
-          Thu: {
-            c1: { devotees: 'Suraj Pr & Suresh Pr', time: '04:30 AM' },
-            c2: { devotees: 'Dhirendra Pr', time: '05:30 AM' },
-            c3: { devotees: 'Sameer Pr', time: '08:00 AM' },
-            c4: { devotees: 'Sumit Pr', time: '09:30 AM' },
-            c5: { devotees: 'Rahul Pr & Ankit Pr', time: '02:00 PM' },
-            c6: { devotees: 'Neetesh', time: '04:00 PM' },
-            c7: { devotees: 'Rajesh Roy Pr', time: '06:00 PM' },
-            c8: { devotees: 'Mayank Pr', time: '09:00 PM' }
-          },
-          Fri: {
-            c1: { devotees: 'Ankit Pr & Rahul Pr', time: '04:30 AM' },
-            c2: { devotees: 'Sai Sriram Pr', time: '05:30 AM' },
-            c3: { devotees: 'Mayank Pr', time: '08:00 AM' },
-            c4: { devotees: 'Dhirendra Pr', time: '09:30 AM' },
-            c5: { devotees: 'Keshav Pr & Sumit Pr', time: '02:00 PM' },
-            c6: { devotees: 'Suraj Pr', time: '04:00 PM' },
-            c7: { devotees: 'Neetesh', time: '06:00 PM' },
-            c8: { devotees: 'Himanshu Pr', time: '09:00 PM' }
-          },
-          Sat: {
-            c1: { devotees: 'Suraj Pr & Suresh Pr', time: '04:30 AM' },
-            c2: { devotees: 'Dhirendra Pr', time: '05:30 AM' },
-            c3: { devotees: 'Sameer Pr', time: '08:00 AM' },
-            c4: { devotees: 'Sumit Pr', time: '09:30 AM' },
-            c5: { devotees: 'Rahul Pr & Ankit Pr', time: '02:00 PM' },
-            c6: { devotees: 'Neetesh', time: '04:00 PM' },
-            c7: { devotees: 'Rajesh Roy Pr', time: '06:00 PM' },
-            c8: { devotees: 'Mayank Pr', time: '09:00 PM' }
-          },
-          Sun: {
-            c1: { devotees: 'Keshav Pr & Sumit Pr', time: '04:30 AM' },
-            c2: { devotees: 'Sai Sriram Pr', time: '05:30 AM' },
-            c3: { devotees: 'Mayank Pr', time: '08:00 AM' },
-            c4: { devotees: 'Dhirendra Pr', time: '09:30 AM' },
-            c5: { devotees: 'Ankit Pr & Rahul Pr', time: '02:00 PM' },
-            c6: { devotees: 'Suraj Pr', time: '04:00 PM' },
-            c7: { devotees: 'Neetesh', time: '06:00 PM' },
-            c8: { devotees: 'Himanshu Pr', time: '09:00 PM' }
-          }
-        };
-      }
+      return { Mon: {}, Tue: {}, Wed: {}, Thu: {}, Fri: {}, Sat: {}, Sun: {} };
     }
 
     function getDayKey(dateStr) {
@@ -35430,40 +35317,7 @@ label {
        🥻 DEITY DRESSING SCHEDULE (EVERY 15 DAYS) - FORTNIGHTLY SEVA ENGINE
        ========================================================================= */
     function getDefaultDressingSchedule() {
-      return [
-        {
-          id: 'dress-2026-09-01',
-          date: '2026-09-01',
-          title: 'Fortnightly Deity Dressing',
-          cadence: '15 Days',
-          devotees: 'HG Janardan Shyam Pr & Suraj Pr',
-          status: 'done'
-        },
-        {
-          id: 'dress-2026-09-15',
-          date: '2026-09-15',
-          title: 'Fortnightly Deity Dressing',
-          cadence: '15 Days',
-          devotees: 'Neteesh pr & Suresh pr',
-          status: 'done'
-        },
-        {
-          id: 'dress-2026-10-01',
-          date: '2026-10-01',
-          title: 'Fortnightly Deity Dressing',
-          cadence: '15 Days',
-          devotees: 'Dhirendra Pr & Sameer Pr',
-          status: 'pending'
-        },
-        {
-          id: 'dress-2026-10-15',
-          date: '2026-10-15',
-          title: 'Fortnightly Deity Dressing',
-          cadence: '15 Days',
-          devotees: 'Achyuta Deenabandu pr & Mayank Pr',
-          status: 'pending'
-        }
-      ];
+      return [];
     }
 
 
