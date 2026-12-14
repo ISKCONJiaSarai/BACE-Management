@@ -5884,14 +5884,15 @@
 
     .dash-demog-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
+      width: 100%;
     }
 
     .dash-demog-tile {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       padding: 8px 10px;
       background: var(--surface-2, rgba(0, 0, 0, 0.02));
       border: 1px solid var(--line);
@@ -5899,6 +5900,8 @@
       cursor: pointer;
       user-select: none;
       transition: all 0.18s ease;
+      min-width: 0;
+      overflow: hidden;
     }
 
     .dash-demog-tile:hover {
@@ -26955,7 +26958,11 @@
     }
 
     function classifyDevoteeDemographics(d) {
+      if (d && d.demographicCategory && ['IIT Delhi', 'Working Professionals', 'Coaching / Exam Prep', 'Other Colleges'].includes(d.demographicCategory)) {
+        return d.demographicCategory;
+      }
       const org = ((d.org || '') + ' ' + (d.highestEducation || '') + ' ' + (d.occupation || '') + ' ' + (d.presentStudiesOrJob || '')).toLowerCase().trim();
+      if (/\b(coaching|upsc|gate|jee|neet|cat|ssc|exam|prep|aspirant|allen|resonance|made\s*easy|vision\s*ias|vajiram|drishti)\b/i.test(org)) return 'Coaching / Exam Prep';
       if (org.includes('iit') || org.includes('indian institute of technology')) return 'IIT Delhi';
       if (org.includes('job') || org.includes('software') || org.includes('engineer') || org.includes('analyst') || org.includes('working') || org.includes('corporate') || org.includes('consultant') || org.includes('pvt') || org.includes('ltd') || org.includes('manager')) return 'Working Professionals';
       return 'Other Colleges';
@@ -27097,7 +27104,9 @@
         levels.map(l => {
           const pct = l.total ? Math.round((l.count / l.total) * 100) : 0;
           const barW = Math.max(5, Math.round((l.count / max) * 100));
-          return '<div class="dash-funnel-step" data-act="dash-filter-devotees" data-filter-key="level" data-filter-val="' + l.levelKey + '" style="--step-color:' + l.color + '" title="Click to filter devotees in ' + esc(l.title) + '">' +
+          const fk = l.filterKey || 'level';
+          const fv = l.filterVal !== undefined ? l.filterVal : l.levelKey;
+          return '<div class="dash-funnel-step" data-act="dash-filter-devotees" data-filter-key="' + esc(fk) + '" data-filter-val="' + esc(fv) + '" style="--step-color:' + l.color + '" title="Click to filter devotees in ' + esc(l.title) + '">' +
             '<span class="dash-funnel-badge" style="background:' + l.badgeBg + ';color:' + l.color + '">' + esc(l.tag) + '</span>' +
             '<div class="dash-funnel-info">' +
             '<div class="dash-funnel-name">' + esc(l.title) + '</div>' +
@@ -27115,7 +27124,7 @@
     /* Segmented Ribbon + Demographic Cards */
     function devoteeDemographicsChart(items) {
       const total = items.reduce((sum, i) => sum + i.count, 0) || 1;
-      const iconMap = { 'IIT Delhi': '🎓', 'Working Professionals': '💼', 'Other Colleges': '🏛️' };
+      const iconMap = { 'IIT Delhi': '🎓', 'Working Professionals': '💼', 'Coaching / Exam Prep': '📚', 'Other Colleges': '🏛️' };
 
       return '<div class="dash-demog-wrap">' +
         '<div class="dash-demog-ribbon" title="Demographic distribution ribbon">' +
@@ -27135,7 +27144,7 @@
             '<div class="dash-demog-tile-title">' + esc(it.label) + '</div>' +
             '<div class="dash-demog-tile-sub">' + (it.sub ? esc(it.sub) : '') + ' · ' + pct + '%</div>' +
             '</div>' +
-            '<span class="dash-demog-tile-val">' + it.count + '</span>' +
+            '<span class="dash-demog-tile-val" style="flex-shrink:0">' + it.count + '</span>' +
             '</div>';
         }).join('') +
         '</div>' +
@@ -27250,36 +27259,51 @@
         { label: 'Needs Attention', sub: '< 40%', count: attLow, total: devotees.length, color: '#EF4444', valKey: 'critical' }
       ];
 
-      // 4. Spiritual Level Progression Ladder
-      let lvl3 = 0, lvl2 = 0, lvl1 = 0, lvl0 = 0;
+      // 4. Community Roles & Sadhana Breakdown (matching profile titles & content)
+      let preacherCount = 0, facCount = 0, coordCount = 0;
+      let fixedCount = 0, advancingCount = 0, newIrregCount = 0;
       devotees.forEach(d => {
-        const l = Number(d.level) || 0;
-        if (l >= 3) lvl3++;
-        else if (l === 2) lvl2++;
-        else if (l === 1) lvl1++;
-        else lvl0++;
+        const rKeys = devoteeRoles(d);
+        const isPreacher = rKeys.some(r => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor'].includes(r)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator';
+        if (isPreacher) preacherCount++;
+        if (rKeys.includes('facilitator') || d.isFacilitator || d.batchRole === 'Facilitator') facCount++;
+        if (rKeys.includes('preaching_coord') || d.batchRole === 'Coordinator') coordCount++;
+
+        const sLog = (DB.sadhana || []).find(s => s.devotee === d.id || s.devotee === d.name);
+        const rnds = Number(d.sadhana?.rounds ?? (sLog ? sLog.rounds : (d.rounds ?? 0)));
+        if (d.status === 'New' || d.status === 'Irregular') {
+          newIrregCount++;
+        } else if (rnds >= 16) {
+          fixedCount++;
+        } else if (rnds >= 1) {
+          advancingCount++;
+        } else {
+          newIrregCount++;
+        }
       });
 
       const levelLadder = [
-        { tag: 'L3+', title: 'Senior Mentors & Preachers', count: lvl3, total: devotees.length, color: '#8B5CF6', badgeBg: 'rgba(139,92,246,0.12)', levelKey: '3' },
-        { tag: 'L2', title: 'Committed Sadhana Practitioners', count: lvl2, total: devotees.length, color: '#0D9488', badgeBg: 'rgba(13,148,136,0.12)', levelKey: '2' },
-        { tag: 'L1', title: 'Intermediate Seekers (Systematic Gita)', count: lvl1, total: devotees.length, color: '#3B82F6', badgeBg: 'rgba(59,130,246,0.12)', levelKey: '1' },
-        { tag: 'L0', title: 'New Connects & Open Seekers', count: lvl0, total: devotees.length, color: '#F59E0B', badgeBg: 'rgba(245,158,11,0.12)', levelKey: '0' }
+        { tag: 'Preachers', title: 'Facilitators & Batch Coordinators', count: preacherCount, total: devotees.length, color: '#8B5CF6', badgeBg: 'rgba(139,92,246,0.12)', filterKey: 'role', filterVal: 'leader' },
+        { tag: '16+ Rnd', title: 'Active Fixed Devotees (16+ Rounds)', count: fixedCount, total: devotees.length, color: '#0D9488', badgeBg: 'rgba(13,148,136,0.12)', filterKey: 'rounds', filterVal: '16' },
+        { tag: '1–15', title: 'Advancing Batch Members', count: advancingCount, total: devotees.length, color: '#3B82F6', badgeBg: 'rgba(59,130,246,0.12)', filterKey: 'rounds', filterVal: '8' },
+        { tag: 'New', title: 'New & Irregular Connects', count: newIrregCount, total: devotees.length, color: '#F59E0B', badgeBg: 'rgba(245,158,11,0.12)', filterKey: 'status', filterVal: 'New' }
       ];
 
-      // 5. Demographics (College / Campus / Work)
-      let demoIit = 0, demoWork = 0, demoOther = 0;
+      // 5. Demographics (College / Coaching / Work)
+      let demoIit = 0, demoWork = 0, demoCoach = 0, demoOther = 0;
       devotees.forEach(d => {
         const dm = classifyDevoteeDemographics(d);
         if (dm === 'IIT Delhi') demoIit++;
         else if (dm === 'Working Professionals') demoWork++;
+        else if (dm === 'Coaching / Exam Prep') demoCoach++;
         else demoOther++;
       });
 
       const demoItems = [
-        { label: 'IIT Delhi Students', sub: 'B.Tech / M.Tech / PhD', count: demoIit, total: devotees.length, color: '#FF6600', valKey: 'IIT Delhi' },
-        { label: 'Working Professionals', sub: 'Tech & Corporate', count: demoWork, total: devotees.length, color: '#10B981', valKey: 'Working Professionals' },
-        { label: 'Other Colleges', sub: 'Campuses & Universities', count: demoOther, total: devotees.length, color: '#3B82F6', valKey: 'Other Colleges' }
+        { label: 'IIT Delhi', sub: 'B.Tech / M.Tech / PhD', count: demoIit, total: devotees.length, color: '#FF6600', valKey: 'IIT Delhi' },
+        { label: 'Working Pros', sub: 'Tech & Corporate', count: demoWork, total: devotees.length, color: '#10B981', valKey: 'Working Professionals' },
+        { label: 'Coaching / Prep', sub: 'UPSC / GATE / JEE', count: demoCoach, total: devotees.length, color: '#8B5CF6', valKey: 'Coaching / Exam Prep' },
+        { label: 'Other Colleges', sub: 'Campuses & Univ.', count: demoOther, total: devotees.length, color: '#3B82F6', valKey: 'Other Colleges' }
       ];
 
       // 6. Department / Seva Distribution
@@ -27347,15 +27371,15 @@
         </div>
       </div>
 
-      <div class="dev-kpi-card" data-act="dash-filter-devotees" data-filter-key="attendance" data-filter-val="high" title="Click to view devotees with ≥80% attendance">
+      <div class="dev-kpi-card" data-act="dash-filter-devotees" data-filter-key="role" data-filter-val="leader" title="Click to view preachers, facilitators & coordinators">
         <div class="dev-kpi-top">
-          <span class="dev-kpi-label">Avg Attendance</span>
-          <span class="dev-kpi-icon" style="color:#3B82F6;background:rgba(59,130,246,0.1)">📈</span>
+          <span class="dev-kpi-label">Total Preachers</span>
+          <span class="dev-kpi-icon" style="color:#8B5CF6;background:rgba(139,92,246,0.1)">🎙️</span>
         </div>
-        <div class="dev-kpi-val" style="color:#3B82F6">${avgAtt}%</div>
+        <div class="dev-kpi-val" style="color:#8B5CF6">${preacherCount}</div>
         <div class="dev-kpi-sub">
-          <span>${attHigh} pillars (≥80%)</span>
-          <span class="dev-kpi-badge" style="background:rgba(59,130,246,0.12);color:#3B82F6">Pillars ›</span>
+          <span>${facCount} fac · ${coordCount} coords</span>
+          <span class="dev-kpi-badge" style="background:rgba(139,92,246,0.12);color:#8B5CF6">Filter ›</span>
         </div>
       </div>
     </div>
@@ -27952,6 +27976,7 @@
               kvRow('Attendance mode', `<span class="badge ${d.attendanceMode === 'Online' ? 'b-indigo' : 'b-teal'}">${esc(d.attendanceMode || 'Offline at BACE')}</span>`)
             ].join(''))}
             ${profSection('🎓', 'Education & Work', [
+              kvRow('Background', esc(classifyDevoteeDemographics(d))),
               kvRow('College / org', esc(d.org || '—')),
               kvRow('Occupation', esc(d.occupation || '—')),
               kvRow('Higher education', esc(d.highestEducation || '—')),
@@ -41173,7 +41198,8 @@ label {
           isFacilitator: d.isFacilitator, appointment: d.appointment, batchRole: d.batchRole,
           dept: d.dept, status: d.status, attendancePct: d.attendancePct, batchHistory: d.batchHistory,
           sadhana: d.sadhana, roles: d.roles, appointments: d.appointments, skills: d.skills, service: d.service,
-          org: d.org, residence: d.residence, dob: d.dob, joined: d.joined, createdAt: d.createdAt
+          org: d.org,
+          demographicCategory: d.demographicCategory || '', residence: d.residence, dob: d.dob, joined: d.joined, createdAt: d.createdAt
         }));
         localStorage.setItem('bace_devotees_store', JSON.stringify(list));
       } catch (e) { console.warn('saveDevoteesToStorage error:', e) }
@@ -43910,6 +43936,7 @@ label {
               if (serverDev.status) localDev.status = serverDev.status;
               if (serverDev.level !== undefined) localDev.level = serverDev.level;
               if (serverDev.org) localDev.org = serverDev.org;
+              if (serverDev.demographicCategory !== undefined) localDev.demographicCategory = serverDev.demographicCategory;
               if (serverDev.occupation) localDev.occupation = serverDev.occupation;
               if (serverDev.highestEducation) localDev.highestEducation = serverDev.highestEducation;
               if (serverDev.presentStudiesOrJob) localDev.presentStudiesOrJob = serverDev.presentStudiesOrJob;
@@ -44305,6 +44332,7 @@ label {
               if (serverDev.residence) localDev.residence = serverDev.residence;
               if (serverDev.address) localDev.address = serverDev.address;
               if (serverDev.org) localDev.org = serverDev.org;
+              if (serverDev.demographicCategory !== undefined) localDev.demographicCategory = serverDev.demographicCategory;
               if (serverDev.occupation) localDev.occupation = serverDev.occupation;
               if (serverDev.highestEducation) localDev.highestEducation = serverDev.highestEducation;
               if (serverDev.presentStudiesOrJob) localDev.presentStudiesOrJob = serverDev.presentStudiesOrJob;
@@ -45342,6 +45370,7 @@ label {
         FLD('attendanceMode', 'Attendance mode', 'select', { v: d?.attendanceMode || d?.mode || 'Offline at BACE', opts: ['Offline at BACE', 'Online', 'Hybrid'] }),
 
         FLD('_g4', 'Education & Work', 'group'),
+        FLD('demographicCategory', 'Background / Category', 'select', { v: d?.demographicCategory || '', opts: [['', 'Auto-detect'], ['IIT Delhi', 'IIT Delhi'], ['Working Professionals', 'Working Professionals'], ['Coaching / Exam Prep', 'Coaching / Exam Prep'], ['Other Colleges', 'Other Colleges']] }),
         FLD('org', 'College / organisation', 'text', { v: d?.org || '', half: 1, ph: 'e.g. IIT Delhi, DTU, NSUT' }),
         FLD('occupation', 'Occupation', 'text', { v: d?.occupation || '', half: 1, ph: 'e.g. Student, Software Engineer' }),
         FLD('highestEducation', 'Higher education', 'text', { v: d?.highestEducation || '', half: 1, ph: 'e.g. B.Tech, M.Tech, PhD' }),
@@ -45763,6 +45792,7 @@ label {
           dob: d.dob || undefined,
           joined: d.joined || iso(TODAY),
           org: d.org,
+          demographicCategory: d.demographicCategory || '',
           occupation: d.occupation,
           highestEducation: d.highestEducation || '',
           presentStudiesOrJob: d.presentStudiesOrJob || '',
@@ -47662,6 +47692,7 @@ label {
               dob: v.dob,
               joined: v.joined || d.joined || iso(TODAY),
               org: v.org.trim(),
+              demographicCategory: v.demographicCategory || '',
               occupation: v.occupation.trim(),
               highestEducation: v.highestEducation ? v.highestEducation.trim() : (d.highestEducation || ''),
               presentStudiesOrJob: v.presentStudiesOrJob ? v.presentStudiesOrJob.trim() : (d.presentStudiesOrJob || ''),

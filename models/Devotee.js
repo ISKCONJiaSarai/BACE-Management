@@ -171,6 +171,11 @@ const DevoteeSchema = new mongoose.Schema({
     trim: true, // College or Workplace (e.g. IIT Delhi, DTU, NSUT)
     default: 'IIT Delhi'
   },
+  demographicCategory: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   emergency: {
     type: String,
     trim: true
