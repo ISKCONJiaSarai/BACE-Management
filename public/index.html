@@ -21814,6 +21814,73 @@
       align-items: center;
       gap: 6px;
     }
+
+    /* Mobile Long-Press + Strong Pull-to-Reload Indicator */
+    .ptr-reload-pill {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translate(-50%, -80px);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 15px 8px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      box-shadow: var(--sh-2);
+      font-family: var(--f-ui);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+      will-change: transform, opacity;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .ptr-reload-pill.dragging {
+      transition: opacity 0.12s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .ptr-reload-pill.visible {
+      opacity: 1;
+    }
+    .ptr-reload-pill.armed {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(69, 33, 139, 0.32);
+    }
+    .ptr-reload-pill.reloading {
+      opacity: 1;
+      transform: translate(-50%, 10px) !important;
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+    }
+    .ptr-reload-icon {
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ptr-reload-icon svg {
+      width: 20px;
+      height: 20px;
+      transform: rotate(-90deg);
+    }
+    .ptr-reload-pill.reloading .ptr-reload-icon svg {
+      animation: ptrSpin 0.75s linear infinite;
+    }
+    @keyframes ptrSpin {
+      from { transform: rotate(-90deg); }
+      to { transform: rotate(270deg); }
+    }
   </style>
 </head>
 
@@ -51388,6 +51455,193 @@ label {
       target.classList.add('is-shining');
       setTimeout(() => target.classList.remove('is-shining'), 800);
     }, { passive: true });
+
+    // Mobile Long-Press + Strong Pull-to-Reload
+    // Activates only when scrolled to top, held for >= 550ms, and pulled down strongly (>= 140px)
+    (function initMobileLongPullReload() {
+      const MIN_HOLD_MS = 550;
+      const MIN_PULL_PX = 140;
+      const ENGAGE_DEADZONE_PX = 24;
+      const RING_CIRCUMFERENCE = 50.265;
+
+      let pill = null;
+      let ringCircle = null;
+      let labelEl = null;
+
+      function ensurePill() {
+        if (pill && document.body.contains(pill)) return pill;
+        pill = document.createElement('div');
+        pill.className = 'ptr-reload-pill';
+        pill.setAttribute('aria-live', 'polite');
+        pill.innerHTML =
+          '<span class="ptr-reload-icon" aria-hidden="true">' +
+            '<svg viewBox="0 0 20 20" fill="none">' +
+              '<circle cx="10" cy="10" r="8" stroke="currentColor" stroke-opacity="0.22" stroke-width="2.4"></circle>' +
+              '<circle class="ptr-ring-fg" cx="10" cy="10" r="8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="50.265" stroke-dashoffset="50.265"></circle>' +
+            '</svg>' +
+          '</span>' +
+          '<span class="ptr-reload-label">Hold &amp; pull harder to reload</span>';
+        document.body.appendChild(pill);
+        ringCircle = pill.querySelector('.ptr-ring-fg');
+        labelEl = pill.querySelector('.ptr-reload-label');
+        return pill;
+      }
+
+      function isOverlayOpen() {
+        if (typeof APP !== 'undefined') {
+          if (APP.mobileTodayOpen || APP.mobileDrawerOpen || APP.mobileNavOpen || APP.modal || APP.customModalHtml) return true;
+          if (APP.accountsState && APP.accountsState.activeModal) return true;
+        }
+        return !!document.querySelector('.scrim, .drawer-wrap, .mobile-today-drawer');
+      }
+
+      function hasScrolledAncestor(node) {
+        let el = node && node.nodeType === 1 ? node : null;
+        while (el && el !== document.body && el !== document.documentElement) {
+          if (el.scrollTop > 2 && el.scrollHeight > el.clientHeight + 2) return true;
+          el = el.parentElement;
+        }
+        return false;
+      }
+
+      let state = null;
+      let reloading = false;
+
+      function clearHoldTimer() {
+        if (state && state.holdTimer) {
+          clearTimeout(state.holdTimer);
+          state.holdTimer = null;
+        }
+      }
+
+      function resetPill() {
+        clearHoldTimer();
+        state = null;
+        if (!pill || reloading) return;
+        pill.classList.remove('dragging', 'visible', 'armed');
+        pill.style.transform = 'translate(-50%, -80px)';
+        if (ringCircle) ringCircle.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+      }
+
+      function updateVisual() {
+        if (!state || !state.engaged || reloading) return;
+        const el = ensurePill();
+        const dy = Math.max(0, state.lastY - state.startY);
+        const elapsed = Date.now() - state.startTime;
+        const pullProgress = Math.min(1, dy / MIN_PULL_PX);
+        const timeProgress = Math.min(1, elapsed / MIN_HOLD_MS);
+        const combined = Math.min(pullProgress, timeProgress);
+        const nowArmed = dy >= MIN_PULL_PX && elapsed >= MIN_HOLD_MS;
+
+        if (nowArmed && !state.armed) {
+          state.armed = true;
+          if (navigator.vibrate) {
+            try { navigator.vibrate(14); } catch (_) {}
+          }
+        } else if (!nowArmed && state.armed) {
+          state.armed = false;
+        }
+
+        const offsetY = Math.min(68, Math.max(0, (dy - ENGAGE_DEADZONE_PX) * 0.42));
+        el.classList.add('dragging', 'visible');
+        el.classList.toggle('armed', state.armed);
+        el.style.transform = `translate(-50%, ${offsetY.toFixed(1)}px)`;
+
+        if (ringCircle) {
+          const dashOffset = RING_CIRCUMFERENCE * (1 - (state.armed ? 1 : combined * 0.92));
+          ringCircle.style.strokeDashoffset = dashOffset.toFixed(2);
+        }
+        if (labelEl) {
+          if (state.armed) {
+            labelEl.textContent = 'Release to reload';
+          } else if (dy >= MIN_PULL_PX) {
+            labelEl.textContent = 'Hold a moment…';
+          } else {
+            labelEl.textContent = 'Hold & pull harder to reload';
+          }
+        }
+      }
+
+      document.addEventListener('touchstart', (e) => {
+        if (reloading) return;
+        if (window.innerWidth > 900) return;
+        if (!e.touches || e.touches.length !== 1) return;
+        if ((window.scrollY || document.documentElement.scrollTop || 0) > 2) return;
+        if (isOverlayOpen()) return;
+        if (e.target && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        if (hasScrolledAncestor(e.target)) return;
+
+        const touch = e.touches[0];
+        state = {
+          startX: touch.clientX,
+          startY: touch.clientY,
+          lastY: touch.clientY,
+          startTime: Date.now(),
+          engaged: false,
+          armed: false,
+          holdTimer: null
+        };
+      }, { passive: true });
+
+      document.addEventListener('touchmove', (e) => {
+        if (!state || reloading) return;
+        if (!e.touches || e.touches.length !== 1) {
+          resetPill();
+          return;
+        }
+        const touch = e.touches[0];
+        const dy = touch.clientY - state.startY;
+        const dx = touch.clientX - state.startX;
+
+        if (!state.engaged) {
+          if (dy < -6 || Math.abs(dx) > Math.max(12, Math.abs(dy) * 1.1)) {
+            resetPill();
+            return;
+          }
+          if (dy >= ENGAGE_DEADZONE_PX) {
+            if ((window.scrollY || document.documentElement.scrollTop || 0) > 2 || isOverlayOpen()) {
+              resetPill();
+              return;
+            }
+            state.engaged = true;
+            state.lastY = touch.clientY;
+            const remaining = Math.max(0, MIN_HOLD_MS - (Date.now() - state.startTime) + 16);
+            state.holdTimer = setTimeout(() => {
+              updateVisual();
+            }, remaining);
+            updateVisual();
+          }
+          return;
+        }
+
+        if (e.cancelable) e.preventDefault();
+        state.lastY = touch.clientY;
+        updateVisual();
+      }, { passive: false });
+
+      function endGesture() {
+        if (!state || reloading) return;
+        const shouldReload = state.engaged && state.armed;
+        clearHoldTimer();
+        if (shouldReload) {
+          reloading = true;
+          const el = ensurePill();
+          el.classList.remove('dragging');
+          el.classList.add('reloading');
+          if (ringCircle) ringCircle.style.strokeDashoffset = String(RING_CIRCUMFERENCE * 0.25);
+          if (labelEl) labelEl.textContent = 'Reloading…';
+          state = null;
+          setTimeout(() => {
+            window.location.reload();
+          }, 180);
+        } else {
+          resetPill();
+        }
+      }
+
+      document.addEventListener('touchend', endGesture, { passive: true });
+      document.addEventListener('touchcancel', resetPill, { passive: true });
+    })();
 
 
   </script>
