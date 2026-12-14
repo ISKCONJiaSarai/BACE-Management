@@ -23652,7 +23652,7 @@
         const actions = wrap.querySelector('.swipe-row-actions');
         if (!content) return;
         let startX = 0, startY = 0, diffX = 0, swiping = false;
-        const REVEAL_W = actions ? (actions.scrollWidth || 128) : 128;
+        const REVEAL_W = actions ? Math.max(actions.scrollWidth || 128, 128) : 128;
 
         content.addEventListener('touchstart', e => {
           if (e.touches.length !== 1) return;
@@ -23680,14 +23680,16 @@
           content.style.transform = '';
           content.style.transition = '';
           const offset = revealed ? diffX + REVEAL_W : diffX;
-          if (offset > REVEAL_W * 0.35) {
+          if (offset > REVEAL_W * 0.25) {
             wrap.classList.add('revealed');
+            content.style.transform = `translateX(-${REVEAL_W}px)`;
             // Close others
             container.querySelectorAll('.swipe-row-wrap.revealed').forEach(w => {
-              if (w !== wrap) { w.classList.remove('revealed'); w.querySelector('.swipe-row-content').style.transform = ''; }
+              if (w !== wrap) { w.classList.remove('revealed'); const c = w.querySelector('.swipe-row-content'); if (c) c.style.transform = ''; }
             });
           } else {
             wrap.classList.remove('revealed');
+            content.style.transform = '';
           }
         }, { passive: true });
 
@@ -23699,9 +23701,9 @@
           }
         }, { passive: true });
 
-        // Fast-tap for revealed action buttons on mobile touch
+        // Fast-tap for revealed button actions on mobile touch (let native <a> links handle themselves with touch-action: manipulation)
         if (actions) {
-          actions.querySelectorAll('.swipe-row-action-btn').forEach(btn => {
+          actions.querySelectorAll('button.swipe-row-action-btn').forEach(btn => {
             let tx = 0, ty = 0;
             btn.addEventListener('touchstart', e => {
               if (e.touches.length !== 1) return;
@@ -23712,20 +23714,10 @@
             btn.addEventListener('touchend', e => {
               if (!wrap.classList.contains('revealed')) return;
               const t0 = e.changedTouches && e.changedTouches[0];
-              if (t0 && (Math.abs(t0.clientX - tx) > 12 || Math.abs(t0.clientY - ty) > 12)) return;
+              if (t0 && (Math.abs(t0.clientX - tx) > 20 || Math.abs(t0.clientY - ty) > 20)) return;
               e.preventDefault();
               e.stopPropagation();
-              const href = btn.getAttribute('href');
-              if (btn.tagName === 'A' && href) {
-                if (btn.getAttribute('target') === '_blank') {
-                  const win = window.open(href, '_blank', 'noopener');
-                  if (!win) window.location.href = href;
-                } else {
-                  window.location.href = href;
-                }
-              } else {
-                btn.click();
-              }
+              btn.click();
             }, { passive: false });
           });
         }
