@@ -20372,6 +20372,24 @@
         border-radius: 8px !important;
       }
 
+      .btn.icon-only,
+      .btn.sm.icon-only {
+        padding: 0 !important;
+        width: 36px !important;
+        min-width: 36px !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+
+      .btn.icon-only svg {
+        width: 17px !important;
+        height: 17px !important;
+        flex-shrink: 0 !important;
+      }
+
       .tiny {
         font-size: 12.5px !important;
       }
@@ -28922,7 +28940,8 @@
             });
           }
           const acts = deptActs(d.id);
-          const schedCount = acts.length || (APP.deityRoster?.services?.length ? APP.deityRoster.services.length * 7 : 56);
+          const deityCoreServices = (APP.deityRoster?.services || []).filter(s => !isDeitySingingService('deity', s));
+          const schedCount = acts.length || (deityCoreServices.length ? deityCoreServices.length * 7 : 42);
           const vols = deptMembers(d.id).length || rosterDevs.size || 12;
 
           return [
@@ -32502,6 +32521,13 @@ label {
     /* =========================================================================
        🛕 DEITY & CLEANING OPERATIONAL ROSTERS (Persistent State & Defaults)
        ========================================================================= */
+    function isDeitySingingService(deptKey, s) {
+      if (!s) return false;
+      if (deptKey && deptKey !== 'deity') return false;
+      const nm = (s.name || '').toLowerCase();
+      return s.id === 'd4' || s.id === 'd5' || nm.includes('mangal aarti') || nm.includes('narasimha aarti') || nm.includes('narasigha');
+    }
+
     const DEFAULT_DEITY_SERVICES = [
       { id: 'd1', name: 'Temple Hall Cleaning', time: '04:30 AM', sort: 1 },
       { id: 'd2', name: 'Deity Wake-up', time: '05:15 AM', sort: 2 },
@@ -34587,7 +34613,11 @@ label {
         let pillBorder = '#CBD5E1';
         let nameColor = '#475569';
 
-        if (isDone) {
+        if (isSub) {
+          pillBg = '#F8FAFC';
+          pillBorder = '#CBD5E1';
+          nameColor = '#0F172A';
+        } else if (isDone) {
           pillBg = '#ECFDF5';
           pillBorder = '#6EE7B7';
           nameColor = '#065F46';
@@ -34608,7 +34638,9 @@ label {
         ctx.font = 'bold 20px "Inter", "Segoe UI Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.fillStyle = nameColor;
 
-        if (tDevs.includes('❌')) {
+        if (isSub) {
+          ctx.fillText(hasDev ? tDevs.replace(/❌/g, '&') : 'Unassigned', tPillX + (tPillW / 2), tPillY + (tPillH / 2));
+        } else if (tDevs.includes('❌')) {
           const parts = tDevs.split('❌');
           const orig = parts[0].trim() + ' ❌';
           let sub = (parts[1] || '').trim();
@@ -35458,6 +35490,7 @@ label {
 
       dayList.forEach(dateStr => {
         roster.services.forEach(service => {
+          if (isDeity && isDeitySingingService('deity', service)) return;
           const slot = getRosterSlot(roster, dateStr, service.id);
           const rawDevs = (slot.devotees || '').trim();
           if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
@@ -35637,6 +35670,34 @@ label {
         const parts = (str || '').split(/\s*[&,]\s*/).map(x => x.trim()).filter(Boolean);
         return [parts[0] || '', parts.slice(1).join(' & ') || ''];
       };
+
+      // TODAY'S CHART:
+      // For Mangal Aarti singing & Narasimha Aarti singing: direct name type box (no Done/Cross)
+      if (isToday && !isWeeklyChart && isDeitySingingService(deptKey, service)) {
+        const currentWho = existingSub || origDev;
+        const modalHtml = `
+      <div class="modal" data-stop="1" style="max-width:420px;width:94%">
+        <div class="modal-h">
+          <div>
+            <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Who sang today?</div>
+          </div>
+          <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+        </div>
+        <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:6px;align-items:center">
+            <input type="text" id="today-singing-input" value="${esc(currentWho)}" placeholder="Devotee name" oninput="window.filterQuickDevSuggest(this.value,'today-singing-suggest','today-singing-input')" style="flex:1;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            <button type="button" class="btn sm" onclick="const i=document.getElementById('today-singing-input');if(i){i.value='';i.focus();}const s=document.getElementById('today-singing-suggest');if(s)s.innerHTML='';">Clear</button>
+          </div>
+          <div id="today-singing-suggest" style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+          <button type="button" class="btn pri" data-act="today-singing-save" style="width:100%;justify-content:center">Save</button>
+        </div>
+      </div>`;
+        APP.modal = 'custom';
+        APP.customModalHtml = modalHtml;
+        render();
+        return;
+      }
 
       // TODAY'S CHART: 2 quick options (Done, Cross -> 1 or 2 text boxes)
       if (isToday && !isWeeklyChart) {
@@ -36644,8 +36705,8 @@ label {
             `).join('')}
             <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Upcoming</option>
           </select>
-          <button type="button" class="btn sm icon-only" data-act="edit-dressing-month" title="Edit Dates & Devotees" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:13px">✏️</button>
-          <button type="button" class="btn pri sm icon-only" data-act="share-dressing-photo" title="Generate Schedule Image" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+          <button type="button" class="btn sm icon-only" data-act="edit-dressing-month" title="Edit Dates & Devotees" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">✏️</button>
+          <button type="button" class="btn pri sm icon-only" data-act="share-dressing-photo" title="Generate Schedule Image" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         </div>
       </div>
 
@@ -36777,10 +36838,11 @@ label {
       const todayStr = iso(TODAY);
       const tomorrowStr = iso(dayOff(1));
 
-      // Compute metrics for KPIs & charts
+      // Compute metrics for KPIs & charts (exclude Mangal/Narasimha singing sub-items)
       const services = roster.services;
+      const scoredServices = isDeity ? services.filter(s => !isDeitySingingService('deity', s)) : services;
       let doneCount = 0, missedCount = 0, pendingCount = 0;
-      services.forEach(s => {
+      scoredServices.forEach(s => {
         const sl = getRosterSlot(roster, todayStr, s.id);
         if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) doneCount++;
         else if (sl.status === 'missed') missedCount++;
@@ -36788,13 +36850,13 @@ label {
       });
 
       let tomorrowAllocated = 0;
-      services.forEach(s => {
+      scoredServices.forEach(s => {
         const sl = getRosterSlot(roster, tomorrowStr, s.id);
         if (sl.devotees && sl.devotees.trim() && sl.devotees !== '—') tomorrowAllocated++;
       });
 
-      const todayPct = services.length ? Math.round((doneCount / services.length) * 100) : 0;
-      const tomorrowPct = services.length ? Math.round((tomorrowAllocated / services.length) * 100) : 0;
+      const todayPct = scoredServices.length ? Math.round((doneCount / scoredServices.length) * 100) : 0;
+      const tomorrowPct = scoredServices.length ? Math.round((tomorrowAllocated / scoredServices.length) * 100) : 0;
 
       // Actual Devotee Stats Engine for Graphs & Reports and KPI Cards
       const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
@@ -36911,9 +36973,9 @@ label {
                     <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today">
                       ${esc(tSlot.devotees || 'Unassigned')}
                     </span>
-                    <button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                    ${isSub ? '' : `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                       ${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}
-                    </button>
+                    </button>`}
                   </div>
                 </td>
 
@@ -36957,9 +37019,9 @@ label {
               <div class="tt-slot-box" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today">
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--saffron);text-transform:uppercase;letter-spacing:0.3px">Today</span>
-                  <button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                  ${isSub ? '' : `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                     ${tDone ? '✅' : (tMissed ? '❌' : '⏳')}
-                  </button>
+                  </button>`}
                 </div>
                 <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee">
                   ${esc(tSlot.devotees || 'Unassigned')}
@@ -37086,7 +37148,8 @@ label {
             const isMissed = !isFuture && !isUnassigned && sl.status === 'missed';
             const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
-            const statusBadge = isFuture
+            const isSubService = isDeity && (s.isSub || isDeitySingingService('deity', s));
+            const statusBadge = (isFuture || isSubService)
               ? ''
               : (isDone
                 ? '<span style="font-size:15px" title="Done">✅</span>'
@@ -37095,8 +37158,7 @@ label {
                   : (isUnassigned
                     ? '<span style="font-size:13px;color:var(--ink-3)">○</span>'
                     : '<span style="font-size:15px" title="Pending">⏳</span>')));
-            const rowBg = isDone ? 'rgba(5,150,105,0.04)' : (isMissed ? 'rgba(220,38,38,0.04)' : 'transparent');
-            const isSubService = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+            const rowBg = isSubService ? 'transparent' : (isDone ? 'rgba(5,150,105,0.04)' : (isMissed ? 'rgba(220,38,38,0.04)' : 'transparent'));
             return `<tr data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="background:${rowBg};${isHidden ? 'display:none;' : ''}">
                 <td class="col-sd-service" data-l="Service">
                   <div class="sd-srv-name" style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px">
@@ -37131,9 +37193,9 @@ label {
             const isMissed = !isFuture && !isUnassigned && sl.status === 'missed';
             const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
-            const isSubService = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
-            const leftBorderColor = isFuture ? (isUnassigned ? '#94A3B8' : '#10B981') : (isDone ? '#10B981' : (isMissed ? '#EF4444' : (isUnassigned ? '#94A3B8' : '#F59E0B')));
-            const mobBadge = isFuture
+            const isSubService = isDeity && (s.isSub || isDeitySingingService('deity', s));
+            const leftBorderColor = isSubService ? '#CBD5E1' : (isFuture ? (isUnassigned ? '#94A3B8' : '#10B981') : (isDone ? '#10B981' : (isMissed ? '#EF4444' : (isUnassigned ? '#94A3B8' : '#F59E0B'))));
+            const mobBadge = (isFuture || isSubService)
               ? ''
               : (isDone ? '✅' : (isMissed ? '❌' : (isUnassigned ? '' : '⏳')));
             return `<div class="sd-compact-row" ${canEditDay ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditDay ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
@@ -37259,7 +37321,7 @@ label {
             <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'Last 7 Days' : 'Last 30 Days'}</span>
           </div>
           <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-            ${services.map((s, i) => {
+            ${scoredServices.map((s, i) => {
           const repDays = Array.from({ length: reportPeriod === 'weekly' ? 7 : 30 }, (_, di) => iso(dayOff(-di)));
           let sAssigned = 0, sCompleted = 0;
           repDays.forEach(d => {
@@ -37769,8 +37831,9 @@ label {
             let dTotComp = 0, dTotSlots = 0;
             const dCells = days.map(d => {
               const dStr = iso(d);
-              let comp = 0, tot = APP.deityRoster.services.length;
-              APP.deityRoster.services.forEach(s => {
+              const deityTracked = APP.deityRoster.services.filter(s => !isDeitySingingService('deity', s));
+              let comp = 0, tot = deityTracked.length;
+              deityTracked.forEach(s => {
                 const sl = getRosterSlot(APP.deityRoster, dStr, s.id);
                 if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) comp++;
                 else if (dStr > iso(TODAY) && sl.devotees && sl.devotees !== '—') comp++;
@@ -38414,8 +38477,9 @@ label {
           let dTotComp = 0, dTotSlots = 0;
           const cells = days.map(d => {
             const dStr = iso(d);
-            let comp = 0, tot = APP.deityRoster.services.length;
-            APP.deityRoster.services.forEach(s => {
+            const deityTracked = APP.deityRoster.services.filter(s => !isDeitySingingService('deity', s));
+            let comp = 0, tot = deityTracked.length;
+            deityTracked.forEach(s => {
               const sl = getRosterSlot(APP.deityRoster, dStr, s.id);
               if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) comp++;
               else if (dStr > iso(TODAY) && sl.devotees && sl.devotees !== '—') comp++;
@@ -51674,6 +51738,23 @@ label {
           render();
           break;
         }
+        case 'today-singing-save': stop(); {
+          if (!APP.editingSlot) break;
+          const { deptKey, dateStr, sId } = APP.editingSlot;
+          const inp = document.getElementById('today-singing-input');
+          const val = inp ? inp.value.trim() : '';
+          initDepartmentRosters();
+          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
+          const slot = getRosterSlot(roster, dateStr, sId);
+          slot.isDailyOverride = true;
+          slot.devotees = val;
+          slot.status = 'done';
+          saveStoredRoster(deptKey, roster);
+          APP.modal = '';
+          toast(val ? `Updated: ${val}` : 'Cleared', '✅');
+          render();
+          break;
+        }
         case 'today-slot-save-cross': stop(); {
           if (!APP.editingSlot) break;
           const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
@@ -51725,10 +51806,14 @@ label {
           const dayK = getDayKey(dateStr);
           const masterSlot = getWeeklyMasterSlot(roster, dayK, sId);
           masterSlot.devotees = dev;
+          const todayIso = iso(TODAY);
           if (roster.slots) {
             Object.keys(roster.slots).forEach(dStr => {
-              if (getDayKey(dStr) === dayK && roster.slots[dStr][sId] && !roster.slots[dStr][sId].isDailyOverride) {
-                roster.slots[dStr][sId].devotees = dev;
+              if (getDayKey(dStr) === dayK && roster.slots[dStr][sId]) {
+                if (dStr >= todayIso || !roster.slots[dStr][sId].isDailyOverride) {
+                  roster.slots[dStr][sId].devotees = dev;
+                  if (dStr >= todayIso) roster.slots[dStr][sId].isDailyOverride = false;
+                }
               }
             });
           }
@@ -51759,12 +51844,16 @@ label {
             masterSlot.devotees = dev;
             if (timeInput && timeInput.value.trim()) masterSlot.time = timeInput.value.trim();
 
-            // Synchronize with active daily slots for this weekday that don't have historical overrides
+            // Synchronize with active daily slots for this weekday (immediately reflect in today/upcoming daily chart)
+            const todayIso = iso(TODAY);
             if (roster.slots) {
               Object.keys(roster.slots).forEach(dStr => {
-                if (getDayKey(dStr) === dayK && roster.slots[dStr][sId] && !roster.slots[dStr][sId].isDailyOverride) {
-                  roster.slots[dStr][sId].devotees = dev;
-                  if (masterSlot.time) roster.slots[dStr][sId].time = masterSlot.time;
+                if (getDayKey(dStr) === dayK && roster.slots[dStr][sId]) {
+                  if (dStr >= todayIso || !roster.slots[dStr][sId].isDailyOverride) {
+                    roster.slots[dStr][sId].devotees = dev;
+                    if (masterSlot.time) roster.slots[dStr][sId].time = masterSlot.time;
+                    if (dStr >= todayIso) roster.slots[dStr][sId].isDailyOverride = false;
+                  }
                 }
               });
             }
