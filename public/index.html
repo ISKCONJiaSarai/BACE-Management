@@ -35714,6 +35714,24 @@ label {
     /* =========================================================================
        🥻 DEITY DRESSING SCHEDULE (EVERY 15 DAYS) - FORTNIGHTLY SEVA ENGINE
        ========================================================================= */
+    function getCurrentDressingMonth() {
+      return iso(TODAY).substring(0, 7);
+    }
+    function getComingDressingMonths(count = 3) {
+      const base = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
+      const list = [];
+      for (let i = 0; i < count; i++) {
+        const d = new Date(base.getFullYear(), base.getMonth() + i, 1);
+        list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      }
+      return list;
+    }
+    function formatDressingMonthLabel(ym) {
+      if (!ym || ym === 'all') return 'All Months';
+      const [y, m] = ym.split('-').map(Number);
+      if (!y || !m) return ym;
+      return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+    }
     function getDefaultDressingSchedule() {
       return [];
     }
@@ -35785,7 +35803,7 @@ label {
     /* =========================================================================
        📸 DEITY DRESSING SCHEDULE SCREENSHOT / CANVAS PHOTO GENERATOR
        ========================================================================= */
-    function generateDressingScheduleCanvas(selectedMonth = '2026-09') {
+    function generateDressingScheduleCanvas(selectedMonth = getCurrentDressingMonth()) {
       initDepartmentRosters();
       const roster = APP.deityRoster;
       const allSchedule = (roster && roster.dressingSchedule ? roster.dressingSchedule : getDefaultDressingSchedule())
@@ -35959,7 +35977,7 @@ label {
     }
 
     function openShareDressingModal() {
-      const selectedMonth = APP.dressingSelectedMonth || '2026-09';
+      const selectedMonth = APP.dressingSelectedMonth || getCurrentDressingMonth();
       const canvas = generateDressingScheduleCanvas(selectedMonth);
       const dataUrl = canvas.toDataURL('image/png');
 
@@ -35969,15 +35987,7 @@ label {
         canvas
       };
 
-      const monthNames = {
-        '2026-08': 'August 2026',
-        '2026-09': 'September 2026',
-        '2026-10': 'October 2026',
-        '2026-11': 'November 2026',
-        '2026-12': 'December 2026',
-        '2027-01': 'January 2027'
-      };
-      const monthTitle = selectedMonth === 'all' ? 'All Months' : (monthNames[selectedMonth] || selectedMonth);
+      const monthTitle = formatDressingMonthLabel(selectedMonth);
 
       const modalHtml = `
     <div class="modal wide" data-stop="1" style="max-width:800px;max-height:92vh;overflow-y:auto">
@@ -36407,27 +36417,22 @@ label {
         }
       }
 
-      const selectedMonth = APP.dressingSelectedMonth || '2026-09';
+      const currentMonth = getCurrentDressingMonth();
+      const comingMonths = getComingDressingMonths(3);
+      const selectedMonth = (APP.dressingSelectedMonth && (APP.dressingSelectedMonth === 'all' || comingMonths.includes(APP.dressingSelectedMonth) || APP.dressingSelectedMonth >= currentMonth))
+        ? APP.dressingSelectedMonth
+        : currentMonth;
+      APP.dressingSelectedMonth = selectedMonth;
+
       const allSchedule = roster.dressingSchedule.slice().sort((a, b) => a.date.localeCompare(b.date));
 
-      // Filter by selected month unless 'all'
+      // Filter by selected month unless 'all' (for 'all', show upcoming/current months)
       const schedule = selectedMonth === 'all'
-        ? allSchedule
+        ? allSchedule.filter(s => s.date.substring(0, 7) >= currentMonth)
         : allSchedule.filter(s => s.date.startsWith(selectedMonth));
 
-      const allMonths = Array.from(new Set(allSchedule.map(s => s.date.substring(0, 7)))).sort();
-      if (!allMonths.includes('2026-09')) allMonths.unshift('2026-09');
-      if (!allMonths.includes('2026-10')) allMonths.push('2026-10');
-      if (!allMonths.includes('2026-11')) allMonths.push('2026-11');
-
-      const monthNames = {
-        '2026-08': 'August 2026',
-        '2026-09': 'September 2026',
-        '2026-10': 'October 2026',
-        '2026-11': 'November 2026',
-        '2026-12': 'December 2026',
-        '2027-01': 'January 2027'
-      };
+      const futureScheduledMonths = allSchedule.map(s => s.date.substring(0, 7)).filter(m => m >= currentMonth);
+      const allMonths = Array.from(new Set([...comingMonths, ...futureScheduledMonths])).sort();
 
       const todayStr = iso(TODAY);
 
@@ -36435,13 +36440,14 @@ label {
     <div class="card" style="margin-bottom:20px;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh-1)">
       <div class="card-h roster-weekly-card-hdr" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0;font-size:15px;font-weight:700;color:var(--ink)">Deity Dressing Schedule</h3>
-        <div style="display:flex;align-items:center;gap:6px">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <select class="sel sm" id="dressing-month-select" style="font-weight:600;border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;cursor:pointer;font-size:12.5px" data-act="dressing-filter-month" onchange="window.changeDressingMonth(this.value)">
             ${allMonths.map(m => `
-              <option value="${m}" ${selectedMonth === m ? 'selected' : ''}>${monthNames[m] || m}</option>
+              <option value="${m}" ${selectedMonth === m ? 'selected' : ''}>${formatDressingMonthLabel(m)}</option>
             `).join('')}
-            <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Months</option>
+            <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Upcoming</option>
           </select>
+          <button type="button" class="btn sm" data-act="add-dressing-slot" title="Add or edit dressing date" style="height:32px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:700">+ Add</button>
           <button type="button" class="btn pri sm icon-only" data-act="share-dressing-photo" title="Generate Schedule Image" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">📸</button>
         </div>
       </div>
@@ -36451,7 +36457,13 @@ label {
           <tbody>
             ${schedule.length === 0 ? `
               <tr>
-                <td colspan="2" style="text-align:center;padding:18px 12px;color:var(--ink-3);font-size:13px">No dressing dates scheduled</td>
+                <td colspan="2" style="text-align:center;padding:18px 12px;color:var(--ink-3);font-size:13px">
+                  <div>No dressing dates scheduled for ${esc(formatDressingMonthLabel(selectedMonth))}</div>
+                  <div style="display:flex;justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+                    <button type="button" class="btn sm pri" data-act="add-dressing-slot">+ Add date</button>
+                    ${selectedMonth !== 'all' ? `<button type="button" class="btn sm" data-act="auto-generate-15day">Auto-fill 1st &amp; 15th</button>` : ''}
+                  </div>
+                </td>
               </tr>
             ` : schedule.map(item => {
         const isToday = item.date === todayStr;
@@ -36463,6 +36475,7 @@ label {
                   </td>
                   <td data-l="Name" style="padding:10px 12px;border:1px solid var(--line);border-left:none;border-radius:0 10px 10px 0;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};text-align:right">
                     <span style="font-size:13px;font-weight:700;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'}">${hasDev ? esc(item.devotees) : 'Unassigned'}</span>
+                    <span style="margin-left:8px;font-size:12px;opacity:0.65" title="Edit">✏️</span>
                   </td>
                 </tr>
               `;
@@ -36482,7 +36495,7 @@ label {
       let item = roster.dressingSchedule.find(s => s.id === slotId);
       const isNew = !item;
       if (isNew) {
-        const defaultMonth = APP.dressingSelectedMonth && APP.dressingSelectedMonth !== 'all' ? APP.dressingSelectedMonth : '2026-09';
+        const defaultMonth = APP.dressingSelectedMonth && APP.dressingSelectedMonth !== 'all' ? APP.dressingSelectedMonth : getCurrentDressingMonth();
         item = {
           id: 'dress-' + Date.now(),
           date: defaultMonth + '-15',
@@ -50065,7 +50078,7 @@ label {
           initDepartmentRosters();
           const roster = APP.deityRoster;
           if (!roster.dressingSchedule) roster.dressingSchedule = getDefaultDressingSchedule();
-          const selectedMonth = APP.dressingSelectedMonth && APP.dressingSelectedMonth !== 'all' ? APP.dressingSelectedMonth : '2026-09';
+          const selectedMonth = APP.dressingSelectedMonth && APP.dressingSelectedMonth !== 'all' ? APP.dressingSelectedMonth : getCurrentDressingMonth();
 
           const date1 = selectedMonth + '-01';
           const date2 = selectedMonth + '-15';
