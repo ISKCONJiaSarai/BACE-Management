@@ -22083,6 +22083,13 @@
       edit_batch_roles: ['admin', 'counsellor', 'area_leader']
     };
     const can = (m, role) => {
+      // When an explicit role is passed (e.g. Admin Permission Matrix), evaluate strictly for that role
+      if (role) {
+        if (role === 'admin' || role === 'area_leader' || role === 'counsellor') return true;
+        const a = ACCESS[m];
+        return a === '*' || (Array.isArray(a) && a.includes(role));
+      }
+
       const curUser = (APP && APP.user) || {};
       const curEmail = (curUser.email || '').toLowerCase().trim();
       const isSuperAdmin = curUser.role === 'admin' || isBaceAdminEmail(curEmail);
@@ -22090,13 +22097,6 @@
 
       // 1. Exclusive BACE Administrator & Senior Counsellors have full, unrestricted access to everything
       if (isSuperAdmin || isCounsellor) return true;
-
-      if (role) {
-        if (isSuryaEmail(curEmail) && role === 'admin') role = 'area_leader';
-        if (m === 'admin') return role === 'area_leader' || role === 'counsellor' || isSuryaEmail(curEmail) || isCounsellorEmail(curEmail);
-        const a = ACCESS[m];
-        return a === '*' || (a || []).includes(role);
-      }
 
       const uDev = (typeof dv === 'function' && curUser.devotee) ? dv(curUser.devotee) : null;
       const userRoles = new Set([
@@ -42716,10 +42716,24 @@ label {
       <td data-l="Status">${badge(u.approvalStatus === 'pending_approval' ? 'Pending' : 'Active', u.approvalStatus === 'pending_approval' ? 'amber' : 'green')}</td>
       <td><button class="btn sm" data-act="edit-user" data-id="${u.id}">${ic('edit')}Edit</button></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-user">${ic('plus')}Add user</button>`),
-        Permissions: section('Role and permission matrix', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Role</th>${modules.map(m => `<th style="font-size:10.5px">${esc(m.replace('_', ' '))}</th>`).join('')}</tr></thead><tbody>
+        Permissions: (() => {
+          const MATRIX_ACCESS = {
+            directory: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'preaching_coord'],
+            management: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'dept_head'],
+            manage_departments: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager'],
+            assign: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'dept_head'],
+            preaching: ['admin', 'counsellor', 'area_leader', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'],
+            manage_batches: ['admin', 'counsellor', 'area_leader', 'coordinator', 'preaching_manager'],
+            inventory: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager'],
+            reports: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'dept_head', 'preaching_coord'],
+            admin: ['admin', 'counsellor', 'area_leader']
+          };
+          const hasMatrixPerm = (mod, rk) => (MATRIX_ACCESS[mod] || []).includes(rk);
+          return section('Role and permission matrix', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Role</th>${modules.map(m => `<th style="font-size:10.5px">${esc(m.replace('_', ' '))}</th>`).join('')}</tr></thead><tbody>
      ${Object.entries(ROLES).map(([k, r]) => `<tr><td data-l="Role"><b>${r.emoji} ${esc(r.name)}</b></td>
-      ${modules.map(m => `<td data-l="${esc(m)}" style="text-align:center">${can(m, k) ? '<span style="color:var(--green);font-weight:700">✓</span>' : '<span style="color:var(--ink-3)">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-     <div class="card-b"><div class="note">Two access tiers: <b>directory</b> means a role can search and view the central devotee database; the other columns are operational management rights within an area.</div></div>`),
+      ${modules.map(m => `<td data-l="${esc(m)}" style="text-align:center">${hasMatrixPerm(m, k) ? '<span style="color:var(--green);font-weight:700">✓</span>' : '<span style="color:var(--ink-3)">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+     <div class="card-b"><div class="note"><b>BACE Administrator</b>, <b>Area Leader</b>, and <b>Senior Facilitator</b> have full system access. Department/Batch heads manage their own assigned areas; <b>Facilitators</b> can add contacts &amp; follow-ups; <b>Devotees</b> have view-only access.</div></div>`);
+        })(),
         Batches: section('Batch configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Batch</th><th>Level</th><th>Coordinator</th><th>Schedule</th><th>Members</th><th>Status</th><th></th></tr></thead><tbody>
      ${(DB.batches || []).map(b => `<tr><td data-l="Batch"><b>📖 ${esc(b.name)}</b></td><td data-l="Level">${badge('Level ' + (b.level || 1), 'indigo')}</td>
       <td data-l="Coordinator">${esc(nameOf(b.coordinator))}</td><td data-l="Schedule">${esc(b.day || '—')} · ${esc(b.time || '')}</td>
