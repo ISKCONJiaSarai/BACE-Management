@@ -28442,7 +28442,7 @@
         return 99;
       };
       const activeList = (DB.departments || []).filter(d => d.status === 'Active').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
-      const inactiveList = (DB.departments || []).filter(d => d.status === 'Inactive' || d.status === 'Archived').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
+      const inactiveList = (DB.departments || []).filter(d => d.status === 'Inactive').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
       const tot = activeList.reduce((o, d) => { const m = deptMetrics(d.id); o.done += m.done; o.missed += m.missed; o.pend += m.pending; o.vol += m.volunteers; return o }, { done: 0, missed: 0, pend: 0, vol: 0 });
       const pendReports = DB.reports.filter(r => r.kind === 'Department weekly' && r.status === 'Pending').length;
       const completionPct = pct(tot.done, tot.done + tot.missed);
@@ -42810,14 +42810,20 @@ label {
      <div class="card-b"><div class="note"><b>BACE Administrator</b>, <b>Area Leader</b>, and <b>Senior Facilitator</b> have full system access. Department/Batch heads manage their own assigned areas; <b>Facilitators</b> can add contacts &amp; follow-ups; <b>Devotees</b> have view-only access.</div></div>`);
         })(),
         Batches: section('Batch configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Batch</th><th>Level</th><th>Coordinator</th><th>Schedule</th><th>Members</th><th>Status</th><th></th></tr></thead><tbody>
-     ${(DB.batches || []).map(b => `<tr><td data-l="Batch"><b>📖 ${esc(b.name)}</b></td><td data-l="Level">${badge('Level ' + (b.level || 1), 'indigo')}</td>
+     ${(DB.batches || []).slice().sort((a, b) => {
+       const ord = s => s === 'Active' ? 0 : (s === 'Inactive' ? 1 : 2);
+       return ord(a.status || 'Active') - ord(b.status || 'Active');
+     }).map(b => `<tr><td data-l="Batch"><b>📖 ${esc(b.name)}</b></td><td data-l="Level">${badge('Level ' + (b.level || 1), 'indigo')}</td>
       <td data-l="Coordinator">${esc(nameOf(b.coordinator))}</td><td data-l="Schedule">${esc(b.day || '—')} · ${esc(b.time || '')}</td>
       <td data-l="Members">${batchMembers(b.id).length}</td>
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
       <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-batch" data-id="${b.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-batch" data-id="${b.id}" title="Delete">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
         Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Incharge</th><th>Reporting</th><th>Status</th><th></th></tr></thead><tbody>
-     ${DB.departments.filter(d => d.category !== 'Preaching').map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td>
+     ${DB.departments.filter(d => d.category !== 'Preaching').slice().sort((a, b) => {
+       const ord = s => s === 'Active' ? 0 : (s === 'Inactive' ? 1 : 2);
+       return ord(a.status || 'Active') - ord(b.status || 'Active');
+     }).map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td>
       <td data-l="Head">${esc(nameOf(d.head))}</td>
       <td data-l="Incharge">${d.incharge ? esc(nameOf(d.incharge)) : '<span class="tiny">—</span>'}</td>
       <td data-l="Reporting">${esc(d.reportFreq)}</td>
