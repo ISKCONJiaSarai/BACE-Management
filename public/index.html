@@ -34096,6 +34096,59 @@ label {
       ctx.restore();
     }
 
+    // Preload ISKCON & Srila Prabhupada logos once for synchronous canvas poster headers
+    (function preloadPosterLogos() {
+      if (!window._baceLogoImg) {
+        const li = new Image();
+        li.crossOrigin = 'anonymous';
+        li.onload = () => { window._baceLogoImg = li; };
+        li.src = '/logo.png?v=2';
+      }
+      if (!window._bacePrabhupadaImg) {
+        const pi = new Image();
+        pi.crossOrigin = 'anonymous';
+        pi.onload = () => { window._bacePrabhupadaImg = pi; };
+        pi.src = (typeof BACE_PRABHUPADA_SRC !== 'undefined' && BACE_PRABHUPADA_SRC) ? BACE_PRABHUPADA_SRC : '/prabhupada.png';
+      }
+    })();
+
+    function drawUnifiedPosterHeader(ctx, x, y, w, h, title, subtitle) {
+      const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+      grad.addColorStop(0, '#21163F');
+      grad.addColorStop(1, '#45218B');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#E8C34A';
+      ctx.fillRect(x, y + h - 4, w, 4);
+
+      const cy = y + h / 2;
+      const logoPadX = Math.max(54, Math.min(82, h * 0.65));
+      if (window._baceLogoImg && window._baceLogoImg.width) {
+        const box = h * 0.62;
+        const sc = Math.min(box / window._baceLogoImg.width, box / window._baceLogoImg.height);
+        const dw = window._baceLogoImg.width * sc, dh = window._baceLogoImg.height * sc;
+        ctx.drawImage(window._baceLogoImg, x + logoPadX - dw / 2, cy - dh / 2, dw, dh);
+      }
+      if (window._bacePrabhupadaImg && window._bacePrabhupadaImg.width) {
+        const box = h * 0.80;
+        const sc = Math.min(box / window._bacePrabhupadaImg.width, box / window._bacePrabhupadaImg.height);
+        const dw = window._bacePrabhupadaImg.width * sc, dh = window._bacePrabhupadaImg.height * sc;
+        ctx.drawImage(window._bacePrabhupadaImg, x + w - logoPadX - dw / 2, cy - dh / 2, dw, dh);
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 ${Math.round(Math.min(30, h * 0.24))}px Manrope, sans-serif`;
+      ctx.fillText(title || 'ISKCON BACE — JIA SARAI', x + w / 2, cy - (subtitle ? h * 0.13 : 0));
+      if (subtitle) {
+        ctx.fillStyle = '#E8C34A';
+        ctx.font = `700 ${Math.round(Math.min(18, h * 0.145))}px Manrope, sans-serif`;
+        ctx.fillText(subtitle, x + w / 2, cy + h * 0.17);
+      }
+      ctx.textAlign = 'left';
+    }
+
     function generateRosterCanvas(deptKey) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
@@ -34140,35 +34193,11 @@ label {
       const cardY = pad;
       drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, '#FFFFFF', '#E2E8F0', 1.5);
 
-      // Top Saffron Gradient Accent Line (6px)
-      const grad = ctx.createLinearGradient(cardX, cardY, cardX + tableW, cardY);
-      grad.addColorStop(0, '#EA580C');
-      grad.addColorStop(0.5, '#F59E0B');
-      grad.addColorStop(1, '#FBBF24');
-      drawCanvasRoundRect(ctx, cardX, cardY, tableW, 6, 4, grad, null);
-
-      // 3. Header Branding Section
-      ctx.font = 'bold 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#C2410C';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText('ISKCON BACE JIA SARAI · DAILY SEVA ROSTER', cardX + 24, cardY + 20);
-
-      // Main Department Title
-      ctx.font = 'bold 30px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#0F172A';
-      ctx.fillText(`${deptIcon} ${deptTitle} Service Schedule`, cardX + 24, cardY + 42);
-
-      // Right pill: "OFFICIAL SCHEDULE" badge
-      drawCanvasRoundRect(ctx, cardX + tableW - 204, cardY + 22, 180, 38, 9, '#FFF7ED', '#FDBA74', 1.3);
-      ctx.font = 'bold 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#C2410C';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('OFFICIAL SCHEDULE', cardX + tableW - 114, cardY + 41);
+      // 3. Executive Header Banner (ISKCON + Prabhupada logos)
+      drawUnifiedPosterHeader(ctx, cardX, cardY, tableW, 84, 'ISKCON BACE — JIA SARAI', `${deptTitle} Service Schedule`);
 
       // Header Date Strip (Two symmetrical sub-cards)
-      const dateStripY = cardY + 90;
+      const dateStripY = cardY + 94;
       const datePillW = (tableW - 48 - 18) / 2;
       // Today date pill
       drawCanvasRoundRect(ctx, cardX + 24, dateStripY, datePillW, 40, 9, '#ECFDF5', '#6EE7B7', 1.3);
@@ -34436,31 +34465,7 @@ label {
       const cardY = pad;
       drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, '#FFFFFF', '#E2E8F0', 1.5);
 
-      // Top Saffron Gradient
-      const grad = ctx.createLinearGradient(cardX, cardY, cardX + tableW, cardY);
-      grad.addColorStop(0, '#EA580C');
-      grad.addColorStop(0.5, '#F59E0B');
-      grad.addColorStop(1, '#FBBF24');
-      drawCanvasRoundRect(ctx, cardX, cardY, tableW, 5, 4, grad, null);
-
-      // Branding
-      ctx.font = 'bold 16px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#C2410C';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText('ISKCON BACE JIA SARAI · WEEKLY SEVA ROSTER', cardX + 24, cardY + 20);
-
-      ctx.font = 'bold 34px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#0F172A';
-      ctx.fillText(`${deptIcon} ${deptTitle} Weekly Service Schedule`, cardX + 24, cardY + 44);
-
-      // Right pill: "WEEKLY SCHEDULE"
-      drawCanvasRoundRect(ctx, cardX + tableW - 224, cardY + 26, 200, 44, 10, '#FFF7ED', '#FDBA74', 1.4);
-      ctx.font = 'bold 15.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#C2410C';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('WEEKLY SCHEDULE', cardX + tableW - 124, cardY + 48);
+      drawUnifiedPosterHeader(ctx, cardX, cardY, tableW, headerH, 'ISKCON BACE — JIA SARAI', `${deptTitle} Weekly Service Schedule`);
 
       // 4. Table Header Row
       const tblY = cardY + headerH;
@@ -35775,41 +35780,8 @@ label {
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Top Saffron Accent Bar
-      ctx.save();
-      rr(pad, pad, innerW, 6, 3);
-      ctx.clip();
-      const topGrad = ctx.createLinearGradient(pad, pad, pad + innerW, pad);
-      topGrad.addColorStop(0, '#EA580C');
-      topGrad.addColorStop(0.5, '#F59E0B');
-      topGrad.addColorStop(1, '#FBBF24');
-      ctx.fillStyle = topGrad;
-      ctx.fillRect(pad, pad, innerW, 6);
-      ctx.restore();
-
-      // Header Area
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#C2410C';
-      ctx.font = 'bold 13.5px "Inter", -apple-system, sans-serif';
-      ctx.fillText('ISKCON BACE JIA SARAI · DEITY DEPARTMENT', pad + 24, pad + 22);
-
-      ctx.fillStyle = '#0F172A';
-      ctx.font = 'bold 26px "Inter", -apple-system, "Segoe UI Emoji", sans-serif';
-      ctx.fillText('🪷 Deity Dressing Schedule', pad + 24, pad + 44);
-
-      // Official Schedule Badge on Right
-      rr(pad + innerW - 186, pad + 22, 162, 34, 8);
-      ctx.fillStyle = '#FFF7ED';
-      ctx.fill();
-      ctx.strokeStyle = '#FDBA74';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#C2410C';
-      ctx.font = 'bold 13px "Inter", -apple-system, sans-serif';
-      ctx.fillText('OFFICIAL SCHEDULE', pad + innerW - 105, pad + 39);
+      // Executive Header Area
+      drawUnifiedPosterHeader(ctx, pad, pad, innerW, 76, 'ISKCON BACE — JIA SARAI', 'Deity Dressing Schedule');
 
       // Month Pill
       rr(pad + 24, pad + 82, innerW - 48, 34, 8);
@@ -35981,36 +35953,11 @@ label {
 
 
     function drawStatsCanvasHeader(ctx, rr, pad, cy, contentW, headerH, titleText, periodText) {
-      rr(pad, cy, contentW, headerH, 14);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Left Logo Emblem (ISKCON BACE)
-      const lx = pad + 34, ly = cy + headerH / 2;
-      ctx.beginPath(); ctx.arc(lx, ly, 20, 0, Math.PI * 2);
-      ctx.fillStyle = '#FF6600'; ctx.fill();
-      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 17px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('🪷', lx, ly + 1);
-
-      // Title + Brand
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#C2410C'; ctx.font = 'bold 12px Inter,sans-serif';
-      ctx.fillText('ISKCON BACE · JIA SARAI', pad + 66, cy + headerH / 2 - 14);
-      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 22px Inter,sans-serif';
-      ctx.fillText(titleText, pad + 66, cy + headerH / 2 + 12);
-
-      // Right Period Pill (Clean Light-Mode Saffron Pill)
-      ctx.font = 'bold 13.5px Inter,sans-serif';
-      const pW = Math.max(132, ctx.measureText(periodText).width + 26);
-      const pX = pad + contentW - 18 - pW;
-      rr(pX, cy + (headerH - 34) / 2, pW, 34, 9);
-      ctx.fillStyle = '#FFF7ED'; ctx.fill();
-      ctx.strokeStyle = '#FDBA74'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = '#C2410C'; ctx.textAlign = 'center';
-      ctx.fillText(periodText, pX + pW / 2, cy + headerH / 2);
+      ctx.save();
+      rr(pad, cy, contentW, headerH, 16);
+      ctx.clip();
+      drawUnifiedPosterHeader(ctx, pad, cy, contentW, headerH, titleText, periodText);
+      ctx.restore();
     }
 
     function generateDeptReportCanvas(deptKey, reportPeriod = 'weekly') {
@@ -45255,7 +45202,7 @@ label {
           const pImg = new Image();
           pImg.crossOrigin = 'anonymous';
           pImg.onload = () => {
-            const box = 92;
+            const box = 116;
             const sc = Math.min(box / (pImg.width || box), box / (pImg.height || box));
             const dw = pImg.width * sc, dh = pImg.height * sc;
             ctx.drawImage(pImg, (W - 82) - dw / 2, 74 - dh / 2, dw, dh);
