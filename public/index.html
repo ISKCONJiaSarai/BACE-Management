@@ -11375,15 +11375,19 @@
     .dev-mob-card {
       background: var(--surface);
       border: 1px solid var(--line);
+      border-left: 3px solid var(--line);
       border-radius: 14px;
       margin-bottom: 9px;
-      padding: 12px 13px;
+      padding: 12px 14px;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
       transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
       position: relative;
     }
+    .dev-mob-card.st-active { border-left-color: var(--green); }
+    .dev-mob-card.st-warn { border-left-color: var(--amber); }
+    .dev-mob-card.st-muted { border-left-color: var(--ink-3); }
     .dev-mob-card:active {
       background: var(--surface-2);
     }
@@ -11415,9 +11419,24 @@
       font-size: 14px;
       font-weight: 700;
       color: var(--ink);
+      text-transform: capitalize;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .dmc-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+    .dmc-chev {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink-3);
+      opacity: 0.65;
+      line-height: 1;
     }
     .dmc-leader-tag {
       font-size: 11px;
@@ -27694,8 +27713,9 @@
           const waPhone = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
           const waHref = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent('Hare Krishna Prabhu! 🙏')}` : '';
           const callHref = d.phone ? `tel:${d.phone}` : '';
+          const statusCls = d.status === 'Active' ? 'st-active' : (d.status === 'New' || d.status === 'Pending Approval' ? 'st-warn' : 'st-muted');
           const cardContent = `
-        <div class="dev-mob-card" data-act="open-devotee" data-id="${d.id}">
+        <div class="dev-mob-card ${statusCls}" data-act="open-devotee" data-id="${d.id}">
           <div class="dmc-top">
             <div class="dmc-av">${av(d.name, 's')}</div>
             <div class="dmc-main">
@@ -27704,8 +27724,11 @@
               </div>
               <div class="dmc-meta-row">
                 <span class="dmc-meta">${esc(topRoleName)}${batchName ? ` · ${esc(batchName)}` : ''}</span>
-                ${sbadge(d.status)}
               </div>
+            </div>
+            <div class="dmc-right">
+              ${sbadge(d.status)}
+              <span class="dmc-chev" aria-hidden="true">›</span>
             </div>
           </div>
         </div>`;
