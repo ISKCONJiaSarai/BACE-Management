@@ -27259,9 +27259,9 @@
         { label: 'Needs Attention', sub: '< 40%', count: attLow, total: devotees.length, color: '#EF4444', valKey: 'critical' }
       ];
 
-      // 4. Community Roles & Sadhana Breakdown (matching profile titles & content)
+      // 4. Spiritual Levels (4 Batch Level Categories: Foundation, Development, Advanced, Discipleship)
       let preacherCount = 0, facCount = 0, coordCount = 0;
-      let fixedCount = 0, advancingCount = 0, newIrregCount = 0;
+      let bLvl4 = 0, bLvl3 = 0, bLvl2 = 0, bLvl1 = 0;
       devotees.forEach(d => {
         const rKeys = devoteeRoles(d);
         const isPreacher = rKeys.some(r => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor'].includes(r)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator';
@@ -27269,24 +27269,19 @@
         if (rKeys.includes('facilitator') || d.isFacilitator || d.batchRole === 'Facilitator') facCount++;
         if (rKeys.includes('preaching_coord') || d.batchRole === 'Coordinator') coordCount++;
 
-        const sLog = (DB.sadhana || []).find(s => s.devotee === d.id || s.devotee === d.name);
-        const rnds = Number(d.sadhana?.rounds ?? (sLog ? sLog.rounds : (d.rounds ?? 0)));
-        if (d.status === 'New' || d.status === 'Irregular') {
-          newIrregCount++;
-        } else if (rnds >= 16) {
-          fixedCount++;
-        } else if (rnds >= 1) {
-          advancingCount++;
-        } else {
-          newIrregCount++;
-        }
+        const bObj = d.batch ? batch(d.batch) : null;
+        const bLvl = bObj ? Number(bObj.level || 1) : Number(d.level || 0);
+        if (bLvl >= 4) bLvl4++;
+        else if (bLvl === 3) bLvl3++;
+        else if (bLvl === 2) bLvl2++;
+        else if (bLvl === 1) bLvl1++;
       });
 
       const levelLadder = [
-        { tag: 'Preachers', title: 'Facilitators & Batch Coordinators', count: preacherCount, total: devotees.length, color: '#8B5CF6', badgeBg: 'rgba(139,92,246,0.12)', filterKey: 'role', filterVal: 'leader' },
-        { tag: '16+ Rnd', title: 'Active Fixed Devotees (16+ Rounds)', count: fixedCount, total: devotees.length, color: '#0D9488', badgeBg: 'rgba(13,148,136,0.12)', filterKey: 'rounds', filterVal: '16' },
-        { tag: '1–15', title: 'Advancing Batch Members', count: advancingCount, total: devotees.length, color: '#3B82F6', badgeBg: 'rgba(59,130,246,0.12)', filterKey: 'rounds', filterVal: '8' },
-        { tag: 'New', title: 'New & Irregular Connects', count: newIrregCount, total: devotees.length, color: '#F59E0B', badgeBg: 'rgba(245,158,11,0.12)', filterKey: 'status', filterVal: 'New' }
+        { tag: 'L4', title: 'Level 4 · Discipleship', count: bLvl4, total: devotees.length, color: '#DC2626', badgeBg: 'rgba(220,38,38,0.12)', filterKey: 'level', filterVal: '4' },
+        { tag: 'L3', title: 'Level 3 · Advanced', count: bLvl3, total: devotees.length, color: '#D97706', badgeBg: 'rgba(217,119,6,0.12)', filterKey: 'level', filterVal: '3' },
+        { tag: 'L2', title: 'Level 2 · Development', count: bLvl2, total: devotees.length, color: '#059669', badgeBg: 'rgba(5,150,105,0.12)', filterKey: 'level', filterVal: '2' },
+        { tag: 'L1', title: 'Level 1 · Foundation', count: bLvl1, total: devotees.length, color: '#4F46E5', badgeBg: 'rgba(79,70,229,0.12)', filterKey: 'level', filterVal: '1' }
       ];
 
       // 5. Demographics (College / Coaching / Work)
@@ -27520,8 +27515,10 @@
         if (f.status && d.status !== f.status) return false;
         if (f.gender && d.gender !== f.gender) return false;
         if (f.level) {
-          if (f.level === '0' && (d.level || 0) > 0) return false;
-          if (f.level !== '0' && String(d.level) !== f.level) return false;
+          const bObj = d.batch ? batch(d.batch) : null;
+          const effLevel = bObj ? Number(bObj.level || 1) : Number(d.level || 0);
+          if (f.level === '0' && effLevel > 0) return false;
+          if (f.level !== '0' && String(effLevel) !== f.level) return false;
         }
         if (f.batch) {
           if (f.batch === 'none' && d.batch) return false;
