@@ -22200,6 +22200,72 @@
       from { transform: rotate(-90deg); }
       to { transform: rotate(270deg); }
     }
+    .btp-scrim {
+      position: fixed; inset: 0; z-index: 99999;
+      background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      animation: fadeIn .18s ease;
+    }
+    .btp-card {
+      width: 320px; max-width: 94vw; background: var(--surface);
+      border: 1.5px solid var(--line); border-radius: 24px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25); padding: 18px 20px;
+      color: var(--ink); font-family: var(--f-body);
+    }
+    .btp-title { font-size: 12px; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 12px; }
+    .btp-display { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .btp-box {
+      width: 82px; height: 68px; border-radius: 14px; border: 1.5px solid var(--line);
+      background: var(--paper-2); color: var(--ink); font-family: var(--f-head);
+      font-size: 36px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all .15s ease; user-select: none;
+    }
+    .btp-box.active {
+      background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
+    }
+    .btp-sep { font-size: 34px; font-weight: 800; color: var(--ink-2); line-height: 1; padding-bottom: 4px; }
+    .btp-ampm {
+      display: flex; flex-direction: column; border: 1.5px solid var(--line);
+      border-radius: 12px; overflow: hidden; margin-left: 4px; background: var(--paper-2);
+    }
+    .btp-ampm button {
+      border: none; background: transparent; padding: 8px 11px; font-size: 12.5px;
+      font-weight: 800; color: var(--ink-3); cursor: pointer; transition: all .15s ease;
+    }
+    .btp-ampm button.on { background: var(--accent-soft); color: var(--accent); }
+    .btp-dial {
+      width: 236px; height: 236px; border-radius: 50%; background: var(--paper-2);
+      border: 1.5px solid var(--line-2); position: relative; margin: 18px auto 12px;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .btp-center-dot {
+      position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); z-index: 2;
+    }
+    .btp-hand {
+      position: absolute; left: 50%; top: 50%; width: 2px; height: 84px;
+      background: var(--accent); transform-origin: bottom center;
+      transform: translate(-50%, -100%) rotate(0deg); z-index: 1; pointer-events: none;
+    }
+    .btp-num {
+      position: absolute; width: 36px; height: 36px; margin-left: -18px; margin-top: -18px;
+      border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700; color: var(--ink); z-index: 3; pointer-events: none;
+      transition: background .12s ease, color .12s ease;
+    }
+    .btp-num.on { background: var(--accent); color: #fff; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+    .btp-kb-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 20px 0 14px; }
+    .btp-kb-inp {
+      width: 82px; height: 58px; text-align: center; font-size: 28px; font-weight: 800;
+      font-family: var(--f-head); border-radius: 12px; border: 1.5px solid var(--accent);
+      background: var(--paper-2); color: var(--ink);
+    }
+    .btp-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
+    .btp-kb-btn {
+      width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--paper-2); color: var(--ink-2); display: inline-flex;
+      align-items: center; justify-content: center; cursor: pointer; font-size: 16px;
+    }
   </style>
 <style id="bace-mobile-header-layout">
 @media(max-width:1080px){
@@ -41714,7 +41780,7 @@ label {
         </div>`] : [])
       ];
 
-      return actionBar + tabsBar + `
+      return tabsBar + `
         <div class="card" style="padding:12px 14px;margin-bottom:12px">
           <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin-bottom:8px">Team</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -53699,6 +53765,194 @@ label {
       document.addEventListener('touchcancel', resetPill, { passive: true });
     })();
 
+
+    (function initBaceClockTimePicker() {
+      function parseTimeValue(val) {
+        const raw = String(val || '').trim();
+        let h = 7, m = 0, ampm = 'AM';
+        const m12 = raw.match(/^(\d{1,2})\s*:\s*(\d{2})\s*(am|pm)$/i);
+        const m24 = raw.match(/^(\d{1,2})\s*:\s*(\d{2})$/);
+        if (m12) {
+          h = Math.min(12, Math.max(1, parseInt(m12[1], 10)));
+          m = Math.min(59, Math.max(0, parseInt(m12[2], 10)));
+          ampm = m12[3].toUpperCase();
+        } else if (m24) {
+          let h24 = Math.min(23, Math.max(0, parseInt(m24[1], 10)));
+          m = Math.min(59, Math.max(0, parseInt(m24[2], 10)));
+          ampm = h24 >= 12 ? 'PM' : 'AM';
+          h = h24 % 12 || 12;
+        }
+        return { h, m, ampm };
+      }
+
+      function formatForInput(inputEl, h, m, ampm) {
+        const mm = String(m).padStart(2, '0');
+        if (inputEl && inputEl.type === 'time') {
+          let h24 = h % 12;
+          if (ampm === 'PM') h24 += 12;
+          return `${String(h24).padStart(2, '0')}:${mm}`;
+        }
+        return `${h}:${mm} ${ampm.toLowerCase()}`;
+      }
+
+      window.openBaceTimePicker = function (inputEl, titleText) {
+        if (!inputEl) return;
+        const prev = document.getElementById('bace-time-picker-scrim');
+        if (prev) prev.remove();
+
+        const init = parseTimeValue(inputEl.value);
+        let state = { h: init.h, m: init.m, ampm: init.ampm, mode: 'h', kb: false };
+        const label = titleText || inputEl.closest('.field')?.querySelector('label')?.textContent?.trim() || inputEl.getAttribute('placeholder')?.replace(/^[^\w]+/, '').trim() || 'Select Time';
+
+        const scrim = document.createElement('div');
+        scrim.id = 'bace-time-picker-scrim';
+        scrim.className = 'btp-scrim';
+        document.body.appendChild(scrim);
+
+        function renderPicker() {
+          const hhStr = String(state.h).padStart(2, '0');
+          const mmStr = String(state.m).padStart(2, '0');
+          const angleDeg = state.mode === 'h' ? ((state.h % 12) * 30) : (state.m * 6);
+          const dialNums = state.mode === 'h'
+            ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            : [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+          const numsHtml = dialNums.map((num, idx) => {
+            const rad = ((idx * 30) - 90) * Math.PI / 180;
+            const r = 90;
+            const x = 118 + r * Math.cos(rad);
+            const y = 118 + r * Math.sin(rad);
+            const isSelected = state.mode === 'h' ? (num === state.h) : (num === state.m);
+            const txt = state.mode === 'h' ? String(num) : String(num).padStart(2, '0');
+            return `<div class="btp-num ${isSelected ? 'on' : ''}" style="left:${x}px;top:${y}px">${txt}</div>`;
+          }).join('');
+
+          scrim.innerHTML = `
+            <div class="btp-card" role="dialog" aria-modal="true">
+              <div class="btp-title">${esc(label)}</div>
+              <div class="btp-display">
+                <div class="btp-box ${!state.kb && state.mode === 'h' ? 'active' : ''}" data-btp="mode-h">${hhStr}</div>
+                <span class="btp-sep">:</span>
+                <div class="btp-box ${!state.kb && state.mode === 'm' ? 'active' : ''}" data-btp="mode-m">${mmStr}</div>
+                <div class="btp-ampm">
+                  <button type="button" class="${state.ampm === 'AM' ? 'on' : ''}" data-btp="am">AM</button>
+                  <button type="button" class="${state.ampm === 'PM' ? 'on' : ''}" data-btp="pm">PM</button>
+                </div>
+              </div>
+              ${state.kb ? `
+                <div class="btp-kb-row">
+                  <input type="number" min="1" max="12" id="btp-kb-h" class="btp-kb-inp" value="${state.h}">
+                  <span class="btp-sep">:</span>
+                  <input type="number" min="0" max="59" id="btp-kb-m" class="btp-kb-inp" value="${mmStr}">
+                </div>
+              ` : `
+                <div class="btp-dial" id="btp-dial">
+                  <div class="btp-center-dot"></div>
+                  <div class="btp-hand" style="transform:translate(-50%,-100%) rotate(${angleDeg}deg)"></div>
+                  ${numsHtml}
+                </div>
+              `}
+              <div class="btp-foot">
+                <button type="button" class="btp-kb-btn" data-btp="toggle-kb" title="Switch input mode">${state.kb ? '🕒' : '⌨️'}</button>
+                <div style="display:flex;gap:8px">
+                  <button type="button" class="btn sm" data-btp="cancel">Cancel</button>
+                  <button type="button" class="btn pri sm" data-btp="ok">OK</button>
+                </div>
+              </div>
+            </div>
+          `;
+
+          const dial = scrim.querySelector('#btp-dial');
+          if (dial) {
+            let dragging = false;
+            const updateFromPointer = (ev) => {
+              const rect = dial.getBoundingClientRect();
+              const cx = rect.left + rect.width / 2;
+              const cy = rect.top + rect.height / 2;
+              const dx = ev.clientX - cx;
+              const dy = ev.clientY - cy;
+              let deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+              if (deg < 0) deg += 360;
+              if (state.mode === 'h') {
+                const h = Math.round(deg / 30) % 12 || 12;
+                state.h = h;
+              } else {
+                const m = Math.round(deg / 6) % 60;
+                state.m = m;
+              }
+              renderPicker();
+            };
+            dial.addEventListener('pointerdown', ev => {
+              dragging = true;
+              try { dial.setPointerCapture(ev.pointerId); } catch (e) {}
+              updateFromPointer(ev);
+            });
+            dial.addEventListener('pointermove', ev => { if (dragging) updateFromPointer(ev); });
+            dial.addEventListener('pointerup', () => {
+              if (!dragging) return;
+              dragging = false;
+              if (state.mode === 'h') { state.mode = 'm'; renderPicker(); }
+            });
+          }
+
+          if (state.kb) {
+            const kh = scrim.querySelector('#btp-kb-h');
+            const km = scrim.querySelector('#btp-kb-m');
+            if (kh) kh.addEventListener('input', () => { const v = parseInt(kh.value, 10); if (v >= 1 && v <= 12) state.h = v; });
+            if (km) km.addEventListener('input', () => { const v = parseInt(km.value, 10); if (v >= 0 && v <= 59) state.m = v; });
+          }
+        }
+
+        scrim.addEventListener('click', ev => {
+          if (ev.target === scrim) { scrim.remove(); return; }
+          const btn = ev.target.closest('[data-btp]');
+          if (!btn) return;
+          const act = btn.dataset.btp;
+          if (act === 'mode-h') { state.kb = false; state.mode = 'h'; renderPicker(); }
+          else if (act === 'mode-m') { state.kb = false; state.mode = 'm'; renderPicker(); }
+          else if (act === 'am') { state.ampm = 'AM'; renderPicker(); }
+          else if (act === 'pm') { state.ampm = 'PM'; renderPicker(); }
+          else if (act === 'toggle-kb') { state.kb = !state.kb; renderPicker(); }
+          else if (act === 'cancel') { scrim.remove(); }
+          else if (act === 'ok') {
+            inputEl.value = formatForInput(inputEl, state.h, state.m, state.ampm);
+            inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+            inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+            scrim.remove();
+          }
+        });
+
+        renderPicker();
+      };
+
+      const isTimeInput = (el) => {
+        if (!el || el.tagName !== 'INPUT') return false;
+        if (el.closest('#bace-time-picker-scrim')) return false;
+        if (el.type === 'time') return true;
+        if (el.dataset.timePicker !== undefined) return true;
+        if (el.dataset.act === 'ms-ed-input' && el.dataset.f === 'time') return true;
+        const nm = (el.name || '').toLowerCase();
+        if (nm === 'time' || nm === 'start' || nm === 'end') return true;
+        return false;
+      };
+
+      document.addEventListener('mousedown', e => {
+        const el = e.target;
+        if (isTimeInput(el)) {
+          e.preventDefault();
+          el.blur();
+          window.openBaceTimePicker(el);
+        }
+      });
+      document.addEventListener('click', e => {
+        const el = e.target;
+        if (isTimeInput(el)) {
+          e.preventDefault();
+          el.blur();
+          window.openBaceTimePicker(el);
+        }
+      });
+    })();
 
   </script>
 </body>
