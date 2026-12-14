@@ -8,8 +8,6 @@ dotenv.config();
 loadAppConfig();
 
 const DEPT_DATA = [
-  ['Gita for Life Preaching','Outreach course for working professionals and alumni','📖','#3C4E7A','Preaching','Weekly'],
-  ['Sreshtha IITD Preaching','Campus preaching for IIT Delhi students','🎓','#3C4E7A','Preaching','Weekly'],
   ['Deity Department','Deity wake-up, worship, aarti singing and bhoga offerings','🪔','#C9601B','Worship','Daily'],
   ['Sankirtan Dept. & Inventory','Book distribution, sankirtan events and inventory issue/return','📚','#B8861F','Outreach','Weekly'],
   ['Morning Program','Mangala aarti, japa and Bhagavatam class attendance','🌅','#C4801C','Sadhana','Daily'],
