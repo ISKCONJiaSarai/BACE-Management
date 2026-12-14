@@ -35480,9 +35480,10 @@ label {
       const isDeity = deptKey === 'deity';
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const stats = getDepartmentDevoteeStats(deptKey, repPeriod);
-      const daysCount = repPeriod === 'weekly' ? 7 : 30;
-      const startDate = fmtD(iso(dayOff(-daysCount + 1)));
-      const endDate = fmtD(iso(TODAY));
+      const repDays = getRosterPeriodDates(repPeriod);
+      const daysCount = repDays.length;
+      const startDate = fmtD(repDays[0] || iso(TODAY));
+      const endDate = fmtD(repDays[repDays.length - 1] || iso(TODAY));
 
       const totalAssigned = stats.reduce((acc, d) => acc + d.assigned, 0);
       const totalCompleted = stats.reduce((acc, d) => acc + d.completed, 0);
@@ -35499,7 +35500,7 @@ label {
         durationLabel: 'Duration',
         durationStr: `${startDate} — ${endDate}`,
         badges: [
-          { text: repPeriod === 'weekly' ? 'Weekly (7 Days)' : 'Monthly (30 Days)', class: 'level-badge' },
+          { text: repPeriod === 'weekly' ? 'This Week' : 'This Month', class: 'level-badge' },
           { text: '● Department Seva Roster', class: 'active-badge' }
         ],
         metaItems: [
@@ -35622,13 +35623,28 @@ label {
     }
 
 
+    function getRosterPeriodDates(period = 'weekly') {
+      const todayIso = iso(TODAY);
+      if (period === 'monthly') {
+        const ym = todayIso.slice(0, 7);
+        const [y, m, d] = todayIso.split('-').map(Number);
+        const list = [];
+        for (let day = 1; day <= d; day++) {
+          list.push(`${ym}-${String(day).padStart(2, '0')}`);
+        }
+        return list.length ? list : [todayIso];
+      }
+      // Weekly: current week (Monday to Today)
+      const wk = getWeekDays(TODAY).map(iso).filter(dt => dt <= todayIso);
+      return wk.length ? wk : [todayIso];
+    }
+
     function getDepartmentDevoteeStats(deptKey, period = 'weekly') {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
       const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
-      const daysCount = period === 'weekly' ? 7 : 30;
-      const dayList = Array.from({ length: daysCount }, (_, i) => iso(dayOff(-i)));
+      const dayList = getRosterPeriodDates(period);
 
       const devoteeMap = {};
       (DB.devotees || []).forEach(d => {
@@ -35690,7 +35706,8 @@ label {
       let list = Object.values(devoteeMap).filter(d => (d.assigned > 0 || d.completed > 0 || d.substitutions > 0));
       list.forEach(d => {
         const totalEngaged = d.assigned + d.substitutions;
-        d.rate = totalEngaged > 0 ? Math.round((d.completed / (d.assigned || d.completed || 1)) * 100) : 0;
+        d.totalEngaged = totalEngaged;
+        d.rate = totalEngaged > 0 ? Math.min(100, Math.round((d.completed / totalEngaged) * 100)) : 0;
       });
 
       list.sort((a, b) => b.rate - a.rate || b.completed - a.completed || a.name.localeCompare(b.name));
@@ -36487,7 +36504,7 @@ label {
       });
       const repRate = totalAssigned > 0 ? Math.round((totalDone / totalAssigned) * 100) : 0;
 
-      const repDays = Array.from({ length: reportPeriod === 'weekly' ? 7 : 30 }, (_, di) => iso(dayOff(-di)));
+      const repDays = getRosterPeriodDates(reportPeriod);
       const serviceStats = services.map((s, i) => {
         let sAssigned = 0, sCompleted = 0;
         repDays.forEach(d => {
@@ -36709,22 +36726,22 @@ label {
 
         ctx.font = '600 13px "Inter", -apple-system, sans-serif';
         ctx.fillStyle = '#64748B';
-        const subText = d.completed + ' completed · ' + d.assigned + ' taken · ' + d.rate + '% reliability' + (d.substitutions ? ' · +' + d.substitutions + ' sub' : '');
+        const subText = `${d.completed}/${d.totalEngaged || (d.assigned + d.substitutions)} sevas${d.substitutions ? ` · +${d.substitutions} sub` : ''}`;
         ctx.fillText(subText, pad + 90, rowY + 26);
 
-        const badgeW = 84;
-        const badgeH = 28;
+        const badgeW = 78;
+        const badgeH = 30;
         const badgeX = pad + contentW - 20 - badgeW;
-        const badgeY = rowY + 6;
+        const badgeY = rowY + 5;
         rr(badgeX, badgeY, badgeW, badgeH, 14);
         ctx.fillStyle = d.rate >= 95 ? '#DCFCE7' : (d.rate >= 80 ? '#DBEAFE' : '#FEF3C7');
         ctx.fill();
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 13px "Inter", -apple-system, sans-serif';
+        ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
         ctx.fillStyle = d.rate >= 95 ? '#15803D' : (d.rate >= 80 ? '#1D4ED8' : '#B45309');
-        ctx.fillText(d.completed + ' Sevas', badgeX + badgeW / 2, badgeY + badgeH / 2);
+        ctx.fillText(d.rate + '%', badgeX + badgeW / 2, badgeY + badgeH / 2);
 
         rowY += devRowH;
       });
@@ -37506,11 +37523,11 @@ label {
         <div class="card pad">
           <div class="card-h" style="padding:0 0 12px;border-bottom:1px solid var(--line-2)">
             <h3>📊 Service Completion Reliability</h3>
-            <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'Last 7 Days' : 'Last 30 Days'}</span>
+            <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'This Week' : 'This Month'}</span>
           </div>
           <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
             ${scoredServices.map((s, i) => {
-          const repDays = Array.from({ length: reportPeriod === 'weekly' ? 7 : 30 }, (_, di) => iso(dayOff(-di)));
+          const repDays = getRosterPeriodDates(reportPeriod);
           let sAssigned = 0, sCompleted = 0;
           repDays.forEach(d => {
             const sl = getRosterSlot(roster, d, s.id);
@@ -37549,11 +37566,11 @@ label {
                 <div style="flex:1">
                   <div style="font-weight:600;font-size:13px">${esc(d.name)}</div>
                   <div class="tiny" style="color:var(--ink-3)">
-                    ${d.completed} completed · ${d.assigned} taken · ${d.rate}% reliability
+                    ${d.completed}/${d.totalEngaged || (d.assigned + d.substitutions)} sevas
                     ${d.substitutions ? ` · <span style="color:var(--pri)">+${d.substitutions} sub</span>` : ''}
                   </div>
                 </div>
-                <span class="badge ${d.rate >= 95 ? 'b-green' : (d.rate >= 80 ? 'b-blue' : 'b-amber')}">${d.completed} Sevas</span>
+                <span class="badge ${d.rate >= 95 ? 'b-green' : (d.rate >= 80 ? 'b-blue' : 'b-amber')}" style="font-size:13px;font-weight:800;padding:4px 10px">${d.rate}%</span>
               </div>
             `).join('')}
           </div>
