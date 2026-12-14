@@ -35760,10 +35760,29 @@ label {
     window.filterQuickDevSuggest = function (q, listId, inputId) {
       const box = document.getElementById(listId);
       if (!box) return;
-      const term = (q || '').trim().toLowerCase();
-      if (!term) { box.innerHTML = ''; return; }
+      const raw = (q || '').trim().toLowerCase();
+      if (!raw) { box.innerHTML = ''; return; }
+      const words = raw.split(/\s+/).filter(Boolean);
       const devs = (typeof DB !== 'undefined' && Array.isArray(DB.devotees)) ? DB.devotees : [];
-      const matches = devs.filter(d => (d.name || '').toLowerCase().includes(term)).slice(0, 6);
+      const seen = new Map();
+      for (const d of devs) {
+        const nm = (d && d.name ? String(d.name).trim() : '');
+        if (!nm) continue;
+        const key = nm.toLowerCase().replace(/\s+/g, ' ');
+        const hay = key;
+        if (!words.every(w => hay.includes(w))) continue;
+        const prev = seen.get(key);
+        if (!prev || (prev.status === 'Pending Approval' && d.status !== 'Pending Approval')) {
+          seen.set(key, { name: nm, status: d.status || '' });
+        }
+      }
+      const matches = Array.from(seen.values())
+        .sort((a, b) => {
+          const as = a.name.toLowerCase().startsWith(raw) ? 0 : 1;
+          const bs = b.name.toLowerCase().startsWith(raw) ? 0 : 1;
+          return as - bs || a.name.localeCompare(b.name);
+        })
+        .slice(0, 12);
       if (!matches.length) {
         box.innerHTML = '';
         return;
@@ -44633,14 +44652,42 @@ label {
      </div>
    ` : emptyState('No pending applications', 'All devotee registrations have been reviewed and approved.', '', 'calm'),
           `<button class="btn sm" data-act="open-import-csv">${ic('upload')}Upload database</button>`),
-        Users: section('User accounts', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th>Scope</th><th>Area</th><th>Status</th><th></th></tr></thead><tbody>
-     ${DB.users.map(u => `<tr><td data-l="User"><div class="who">${av(nameOf(u.devotee), 'm')}<div><b>${esc(nameOf(u.devotee))}</b><span>${esc(dv(u.devotee)?.email || '')}</span></div></div></td>
-      <td data-l="Role">${badge((ROLES[u.role]?.emoji || '👤') + ' ' + (ROLES[u.role]?.name || u.role || 'User'), 'saffron')}</td>
-      <td data-l="Scope"><span class="tiny">${esc(ROLES[u.role]?.scope || 'Community access')}</span></td>
-      <td data-l="Area">${esc(u.dept ? (dept(u.dept)?.name || u.dept) : u.batch ? (batch(u.batch)?.name || u.batch) : 'Community-wide')}</td>
+        Users: (() => {
+          const uf = APP.adminUserFilter || (APP.adminUserFilter = { role: '', batch: '' });
+          const userRows = (DB.users || []).filter(u => {
+            const d = dv(u.devotee);
+            const effRole = (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
+            const effBatch = u.batch || d?.batch || '';
+            if (uf.role && effRole !== uf.role) return false;
+            if (uf.batch && effBatch !== uf.batch) return false;
+            return true;
+          });
+          const filterBar = `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line-2);background:var(--surface-2)">
+              <select class="sel sm" style="flex:1;min-width:130px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);font-size:12.5px" onchange="APP.adminUserFilter=APP.adminUserFilter||{};APP.adminUserFilter.role=this.value;render();">
+                <option value="">All Roles</option>
+                ${Object.entries(ROLES).map(([k, r]) => `<option value="${esc(k)}" ${uf.role === k ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+              </select>
+              <select class="sel sm" style="flex:1;min-width:130px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);font-size:12.5px" onchange="APP.adminUserFilter=APP.adminUserFilter||{};APP.adminUserFilter.batch=this.value;render();">
+                <option value="">All Batches</option>
+                ${(DB.batches || []).map(b => `<option value="${esc(b.id)}" ${uf.batch === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+              </select>
+            </div>`;
+          return section('User accounts', filterBar + `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th>Scope</th><th>Area</th><th>Status</th><th></th></tr></thead><tbody>
+     ${userRows.length ? userRows.map(u => {
+       const d = dv(u.devotee);
+       const effRole = (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
+       const effDept = u.dept || d?.dept || '';
+       const effBatch = u.batch || d?.batch || '';
+       return `<tr><td data-l="User"><div class="who">${av(nameOf(u.devotee), 'm')}<div><b>${esc(nameOf(u.devotee))}</b><span>${esc(d?.email || '')}</span></div></div></td>
+      <td data-l="Role">${badge((ROLES[effRole]?.emoji || '👤') + ' ' + (ROLES[effRole]?.name || effRole || 'Devotee'), 'saffron')}</td>
+      <td data-l="Scope"><span class="tiny">${esc(ROLES[effRole]?.scope || 'Community access')}</span></td>
+      <td data-l="Area">${esc(effDept ? (dept(effDept)?.name || effDept) : effBatch ? (batch(effBatch)?.name || effBatch) : 'Community-wide')}</td>
       <td data-l="Status">${badge(u.approvalStatus === 'pending_approval' ? 'Pending' : 'Active', u.approvalStatus === 'pending_approval' ? 'amber' : 'green')}</td>
-      <td><button class="btn sm" data-act="edit-user" data-id="${u.id}">${ic('edit')}Edit</button></td></tr>`).join('')}</tbody></table></div>`,
-          `<button class="btn sm pri" data-act="add-user">${ic('plus')}Add user</button>`),
+      <td><button class="btn sm" data-act="edit-user" data-id="${u.id}">${ic('edit')}Edit</button></td></tr>`;
+     }).join('') : `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--ink-3)">No users match the selected filters</td></tr>`}</tbody></table></div>`,
+            `<button class="btn sm pri" data-act="add-user">${ic('plus')}Add user</button>`);
+        })(),
         Permissions: (() => {
           const MATRIX_ACCESS = {
             directory: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'preaching_coord'],
@@ -45099,7 +45146,14 @@ label {
       if (f.t === 'devsearch') {
         const curName = v ? (dv(v)?.name || v) : '';
         const listId = 'dl_' + f.n + '_' + Math.random().toString(36).slice(2, 6);
-        const devOpts = (DB.devotees || []).filter(x => x && !isHiddenFromDirectory(x) && x.name);
+        const seenNames = new Set();
+        const devOpts = (DB.devotees || []).filter(x => {
+          if (!x || isHiddenFromDirectory(x) || !x.name) return false;
+          const k = String(x.name).trim().toLowerCase().replace(/\s+/g, ' ');
+          if (seenNames.has(k)) return false;
+          seenNames.add(k);
+          return true;
+        });
         return `<div class="field"><label>${esc(f.l)}</label><input type="text" name="${f.n}" value="${esc(curName)}" list="${listId}" placeholder="${esc(f.ph || 'Type devotee name…')}" autocomplete="off"><datalist id="${listId}">${devOpts.map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
       }
       if (f.t === 'select') return `<div class="field"><label>${esc(f.l)}</label><select name="${f.n}">${f.rawHtml || (f.opts || []).map(o => {
@@ -52948,10 +53002,24 @@ label {
         FLD('batch', 'Batch (for coordinators)', 'select', { opts: [['', '—'], ...DB.batches.map(b => [b.id, b.name])], half: 1 })], 'save-user', {}); break;
         case 'edit-user': stop(); {
           const u = DB.users.find(x => x.id === id);
-          openForm('Edit user', [FLD('devotee', 'Devotee', 'select', { v: u.devotee, opts: DB.devotees.map(d => [d.id, d.name]) }),
-          FLD('role', 'Role', 'select', { v: u.role, opts: Object.entries(ROLES).map(([k, r]) => [k, r.name]) }),
-          FLD('dept', 'Department', 'select', { v: u.dept || '', opts: [['', '—'], ...DB.departments.map(d => [d.id, d.name])], half: 1 }),
-          FLD('batch', 'Batch', 'select', { v: u.batch || '', opts: [['', '—'], ...DB.batches.map(b => [b.id, b.name])], half: 1 })], 'save-user', { id }); break
+          if (!u) break;
+          const d = dv(u.devotee);
+          const effRole = (d && ROLES[d.role]) ? d.role : (ROLES[u.role] ? u.role : 'devotee');
+          const effDept = (d && d.dept) || u.dept || '';
+          const effBatch = (d && d.batch) || u.batch || '';
+          const devOpts = [];
+          const seenDevNames = new Set();
+          (DB.devotees || []).forEach(x => {
+            if (!x || !x.name) return;
+            const k = x.name.trim().toLowerCase();
+            if (seenDevNames.has(k) && x.id !== u.devotee) return;
+            seenDevNames.add(k);
+            devOpts.push([x.id, x.name]);
+          });
+          openForm('Edit user', [FLD('devotee', 'Devotee', 'select', { v: u.devotee, opts: devOpts }),
+          FLD('role', 'Role', 'select', { v: effRole, opts: Object.entries(ROLES).map(([k, r]) => [k, r.name]) }),
+          FLD('dept', 'Department', 'select', { v: effDept, opts: [['', '—'], ...DB.departments.map(dp => [dp.id, dp.name])], half: 1 }),
+          FLD('batch', 'Batch', 'select', { v: effBatch, opts: [['', '—'], ...DB.batches.map(b => [b.id, b.name])], half: 1 })], 'save-user', { id }); break
         }
         case 'save-user': {
           const v = collect(), ctx = APP.modal.ctx;
@@ -52959,13 +53027,17 @@ label {
           if (ctx.id) Object.assign(DB.users.find(x => x.id === ctx.id), data);
           else DB.users.push({ id: uid('u'), ...data });
           const targetDev = dv(v.devotee);
-          if (targetDev) targetDev.role = v.role;
+          if (targetDev) {
+            targetDev.role = v.role;
+            targetDev.dept = v.dept || '';
+            targetDev.batch = v.batch || '';
+          }
           const tok = localStorage.getItem('bace_token');
           if (tok && v.devotee) {
             fetch('/api/devotees/' + encodeURIComponent(v.devotee) + '/assign-role', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
-              body: JSON.stringify({ role: v.role, roles: [v.role] })
+              body: JSON.stringify({ role: v.role, roles: [v.role], dept: v.dept || null, batch: v.batch || null })
             }).then(r => r.json()).then(res => {
               if (res && res.success) toast('Role synced to MongoDB', '✅');
             }).catch(err => console.warn('Role sync notice:', err.message));
