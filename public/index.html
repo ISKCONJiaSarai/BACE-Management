@@ -29,6 +29,7 @@
     rel="stylesheet">
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <style>
     :root {
       color-scheme: light;
@@ -27460,13 +27461,12 @@
       </div>
     </div>
 
-    <div style="margin-top:14px;padding:11px 15px;background:var(--surface);border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-      <div style="font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px">
-        <span>💡</span>
-        <span>Click any bar or chart metric to filter devotees</span>
-      </div>
-      <button class="btn sm" data-act="tab" data-k="devoteeView" data-v="list" style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:4px 10px">
+    <div style="margin-top:14px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;justify-content:flex-end;gap:8px">
+      <button class="btn sm" data-act="tab" data-k="devoteeView" data-v="list" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:6px 12px">
         ${ic('people')} Directory
+      </button>
+      <button type="button" class="btn sm pri" data-act="capture-devotee-stats" title="Create & share high-res stats screenshot" aria-label="Share stats screenshot" style="display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;min-width:36px">
+        📷
       </button>
     </div>`;
     }
@@ -27643,11 +27643,26 @@
       </div>
       ${quickChipsHtml}
     </div>
-    ${(f.roundsBucket || f.residenceBucket || f.orgBucket) ? `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 14px;background:var(--accent-soft);border:1px solid rgba(255,102,0,0.2);border-radius:10px;font-size:12.5px;color:var(--ink)">
-        <span>🎯 Active Dashboard Filter: <b>${esc(f.roundsBucket ? (f.roundsBucket === '16' ? '16+ Rounds Fixed' : (f.roundsBucket === '0' ? '0 / Exploring Rounds' : f.roundsBucket + '–' + (Number(f.roundsBucket) === 8 ? '15' : Number(f.roundsBucket) === 4 ? '7' : '3') + ' Rounds')) : (f.residenceBucket || f.orgBucket))}</b> (${rows.length} devotees matching)</span>
-        <button class="btn sm" data-act="clear-dev-filters" style="padding:2px 8px;font-size:11.5px;color:var(--danger);background:rgba(220,53,69,0.08);border-color:rgba(220,53,69,0.25)">✕ Clear Filter</button>
-      </div>` : ''}`;
+    ${(() => {
+      const lvlNames = { '1': 'Level 1 · Foundation', '2': 'Level 2 · Development', '3': 'Level 3 · Advanced', '4': 'Level 4 · Discipleship', '0': 'Unassigned Level' };
+      const attNames = { high: 'Attendance ≥80%', mid: 'Attendance 50–79%', low: 'Attendance <50%', critical: 'Attendance <30%' };
+      const activeParts = [];
+      if (f.roundsBucket) activeParts.push(f.roundsBucket === '16' ? '16+ Rounds Fixed' : (f.roundsBucket === '0' ? '0 / Exploring Rounds' : f.roundsBucket + '–' + (Number(f.roundsBucket) === 8 ? '15' : Number(f.roundsBucket) === 4 ? '7' : '3') + ' Rounds'));
+      if (f.residenceBucket) activeParts.push(f.residenceBucket);
+      if (f.orgBucket) activeParts.push(f.orgBucket);
+      if (f.level) activeParts.push(lvlNames[f.level] || ('Level ' + f.level));
+      if (f.role === 'leader') activeParts.push('Preachers & Leaders');
+      else if (f.role) activeParts.push(ROLES[f.role]?.name || f.role);
+      if (f.dept) activeParts.push(f.dept === 'none' ? 'Unassigned Seva' : (dept(f.dept)?.name || f.dept));
+      if (f.attendance) activeParts.push(attNames[f.attendance] || f.attendance);
+      if (f.status) activeParts.push('Status: ' + f.status);
+      if (f.batch) activeParts.push('Batch: ' + (f.batch === 'none' ? 'No batch' : (batch(f.batch)?.name || f.batch)));
+      if (!activeParts.length) return '';
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:7px 12px;background:var(--accent-soft);border:1px solid rgba(255,102,0,0.22);border-radius:10px;font-size:12px;color:var(--ink)">
+        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎯 <b>${esc(activeParts.join(' · '))}</b> (${rows.length})</span>
+        <button type="button" class="btn sm" data-act="clear-dev-filters" style="flex-shrink:0;padding:3px 9px;font-size:11.5px;color:var(--danger);background:rgba(220,53,69,0.08);border-color:rgba(220,53,69,0.28);font-weight:700">✕ Remove Filter</button>
+      </div>`;
+    })()}`;
 
       const colSelect = (key, currentVal, opts, defaultLabel, isSort = false) => {
         const isFiltered = !!currentVal && currentVal !== 'name_asc';
@@ -45056,6 +45071,7 @@ label {
       if (m === 'morning-import-preview') return morningImportPreviewModal();
       if (m === 'morning-cell-edit') return morningCellEditModal();
       if (m === 'share-chart-choice') return shareChartChoiceModal();
+      if (m === 'devotee-stats-photo') return devoteeStatsPhotoModal();
       if (m.kind === 'devotee-photo-picker') return devoteePhotoPickerModal(m.id);
       if (typeof m === 'string') return '';
       if (m.kind === 'activity') return activityModal(m.id);
@@ -45125,6 +45141,121 @@ label {
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
+    }
+
+    function devoteeStatsPhotoModal() {
+      const data = APP.devoteeStatsShare || {};
+      const urls = data.urls || [];
+      return `<div class="scrim"><div class="modal wide" data-stop="1" style="max-width:480px">
+        <div class="modal-h">
+          <div><h2 style="font-size:17px">Community Stats Screenshot</h2><div class="tiny">${urls.length > 1 ? '2 HD mobile pages ready to share together' : 'HD mobile view ready to share'}</div></div>
+          <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
+        </div>
+        <div class="modal-b" style="display:flex;flex-direction:column;gap:12px;max-height:66vh;overflow-y:auto;background:var(--paper-2);padding:12px">
+          ${urls.map((u, i) => `<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff">
+            ${urls.length > 1 ? `<div class="tiny" style="padding:5px 10px;background:#f8f6fc;border-bottom:1px solid #e5e0f2;font-weight:700;color:#45218B">Page ${i + 1} of ${urls.length}</div>` : ''}
+            <img src="${u}" alt="Stats Page ${i + 1}" style="width:100%;display:block">
+          </div>`).join('')}
+        </div>
+        <div class="modal-f">
+          <button type="button" class="btn" data-act="download-devotee-stats">${ic('download')} Download</button>
+          <button type="button" class="btn btn-whatsapp" data-act="whatsapp-devotee-stats">${waIcon(16)} Share to WhatsApp</button>
+        </div>
+      </div></div>`;
+    }
+
+    async function ensureHtml2Canvas() {
+      if (typeof window.html2canvas === 'function') return window.html2canvas;
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+      return window.html2canvas;
+    }
+
+    async function captureDevoteeStatsScreenshot() {
+      const kpiEl = document.querySelector('.dev-kpi-row');
+      const gridEl = document.querySelector('.dev-dash-grid');
+      if (!kpiEl || !gridEl) { toast('Open Analytics view first', '⚠️'); return; }
+      toast('Generating HD mobile screenshot...', '📷');
+      try {
+        const h2c = await ensureHtml2Canvas();
+        const buildPage = async (contentNodes, pageLabel) => {
+          const host = document.createElement('div');
+          host.setAttribute('data-theme', 'light');
+          host.style.cssText = 'position:fixed;left:-9999px;top:0;width:410px;background:#F3F0FA;color:#21163F;padding:14px;font-family:Manrope,sans-serif;box-sizing:border-box;z-index:-1;';
+          const hdr = document.createElement('div');
+          hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1.5px solid rgba(69,33,139,0.14);';
+          hdr.innerHTML = `<div><div style="font-size:14px;font-weight:800;color:#21163F">ISKCON BACE — Jia Sarai</div><div style="font-size:11px;color:#716A82;font-weight:600">Community Analytics · ${fmtD(iso(TODAY))}${pageLabel ? ' · ' + pageLabel : ''}</div></div><div style="font-size:18px">📊</div>`;
+          host.appendChild(hdr);
+          contentNodes.forEach(n => host.appendChild(n));
+          document.body.appendChild(host);
+          const canvas = await h2c(host, { scale: 3, backgroundColor: '#F3F0FA', useCORS: true, logging: false });
+          document.body.removeChild(host);
+          return canvas;
+        };
+
+        const cards = Array.from(gridEl.children);
+        const kpiClone = kpiEl.cloneNode(true);
+        kpiClone.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;';
+
+        const g1 = document.createElement('div');
+        g1.className = 'dev-dash-grid';
+        g1.style.cssText = 'display:grid;grid-template-columns:1fr;gap:10px;';
+        cards.slice(0, 3).forEach(c => g1.appendChild(c.cloneNode(true)));
+
+        const g2 = document.createElement('div');
+        g2.className = 'dev-dash-grid';
+        g2.style.cssText = 'display:grid;grid-template-columns:1fr;gap:10px;';
+        cards.slice(3).forEach(c => g2.appendChild(c.cloneNode(true)));
+
+        const c1 = await buildPage([kpiClone, g1], 'Page 1/2');
+        const c2 = await buildPage([g2], 'Page 2/2');
+        const canvases = [c1, c2];
+        APP.devoteeStatsShare = {
+          canvases,
+          urls: canvases.map(c => c.toDataURL('image/png'))
+        };
+        APP.modal = 'devotee-stats-photo';
+        render();
+      } catch (err) {
+        console.error('Stats screenshot error:', err);
+        toast('Could not capture stats screenshot', '⚠️');
+      }
+    }
+
+    async function shareDevoteeStatsPages() {
+      const canvases = APP.devoteeStatsShare?.canvases || [];
+      if (!canvases.length) return;
+      const files = [];
+      for (let i = 0; i < canvases.length; i++) {
+        const blob = await new Promise(r => canvases[i].toBlob(r, 'image/png'));
+        if (blob) files.push(new File([blob], `bace_community_stats_p${i + 1}_${iso(TODAY)}.png`, { type: 'image/png' }));
+      }
+      if (!files.length) return;
+      const title = `ISKCON BACE Community Stats (${fmtD(iso(TODAY))})`;
+      try {
+        if (navigator.canShare && navigator.canShare({ files })) {
+          await navigator.share({ files, title, text: title });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+      // Desktop fallback: download all pages & open WhatsApp
+      files.forEach((f, idx) => {
+        const a = document.createElement('a');
+        a.download = f.name;
+        a.href = APP.devoteeStatsShare.urls[idx];
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      });
+      toast(`Downloaded ${files.length} HD stats images — attach in WhatsApp`, '📥');
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(title)}`, '_blank');
     }
 
     function shareChartChoiceModal() {
@@ -46285,6 +46416,21 @@ label {
           updateMultiSelectUI(t.dataset.name);
           break
         }
+        case 'capture-devotee-stats': stop(); captureDevoteeStatsScreenshot(); break;
+        case 'whatsapp-devotee-stats': stop(); shareDevoteeStatsPages(); break;
+        case 'download-devotee-stats': stop(); {
+          const urls = APP.devoteeStatsShare?.urls || [];
+          urls.forEach((u, idx) => {
+            const a = document.createElement('a');
+            a.download = `bace_community_stats_p${idx + 1}_${iso(TODAY)}.png`;
+            a.href = u;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          });
+          toast('Stats screenshots downloaded', '📥');
+          break;
+        }
         case 'dash-filter-devotees': {
           stop();
           const fKey = t.dataset.filterKey;
@@ -46311,6 +46457,10 @@ label {
             APP.filters.dev.dept = fVal;
           } else if (fKey === 'org') {
             APP.filters.dev.orgBucket = fVal;
+          } else if (fKey === 'role') {
+            APP.filters.dev.role = fVal;
+          } else if (fKey === 'status') {
+            APP.filters.dev.status = fVal;
           } else if (fKey === 'q') {
             APP.filters.dev.q = fVal;
           }
