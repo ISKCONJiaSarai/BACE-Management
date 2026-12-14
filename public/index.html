@@ -25851,11 +25851,13 @@
                   id: targetId || ('d_' + Date.now()),
                   status: 'Pending Approval'
                 });
+                d._suggestedMatchId = item.suggestedMatch?.id || item.suggestedMatch?._id || '';
                 DB.devotees.unshift(d);
                 addedAny = true;
               } else {
                 Object.assign(d, normalizeDevotee({ ...d, ...item.devotee }));
                 if (targetId) d.id = targetId;
+                d._suggestedMatchId = item.suggestedMatch?.id || item.suggestedMatch?._id || d._suggestedMatchId || '';
                 if (d.status !== 'Pending Approval') {
                   d.status = 'Pending Approval';
                   addedAny = true;
@@ -44309,13 +44311,41 @@ label {
       const tab = APP.tab.admin || savedAdminTab || (pendingDevs.length > 0 ? 'Approvals' : 'Users');
       APP.tab.admin = tab;
       const modules = ['directory', 'management', 'manage_departments', 'assign', 'preaching', 'manage_batches', 'inventory', 'reports', 'admin'];
+      const scorePendingNameMatch = (nameA, nameB) => {
+        const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        const a = norm(nameA), b = norm(nameB);
+        if (!a || !b) return 0;
+        if (a === b) return 1;
+        let score = 0;
+        if (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a))) score = Math.max(score, 0.86);
+        const tokA = a.split(' ').filter(Boolean), tokB = b.split(' ').filter(Boolean);
+        if (tokA.length && tokB.length) {
+          const setB = new Set(tokB);
+          const shared = tokA.filter(t => setB.has(t)).length;
+          if (shared > 0) {
+            const jaccard = shared / new Set([...tokA, ...tokB]).size;
+            const overlapMin = shared / Math.min(tokA.length, tokB.length);
+            score = Math.max(score, jaccard * 0.65 + overlapMin * 0.3);
+          }
+        }
+        return score;
+      };
+      const existingNonPending = DB.devotees.filter(x => x.status !== 'Pending Approval');
       const body = {
         Approvals: section('Devotee applications awaiting approval', pendingDevs.length ? `
      <div style="margin-bottom:14px;font-size:13px;color:var(--ink-2)">
        The following devotees have submitted their profile and require <b>Area Leader approval</b> before they can log in to the BACE system.
      </div>
      <div class="grid g2" style="gap:16px">
-       ${pendingDevs.map(d => `
+       ${pendingDevs.map(d => {
+         const scoredMatches = existingNonPending
+           .filter(ex => ex.id !== d.id)
+           .map(ex => ({ ex, score: scorePendingNameMatch(d.name, ex.name) }))
+           .sort((a, b) => b.score - a.score || (a.ex.name || '').localeCompare(b.ex.name || ''));
+         const serverMatch = d._suggestedMatchId ? existingNonPending.find(ex => ex.id === d._suggestedMatchId || ex.customId === d._suggestedMatchId || ex._id === d._suggestedMatchId) : null;
+         const topClientMatch = scoredMatches[0] && scoredMatches[0].score >= 0.55 ? scoredMatches[0].ex : null;
+         const bestMatch = serverMatch || topClientMatch;
+         return `
          <div class="card pad" style="border:1px solid var(--line);border-radius:16px;background:var(--paper-card);box-shadow:var(--sh-1);display:flex;flex-direction:column;justify-content:space-between">
            <div>
              <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:12px">
@@ -44326,16 +44356,33 @@ label {
                  <div style="margin-top:5px">${badge('Pending Approval', 'amber')} ${d.org ? badge(d.org, 'saffron') : ''}</div>
                </div>
              </div>
-             <div class="list" style="border:1px solid var(--line);border-radius:10px;font-size:12.5px;margin-bottom:14px">
+             <div class="list" style="border:1px solid var(--line);border-radius:10px;font-size:12.5px;margin-bottom:12px">
                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Highest Education</span><b>${esc(d.highestEducation || d.org || 'Not specified')}</b></div>
                 <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Present Studies / Job</span><b>${esc(d.presentStudiesOrJob || d.occupation || 'Not specified')}</b></div>
                 <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Date of Birth</span><b>${d.dob ? fmtD(d.dob) : 'Not specified'}</b></div>
-                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Current Address</span><b>${esc(d.address || 'Not specified')}</b></div>
+                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Residence</span><b>${esc(d.residence || 'Not specified')}</b></div>
+                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Permanent Address</span><b>${esc(d.address || 'Not specified')}</b></div>
                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Sadhana Rounds</span><b>${d.sadhana?.rounds || 0} rounds daily</b></div>
-               <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Swabhav / Nature</span><b>${esc(d.swabhav?.nature || 'Not assessed')}</b></div>
+               ${d.morningStandardTime ? `<div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Morning Time</span><b>${esc(d.morningStandardTime)}</b></div>` : ''}
                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Personal Skills</span><b>${esc(Array.isArray(d.skills) ? d.skills.join(', ') : d.skills || 'None')}</b></div>
-               <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Availability</span><b>${esc(d.availability || 'Weekends')}</b></div>
                <div class="li" style="padding:6px 10px"><span class="grow" style="color:var(--ink-3)">Emergency Contact</span><b>${esc(d.emergency || 'None')}</b></div>
+             </div>
+             <div style="margin-bottom:12px;padding:10px;border-radius:10px;background:var(--paper-warm,#f8f6f2);border:1px solid var(--line)">
+               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                 <span class="tiny" style="font-weight:700;color:var(--ink-2)">Link to existing profile</span>
+                 ${bestMatch ? `<span class="tiny" style="font-weight:700;color:#b45309;background:#fef3c7;padding:2px 8px;border-radius:999px">Match: ${esc(bestMatch.name)}</span>` : `<span class="tiny" style="color:var(--ink-3)">No close match</span>`}
+               </div>
+               <select class="inp" data-link-select="${esc(d.id)}" style="width:100%;font-size:13px;padding:8px 10px">
+                 <option value="">Create new profile (don't link)</option>
+                 ${scoredMatches.map(({ ex, score }) => {
+                   const bName = ex.batch ? (batch(ex.batch)?.name || '') : '';
+                   const tag = score >= 0.55 ? ' ★' : '';
+                   const label = `${ex.name}${bName ? ' · ' + bName : ''}${ex.phone ? ' · ' + ex.phone : ''}${tag}`;
+                   const sel = bestMatch && bestMatch.id === ex.id ? 'selected' : '';
+                   return `<option value="${esc(ex.id)}" ${sel}>${esc(label)}</option>`;
+                 }).join('')}
+               </select>
+               <div class="tiny" style="color:var(--ink-3);margin-top:5px">If linked, the profile name will be saved as <b>${esc(d.name)}</b>.</div>
              </div>
            </div>
            <div style="display:flex;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px">
@@ -44347,7 +44394,7 @@ label {
              </button>
            </div>
          </div>
-       `).join('')}
+       `; }).join('')}
      </div>
    ` : emptyState('No pending applications', 'All devotee registrations have been reviewed and approved.', '', 'calm'),
           `<button class="btn sm" data-act="open-import-csv">${ic('upload')}Upload database</button>`),
@@ -47759,25 +47806,53 @@ label {
       const token = localStorage.getItem('bace_token');
       const d = dv(id) || DB.devotees.find(x => x.id === id || x.customId === id);
       const name = d ? d.name : 'Devotee';
+      const linkSel = document.querySelector(`[data-link-select="${id}"]`);
+      const linkToDevoteeId = linkSel ? String(linkSel.value || '').trim() : '';
       try {
-        toast(`Approving ${name}...`, '⏳');
+        toast(linkToDevoteeId ? `Linking & approving ${name}...` : `Approving ${name}...`, '⏳');
+        let resData = null;
         if (token) {
           const res = await fetch(`/api/auth/approve-devotee/${id}`, {
             method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + token }
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({
+              linkToDevoteeId: linkToDevoteeId || undefined,
+              exactName: d?.name || undefined
+            })
           });
-          const data = await res.json();
-          if (!res.ok || !data.success) throw new Error(data.message || 'Approval failed on server');
+          resData = await res.json();
+          if (!res.ok || !resData.success) throw new Error(resData.message || 'Approval failed on server');
         }
-        if (d) {
-          d.status = 'Active';
+        if (linkToDevoteeId) {
+          const target = dv(linkToDevoteeId) || DB.devotees.find(x => x.id === linkToDevoteeId || x.customId === linkToDevoteeId);
+          if (resData?.devotee) {
+            const normTarget = normalizeDevotee(resData.devotee);
+            if (target) {
+              Object.assign(target, normTarget);
+            } else {
+              DB.devotees.unshift(normTarget);
+            }
+          } else if (target) {
+            target.name = name;
+            target.status = 'Active';
+          }
+          if (d && (!target || d.id !== target.id)) {
+            DB.devotees = DB.devotees.filter(x => x.id !== d.id);
+          }
+          const u = DB.users.find(x => x.devotee === id || x.id === id);
+          if (u) {
+            u.approvalStatus = 'approved';
+            if (target || resData?.devotee) u.devotee = (target?.id || resData.devotee.customId || resData.devotee._id);
+          }
+          logAudit('Devotee Linked & Approved', `${name} linked to existing profile and approved`);
+          toast(`${name} linked to existing profile & approved!`, '✅');
+        } else {
+          if (d) d.status = 'Active';
+          const u = DB.users.find(x => x.devotee === id || x.id === id);
+          if (u) u.approvalStatus = 'approved';
+          logAudit('Devotee Approved', `${name} approved by Area Leader`);
+          toast(`${name} approved successfully! They can now log in.`, '✅');
         }
-        const u = DB.users.find(x => x.devotee === id || x.id === id);
-        if (u) {
-          u.approvalStatus = 'approved';
-        }
-        logAudit('Devotee Approved', `${name} approved by Area Leader`);
-        toast(`${name} approved successfully! They can now log in.`, '✅');
         render();
       } catch (err) {
         console.error(err);

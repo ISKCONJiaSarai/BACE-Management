@@ -605,6 +605,54 @@ router.post('/complete-profile', protect, async (req, res) => {
 });
 
 /**
+ * Compute name similarity score (0..1) between two devotee names.
+ */
+function scoreDevoteeNameMatch(nameA, nameB) {
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const a = norm(nameA);
+  const b = norm(nameB);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+
+  let score = 0;
+  if (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a))) {
+    score = Math.max(score, 0.86);
+  }
+
+  const tokA = a.split(' ').filter(Boolean);
+  const tokB = b.split(' ').filter(Boolean);
+  if (tokA.length && tokB.length) {
+    const setB = new Set(tokB);
+    let shared = 0;
+    for (const t of tokA) {
+      if (setB.has(t)) shared++;
+    }
+    if (shared > 0) {
+      const jaccard = shared / new Set([...tokA, ...tokB]).size;
+      const overlapMin = shared / Math.min(tokA.length, tokB.length);
+      score = Math.max(score, jaccard * 0.65 + overlapMin * 0.3);
+    }
+  }
+
+  // Levenshtein similarity on full normalized strings
+  const m = a.length, n = b.length;
+  if (m <= 60 && n <= 60) {
+    const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      }
+    }
+    const lev = 1 - dp[m][n] / Math.max(m, n);
+    score = Math.max(score, lev);
+  }
+
+  return Number(score.toFixed(3));
+}
+
+/**
  * @route   GET /api/auth/pending-approvals
  * @desc    Get all devotees awaiting Area Leader approval
  * @access  Private (Admin / Area Leader)
@@ -620,24 +668,59 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
       status: 'Pending Approval'
     }).sort({ createdAt: -1 });
 
+    // Existing non-pending devotees for name-similarity matching
+    const existingDevotees = await Devotee.find({
+      status: { $ne: 'Pending Approval' }
+    }).select('_id customId name email phone batch dept batchRole appointment status').lean();
+
+    const attachMatches = (devName, currentDevId) => {
+      if (!devName) return { suggestedMatch: null, similarMatches: [] };
+      const scored = [];
+      for (const ex of existingDevotees) {
+        if (currentDevId && String(ex._id) === String(currentDevId)) continue;
+        const score = scoreDevoteeNameMatch(devName, ex.name);
+        if (score >= 0.45) {
+          scored.push({
+            id: ex.customId || String(ex._id),
+            _id: String(ex._id),
+            name: ex.name,
+            email: ex.email || '',
+            phone: ex.phone || '',
+            batch: ex.batch ? String(ex.batch) : '',
+            score
+          });
+        }
+      }
+      scored.sort((a, b) => b.score - a.score);
+      const top = scored.slice(0, 5);
+      const best = top[0] && top[0].score >= 0.55 ? top[0] : null;
+      return { suggestedMatch: best, similarMatches: top };
+    };
+
     const seenDevoteeIds = new Set(pendingUsers.map(u => u.devotee?._id?.toString()).filter(Boolean));
     const seenEmails = new Set(pendingUsers.map(u => (u.email || u.devotee?.email || '').toLowerCase().trim()).filter(Boolean));
 
-    const results = pendingUsers.map(u => ({
-      userId: u._id,
-      username: u.username,
-      email: u.email,
-      avatar: u.avatar,
-      approvalStatus: u.approvalStatus,
-      createdAt: u.createdAt,
-      devotee: u.devotee
-    }));
+    const results = pendingUsers.map(u => {
+      const devName = u.devotee?.name || u.username;
+      const matches = attachMatches(devName, u.devotee?._id);
+      return {
+        userId: u._id,
+        username: u.username,
+        email: u.email,
+        avatar: u.avatar,
+        approvalStatus: u.approvalStatus,
+        createdAt: u.createdAt,
+        devotee: u.devotee,
+        ...matches
+      };
+    });
 
     // Add any devotee records with status Pending Approval that aren't already represented
     for (const d of pendingDevotees) {
       const devIdStr = d._id?.toString();
       const devEmail = (d.email || '').toLowerCase().trim();
       if (!seenDevoteeIds.has(devIdStr) && (!devEmail || !seenEmails.has(devEmail))) {
+        const matches = attachMatches(d.name, devIdStr);
         results.push({
           userId: null,
           username: d.email?.split('@')[0] || d.name,
@@ -645,7 +728,8 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
           avatar: '',
           approvalStatus: 'pending_approval',
           createdAt: d.createdAt,
-          devotee: d
+          devotee: d,
+          ...matches
         });
       }
     }
@@ -662,15 +746,15 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
 
 /**
  * @route   POST /api/auth/approve-devotee/:id
- * @desc    Approve a pending devotee (by devotee ID or user ID)
+ * @desc    Approve a pending devotee (by devotee ID or user ID), optionally linking to an existing profile
  * @access  Private (Admin / Area Leader)
  */
 router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (req, res) => {
   try {
     const targetId = req.params.id;
-    const { batch, dept, role } = req.body;
+    const { batch, dept, role, linkToDevoteeId, exactName } = req.body || {};
 
-    // Find devotee by _id or customId
+    // Find pending devotee by _id or customId
     let devotee = await Devotee.findOne({
       $or: [
         { _id: targetId.match(/^[0-9a-fA-F]{24}$/) ? targetId : null },
@@ -694,7 +778,63 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       return res.status(404).json({ success: false, message: 'Devotee / User not found' });
     }
 
+    let mergedFromId = null;
+
+    // Optional: Link & merge into an existing devotee profile in the database
+    if (linkToDevoteeId && String(linkToDevoteeId).trim() && String(linkToDevoteeId) !== 'new') {
+      const linkStr = String(linkToDevoteeId).trim();
+      const existingTarget = await Devotee.findOne({
+        $or: [
+          { _id: linkStr.match(/^[0-9a-fA-F]{24}$/) ? linkStr : null },
+          { customId: linkStr }
+        ].filter(x => Object.values(x)[0] !== null)
+      });
+
+      if (!existingTarget) {
+        return res.status(404).json({ success: false, message: 'Selected existing devotee profile not found' });
+      }
+
+      if (!devotee || existingTarget._id.toString() !== devotee._id.toString()) {
+        const pendingDoc = devotee;
+        const chosenName = (exactName || pendingDoc?.name || existingTarget.name || '').trim();
+        if (chosenName) existingTarget.name = chosenName;
+        existingTarget.status = 'Active';
+
+        if (pendingDoc) {
+          if (pendingDoc.email) existingTarget.email = pendingDoc.email;
+          if (pendingDoc.phone) existingTarget.phone = pendingDoc.phone;
+          if (pendingDoc.gender) existingTarget.gender = pendingDoc.gender;
+          if (pendingDoc.dob) existingTarget.dob = pendingDoc.dob;
+          if (pendingDoc.address) existingTarget.address = pendingDoc.address;
+          if (pendingDoc.residence) existingTarget.residence = pendingDoc.residence;
+          if (pendingDoc.emergency) existingTarget.emergency = pendingDoc.emergency;
+          if (pendingDoc.demographicCategory) existingTarget.demographicCategory = pendingDoc.demographicCategory;
+          if (pendingDoc.org) existingTarget.org = pendingDoc.org;
+          if (pendingDoc.occupation) existingTarget.occupation = pendingDoc.occupation;
+          if (pendingDoc.highestEducation) existingTarget.highestEducation = pendingDoc.highestEducation;
+          if (pendingDoc.presentStudiesOrJob) existingTarget.presentStudiesOrJob = pendingDoc.presentStudiesOrJob;
+          if (pendingDoc.morningStandardTime) existingTarget.morningStandardTime = pendingDoc.morningStandardTime;
+          if (Array.isArray(pendingDoc.skills) && pendingDoc.skills.length) existingTarget.skills = pendingDoc.skills;
+          if (pendingDoc.sadhana && typeof pendingDoc.sadhana.rounds === 'number' && pendingDoc.sadhana.rounds > 0) {
+            if (!existingTarget.sadhana) existingTarget.sadhana = {};
+            existingTarget.sadhana.rounds = pendingDoc.sadhana.rounds;
+            existingTarget.sadhana.lastReported = new Date();
+          }
+          mergedFromId = pendingDoc.customId || pendingDoc._id.toString();
+        }
+
+        devotee = existingTarget;
+
+        if (pendingDoc && pendingDoc._id.toString() !== existingTarget._id.toString()) {
+          await Devotee.deleteOne({ _id: pendingDoc._id });
+        }
+      }
+    }
+
     if (devotee) {
+      if (exactName && String(exactName).trim()) {
+        devotee.name = String(exactName).trim();
+      }
       devotee.status = 'Active';
       if (batch) {
         if (mongoose.Types.ObjectId.isValid(batch)) {
@@ -722,11 +862,25 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     }
 
     if (user) {
+      if (devotee) user.devotee = devotee._id;
       user.approvalStatus = 'approved';
       user.profileCompleted = true;
       user.approvedBy = req.user._id;
       user.approvedAt = new Date();
-      if (role) user.role = role;
+      if (role) {
+        user.role = role;
+      } else if (devotee && user.role === 'devotee') {
+        const appt = (devotee.appointment || '').toLowerCase();
+        const bRole = (devotee.batchRole || '').toLowerCase();
+        if (appt.includes('area leader')) user.role = 'area_leader';
+        else if (appt.includes('overall coordinator') || (appt.includes('coordinator') && !appt.includes('batch'))) user.role = 'coordinator';
+        else if (appt.includes('preaching manager')) user.role = 'preaching_manager';
+        else if (appt.includes('care manager')) user.role = 'care_manager';
+        else if (appt.includes('internal manager')) user.role = 'internal_manager';
+        else if (appt.includes('department head') || appt.includes('dept head')) user.role = 'dept_head';
+        else if (appt.includes('preaching coordinator') || bRole === 'coordinator') user.role = 'preaching_coord';
+        else if (appt.includes('facilitator') || devotee.isFacilitator) user.role = 'facilitator';
+      }
       await user.save();
     }
 
@@ -734,7 +888,8 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       success: true,
       message: `Devotee ${devotee?.name || user?.username} has been approved successfully!`,
       devotee,
-      user
+      user,
+      mergedFromId
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
