@@ -7255,16 +7255,17 @@
     /* Preaching Accordion & Batch Stats Row */
     .preach-level-card {
       overflow: hidden;
-      transition: box-shadow .2s ease, border-color .2s ease
+      transition: box-shadow .28s cubic-bezier(0.22, 1, 0.36, 1), border-color .28s ease;
     }
 
     .preach-level-header {
       user-select: none;
-      transition: background .15s ease
+      -webkit-tap-highlight-color: transparent;
+      transition: background .2s ease;
     }
 
     .preach-level-header:hover {
-      background: var(--surface-2)
+      background: var(--surface-2);
     }
 
     .preach-level-arrow {
@@ -7277,13 +7278,42 @@
       background: var(--paper-2);
       color: var(--ink-2);
       font-size: 11px;
-      transition: transform .22s cubic-bezier(0.16, 1, 0.3, 1), background .18s;
-      line-height: 1
+      transition: transform .36s cubic-bezier(0.22, 1, 0.36, 1), background .2s;
+      line-height: 1;
     }
 
     .preach-level-card.is-open .preach-level-arrow {
       transform: rotate(180deg);
-      background: var(--line-2)
+      background: var(--line-2);
+    }
+
+    .preach-level-body-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows .42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .preach-level-card.is-open .preach-level-body-wrap {
+      grid-template-rows: 1fr;
+    }
+
+    .preach-level-body {
+      overflow: hidden;
+      min-height: 0;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity .34s cubic-bezier(0.22, 1, 0.36, 1) .04s, transform .38s cubic-bezier(0.22, 1, 0.36, 1) .04s;
+    }
+
+    .preach-level-card.is-open .preach-level-body {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .preach-level-body-inner {
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--line-2);
+      background: var(--paper-2);
     }
 
     .batch-tile-card {
@@ -10987,7 +11017,7 @@
     .collapsible-body-wrap {
       display: grid;
       grid-template-rows: 0fr;
-      transition: grid-template-rows .35s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: grid-template-rows .42s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .collapsible-section.is-open .collapsible-body-wrap {
@@ -10998,8 +11028,8 @@
       overflow: hidden;
       min-height: 0;
       opacity: 0;
-      transform: translateY(-4px);
-      transition: opacity .28s cubic-bezier(0.16, 1, 0.3, 1) .05s, transform .3s cubic-bezier(0.16, 1, 0.3, 1) .05s;
+      transform: translateY(-6px);
+      transition: opacity .34s cubic-bezier(0.22, 1, 0.36, 1) .04s, transform .38s cubic-bezier(0.22, 1, 0.36, 1) .04s;
     }
 
     .collapsible-section.is-open .collapsible-body {
@@ -20889,8 +20919,9 @@
         min-width: 0 !important;
         flex: 1 !important;
       }
+      .page-head.lg-page-head h1,
       .page-head.has-dash-actions.page-head-inline h1 {
-        font-size: clamp(16px, 4.8vw, 22px) !important;
+        font-size: clamp(18px, 5vw, 22px) !important;
         white-space: nowrap !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
@@ -22780,7 +22811,7 @@
       return DB.departments.some(other => other.id === legacyDepartmentIds[d.id] &&
         other.category === d.category && normalizedName(other) === normalizedName(d));
     }
-    const managementDepartments = () => (departmentSyncState === "ready"
+    const managementDepartments = () => ((departmentSyncState === "ready" || (DB.departments && DB.departments.length > 0))
       ? DB.departments.filter(d => d.category !== "Preaching" && !isLegacyDepartmentCopy(d)) : []);
     function legacyDepartmentNotice() {
       const copies = DB.departments.filter(isLegacyDepartmentCopy);
@@ -22792,9 +22823,8 @@
     }
 
     function departmentSyncNotice() {
-      if (departmentSyncState === "ready") return "";
-      if (departmentSyncState === "error") return '<div class="note" role="status">Could not load departments. <button type="button" class="btn sm" data-act="retry-departments">Retry</button></div>';
-      return '<div class="note" role="status">Loading departments...</div>';
+      if (departmentSyncState !== "error") return "";
+      return '<div class="note" role="status">Could not load departments. <button type="button" class="btn sm" data-act="retry-departments">Retry</button></div>';
     }
 
     function onDepartmentScreen() {
@@ -28985,7 +29015,7 @@
       ` : '';
 
       return head('🛕 BACE Management', 'Management', '',
-        `<a class="btn" href="#/sops">📘 SOPs</a>`) +
+        `<a class="btn" href="#/sops">📘 SOPs</a>`, 'lg-page-head') +
         section('Active departments', departmentSyncNotice() || (activeList.length
           ? `<div class="list">${deptRows}</div>`
           : emptyState('No active departments', 'No departments available.', ''))) +
@@ -28996,7 +29026,7 @@
     }
 
     function viewDepts() {
-      if (departmentSyncState !== 'ready') return departmentSyncNotice();
+      if (departmentSyncState === 'error') return departmentSyncNotice();
       const f = APP.filters.dept || (APP.filters.dept = { q: '', status: 'Active', cat: '' });
       const rows = managementDepartments().filter(d => (!f.q || d.name.toLowerCase().includes(f.q.toLowerCase()))
         && (!f.status || d.status === f.status) && (!f.cat || d.category === f.cat));
@@ -40472,7 +40502,7 @@ label {
       </div>
     </a>`;
       }
-      return head('📖 BACE Preaching', 'Batch Hub', 'All preaching batches, contacts and outreach') +
+      return head('📖 BACE Preaching', 'Batch Hub', 'All preaching batches, contacts and outreach', '', 'lg-page-head') +
         `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;padding:0 2px">
     <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.4px;display:flex;align-items:center;gap:6px">
       <span>📚 Levels & Batches</span>
@@ -40483,13 +40513,13 @@ label {
     ${levels.map(l => {
           const lBatches = allBatches.filter(b => Number(b.level || 1) === l.num);
           const isOpen = !!(APP.preachLevelOpen && APP.preachLevelOpen[l.num]);
-          return `<div class="card preach-level-card ${isOpen ? 'is-open' : ''}" data-level="${l.num}" style="border-left:4px solid ${l.color};border-radius:14px;overflow:hidden">
-        <div class="preach-level-header" data-act="toggle-preach-level" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;padding:13px 15px;cursor:pointer;gap:10px">
+          return `<div class="card preach-level-card ${isOpen ? 'is-open' : ''}" data-level="${l.num}" style="box-shadow:inset 4px 0 0 ${l.color};border-radius:14px;overflow:hidden">
+        <div class="preach-level-header" data-act="toggle-preach-level" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;padding:13px 15px 13px 18px;cursor:pointer;gap:10px">
           <div style="display:flex;align-items:center;gap:10px;min-width:0">
             <span style="width:9px;height:9px;border-radius:50%;background:${l.color};flex-shrink:0;box-shadow:0 0 0 3px ${l.color}22"></span>
             <div style="display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap">
-              <span style="font-weight:800;font-size:14.5px;font-family:var(--f-head);color:var(--ink);letter-spacing:0.01em">${esc(l.label)}</span>
-              <span style="font-size:12.5px;color:var(--ink-3);font-weight:600">· ${esc(l.sub)}</span>
+              <span style="font-weight:800;font-size:15.5px;font-family:var(--f-head);color:var(--ink);letter-spacing:0.01em">${esc(l.label)}</span>
+              <span style="font-size:14.5px;color:var(--ink-2);font-weight:700">· ${esc(l.sub)}</span>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -40497,14 +40527,18 @@ label {
             <span class="preach-level-arrow">${isOpen ? '▴' : '▾'}</span>
           </div>
         </div>
-        <div class="preach-level-body" style="padding:10px 12px 12px;border-top:1px solid var(--line-2);background:var(--paper-2);display:${isOpen ? 'block' : 'none'}">
-          ${lBatches.length ? `
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px">
-              ${lBatches.map(batchTile).join('')}
+        <div class="preach-level-body-wrap">
+          <div class="preach-level-body">
+            <div class="preach-level-body-inner">
+              ${lBatches.length ? `
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px">
+                  ${lBatches.map(batchTile).join('')}
+                </div>
+              ` : `
+                <div style="padding:16px;text-align:center;color:var(--ink-3);font-size:12px">No batches in this level yet</div>
+              `}
             </div>
-          ` : `
-            <div style="padding:16px;text-align:center;color:var(--ink-3);font-size:12px">No batches in this level yet</div>
-          `}
+          </div>
         </div>
       </div>`;
         }).join('')}
@@ -42822,7 +42856,7 @@ label {
 
       const upcoming = DB.activities.filter(a => a.date >= iso(TODAY)).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 8);
       return head('📅 Community', 'Community calendar', 'Seva, classes, events, festivals and camps in one place',
-        `<button class="btn pri" data-act="open-calendar-program">${ic('plus')}Add to calendar</button>`) +
+        `<button class="btn pri" data-act="open-calendar-program">${ic('plus')}Add to calendar</button>`, 'lg-page-head') +
         `<div class="card" style="margin-bottom:15px">
     <div class="toolbar cal-toolbar">
       <div class="cal-view-switch">
@@ -46977,9 +47011,7 @@ label {
               const cLvl = c.dataset.level;
               const open = (c === card) && willOpen;
               c.classList.toggle('is-open', open);
-              const b = c.querySelector('.preach-level-body');
               const arr = c.querySelector('.preach-level-arrow');
-              if (b) b.style.display = open ? 'block' : 'none';
               if (arr) arr.textContent = open ? '▴' : '▾';
               if (cLvl) APP.preachLevelOpen[cLvl] = open;
             });
