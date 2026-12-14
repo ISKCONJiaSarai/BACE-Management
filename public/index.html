@@ -42741,8 +42741,8 @@ label {
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
       <td><button class="btn sm" data-act="edit-batch" data-id="${b.id}">${ic('edit')}</button></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
-        Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Category</th><th>Head</th><th>Reporting</th><th>Module</th><th>Status</th><th></th></tr></thead><tbody>
-     ${DB.departments.filter(d => d.category !== 'Preaching').map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td><td data-l="Category">${esc(d.category)}</td>
+        Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Reporting</th><th>Module</th><th>Status</th><th></th></tr></thead><tbody>
+     ${DB.departments.filter(d => d.category !== 'Preaching').map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td>
       <td data-l="Head">${esc(nameOf(d.head))}</td><td data-l="Reporting">${esc(d.reportFreq)}</td>
       <td data-l="Module">${d.module ? badge(d.module, 'teal') : '<span class="tiny">Standard</span>'}</td>
       <td data-l="Status">${sbadge(d.status)}</td>
@@ -43159,6 +43159,12 @@ label {
         Check all roles that this devotee is actively serving as. Multiple roles can be assigned simultaneously.
       </div>
     </div>`;
+      }
+      if (f.t === 'devsearch') {
+        const curName = v ? (dv(v)?.name || v) : '';
+        const listId = 'dl_' + f.n + '_' + Math.random().toString(36).slice(2, 6);
+        const devOpts = (DB.devotees || []).filter(x => x && !isHiddenFromDirectory(x) && x.name);
+        return `<div class="field"><label>${esc(f.l)}</label><input type="text" name="${f.n}" value="${esc(curName)}" list="${listId}" placeholder="${esc(f.ph || 'Type devotee name…')}" autocomplete="off"><datalist id="${listId}">${devOpts.map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
       }
       if (f.t === 'select') return `<div class="field"><label>${esc(f.l)}</label><select name="${f.n}">${f.rawHtml || (f.opts || []).map(o => {
         const val = Array.isArray(o) ? o[0] : o, lab = Array.isArray(o) ? o[1] : o;
@@ -44969,13 +44975,11 @@ label {
     /* ---------------- openers ---------------- */
     function openDeptForm(id) {
       const d = id ? dept(id) : null;
-      const allDevs = DB.devotees.map(x => [x.id, x.name]);
       openForm(d ? 'Edit department' : 'Create department', [
         FLD('name', 'Department name', 'text', { v: d?.name, ph: 'e.g. Guest Care' }),
         FLD('desc', 'Description', 'textarea', { v: d?.desc, ph: 'What this department is responsible for' }),
-        FLD('head', 'Department head / Coordinator', 'select', { v: d?.head, opts: DB.devotees.map(x => [x.id, x.name]), half: 1 }),
-        FLD('incharge', 'Incharge (senior responsible)', 'select', { v: d?.incharge || '', opts: [['', '— None —'], ...allDevs], half: 1 }),
-        FLD('category', 'Category', 'select', { v: d?.category || 'Facilities', opts: [...new Set(DB.departments.map(x => x.category))], half: 1 }),
+        FLD('head', 'Department head / Coordinator', 'devsearch', { v: d?.head || '', ph: 'Type devotee name…', half: 1 }),
+        FLD('incharge', 'Incharge (senior responsible)', 'devsearch', { v: d?.incharge || '', ph: 'Type devotee name…', half: 1 }),
         FLD('icon', 'Icon', 'select', { v: d?.icon || '🛠', opts: ['🛠', '🪔', '🍲', '🧹', '📚', '🌅', '🧾', '🛒', '🔧', '🎉', '🤝', '🩺', '📿', '🌿', '📱', '📕', '✍️', '🛕', '🧭', '🪷', '📖', '🎓'], half: 1 }),
         FLD('color', 'Colour', 'select', { v: d?.color || 'saffron', opts: ['saffron', 'green', 'indigo', 'teal', 'mustard', 'sky', 'brown', 'amber'], half: 1 }),
         FLD('reportFreq', 'Default reporting frequency', 'select', { v: d?.reportFreq || 'Weekly', opts: ['Daily', 'Weekly', 'Monthly', 'Per request', 'As required'], half: 1 }),
@@ -47004,11 +47008,13 @@ label {
         case 'save-dept': {
           const v = collect();
           if (!v.name.trim()) { toast('A department needs a name', '⚠️'); break }
+          const resolvedHead = v.head && v.head.trim() ? ((dv(v.head.trim())?.id) || v.head.trim()) : '';
+          const resolvedIncharge = v.incharge && v.incharge.trim() ? ((dv(v.incharge.trim())?.id) || v.incharge.trim()) : '';
           const ctx = APP.modal.ctx;
           let affectedDept = null;
           if (ctx.id) {
             const d = dept(ctx.id); Object.assign(d, {
-              name: v.name, desc: v.desc, head: v.head, incharge: v.incharge || '', category: v.category, icon: v.icon,
+              name: v.name, desc: v.desc, head: resolvedHead, incharge: resolvedIncharge, icon: v.icon,
               color: v.color, reportFreq: v.reportFreq, status: v.status, budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 }
             });
             affectedDept = d;
@@ -47016,8 +47022,8 @@ label {
           }
           else {
             const newDept = {
-              id: uid('dp'), name: v.name, desc: v.desc, icon: v.icon, color: v.color, category: v.category,
-              reportFreq: v.reportFreq, module: null, head: v.head, assistants: [], status: v.status, perf: 0,
+              id: uid('dp'), name: v.name, desc: v.desc, icon: v.icon, color: v.color, category: 'Administration',
+              reportFreq: v.reportFreq, module: null, head: resolvedHead, incharge: resolvedIncharge, assistants: [], status: v.status, perf: 0,
               budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 }, created: iso(TODAY)
             };
             DB.departments.push(newDept);
@@ -47252,7 +47258,7 @@ label {
 
           if (selRoles.includes('dept_head') && d.dept) {
             const dp = dept(d.dept);
-            if (dp) dp.head = d.id;
+            if (dp) { dp.head = d.id; saveDepartments(dp); }
           }
           if (selRoles.includes('preaching_coord') && d.batch) {
             const b = batch(d.batch);
@@ -47343,8 +47349,18 @@ label {
             normalizeDevotee(d);
 
             if (v.careGroup) { const g = group(v.careGroup); if (g && !g.members.includes(d.id)) g.members.push(d.id) }
-            if (roleKey === 'dept_head' && d.dept) { const dp = dept(d.dept); if (dp) dp.head = d.id; }
-            if (roleKey === 'preaching_coord' && d.batch) { const b = batch(d.batch); if (b) b.coordinator = d.id; }
+            if (d.dept && (roleKey === 'dept_head' || (Array.isArray(d.roles) && d.roles.includes('dept_head')) || d.serviceRole === 'Incharge')) {
+              const dp = dept(d.dept);
+              if (dp) {
+                if (d.serviceRole === 'Incharge') dp.incharge = d.id;
+                else dp.head = d.id;
+                saveDepartments(dp);
+              }
+            }
+            if (d.batch && (roleKey === 'preaching_coord' || (Array.isArray(d.roles) && d.roles.includes('preaching_coord')))) {
+              const b = batch(d.batch);
+              if (b) { b.coordinator = d.id; }
+            }
             if (!d.status || d.status === 'Pending Approval') d.status = 'Active';
             let u = DB.users.find(x => x.devotee === d.id || (x.email && d.email && x.email.toLowerCase().trim() === d.email.toLowerCase().trim()));
             if (u) {
@@ -47418,7 +47434,7 @@ label {
             DB.devotees.unshift(d);
             if (v.dept) DB.deptMembers.push({ id: uid('dm'), dept: v.dept, devotee: d.id, role: 'Volunteer', since: iso(TODAY), status: 'Active' });
             if (v.careGroup && group(v.careGroup)) group(v.careGroup).members.push(d.id);
-            if (roleKey === 'dept_head' && d.dept) { const dp = dept(d.dept); if (dp) dp.head = d.id; }
+            if (roleKey === 'dept_head' && d.dept) { const dp = dept(d.dept); if (dp) { dp.head = d.id; saveDepartments(dp); } }
             if (roleKey === 'preaching_coord' && d.batch) { const b = batch(d.batch); if (b) b.coordinator = d.id; }
             if (roleKey !== 'devotee' || d.email) {
               DB.users.push({ id: uid('u'), role: roleKey, devotee: d.id, dept: roleKey === 'dept_head' ? d.dept : undefined, batch: roleKey === 'preaching_coord' ? d.batch : undefined });
