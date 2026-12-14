@@ -654,9 +654,26 @@ router.post('/import-csv', protect, requireDevoteeImportPermission, async (req, 
         }
       }
 
-      // 1. Search for existing devotee by Name (case-insensitive, exact match)
-      const nameRegex = new RegExp(`^${escapeRegex(rawName)}$`, 'i');
-      let existing = await Devotee.findOne({ name: nameRegex });
+      // 1. If user explicitly linked a partial match via matchExistingId, resolve it first
+      let existing = null;
+      if (row.matchExistingId) {
+        const mid = String(row.matchExistingId).trim();
+        if (mongoose.Types.ObjectId.isValid(mid)) {
+          existing = await Devotee.findById(mid);
+        }
+        if (!existing) {
+          existing = await Devotee.findOne({ customId: mid });
+        }
+        if (existing && rawName) {
+          existing.name = rawName;
+        }
+      }
+
+      // 2. Search for existing devotee by Name (case-insensitive, exact match)
+      if (!existing) {
+        const nameRegex = new RegExp(`^${escapeRegex(rawName)}$`, 'i');
+        existing = await Devotee.findOne({ name: nameRegex });
+      }
 
       // Fallback: If not matched by name, but email is provided and matches
       if (!existing && row.email && String(row.email).trim().length > 3) {

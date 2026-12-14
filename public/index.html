@@ -29578,6 +29578,66 @@
       };
     }
 
+    function getBioNameAliases() {
+      try {
+        return JSON.parse(localStorage.getItem('bace_bio_name_aliases') || '{}') || {};
+      } catch (e) { return {}; }
+    }
+    function setBioNameAlias(rawName, devoteeId) {
+      if (!rawName || !devoteeId) return;
+      try {
+        const aliases = getBioNameAliases();
+        aliases[String(rawName).trim().toLowerCase()] = String(devoteeId);
+        localStorage.setItem('bace_bio_name_aliases', JSON.stringify(aliases));
+      } catch (e) { }
+    }
+    function normalizeDevoteeNameForMatch(name) {
+      return String(name || '').toLowerCase()
+        .replace(/\b(hg|his\s+grace|pr|prabhu|prji|das|dasa|ji|brahmachari)\b/gi, ' ')
+        .replace(/[^a-z0-9\s]/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+    function findDbDevoteeByAliasOrExact(rawName, dbList, enNo) {
+      const list = (dbList || []).filter(d => d && !isBaceAdminEmail(d.email) && d.appointment !== 'BACE Administrator');
+      const key = String(rawName || '').trim().toLowerCase();
+      const aliases = getBioNameAliases();
+      if (key && aliases[key]) {
+        const byAlias = list.find(d => String(d.id) === aliases[key] || String(d._id) === aliases[key] || String(d.customId) === aliases[key]);
+        if (byAlias) return byAlias;
+      }
+      if (enNo) {
+        const byEn = list.find(d => String(d.customId || '') === String(enNo) || String(d.id || '') === String(enNo));
+        if (byEn) return byEn;
+      }
+      const normIn = normalizeDevoteeNameForMatch(rawName);
+      if (normIn) {
+        const exact = list.find(d => normalizeDevoteeNameForMatch(d.name) === normIn);
+        if (exact) return exact;
+      }
+      return null;
+    }
+    function classifyNameMatch(uploadedName, dbList, enNo) {
+      const list = (dbList || []).filter(d => d && !isBaceAdminEmail(d.email) && d.appointment !== 'BACE Administrator');
+      const exact = findDbDevoteeByAliasOrExact(uploadedName, list, enNo);
+      if (exact) return { status: 'exact', devotee: exact };
+
+      const normIn = normalizeDevoteeNameForMatch(uploadedName);
+      const inTokens = normIn.split(/\s+/).filter(t => t.length >= 3);
+      const candidates = list.filter(d => {
+        if (matchDevoteeFirstName(uploadedName, d.name)) return true;
+        const normDb = normalizeDevoteeNameForMatch(d.name);
+        if (!normIn || !normDb) return false;
+        if ((normIn.length >= 4 && normDb.startsWith(normIn)) || (normDb.length >= 4 && normIn.startsWith(normDb))) return true;
+        const dbTokens = normDb.split(/\s+/).filter(t => t.length >= 4);
+        return inTokens.some(t => dbTokens.includes(t));
+      });
+      if (candidates.length > 0) {
+        return { status: 'partial', candidate: candidates[0], candidates };
+      }
+      return { status: 'none' };
+    }
+
     function matchDevoteeFirstName(bioName, dbName) {
       if (!bioName || !dbName) return false;
       const clean = s => String(s || '').toLowerCase()
@@ -31203,8 +31263,9 @@ label {
           const min = parseInt(timeM[2], 10);
           const totalMin = h * 60 + min;
 
-          // Match devotee with database or construct an active uploaded devotee entry
-          const matchedDev = allDbDevs.find(d => matchDevoteeFirstName(rawName, d.name) || (rawEnNo && (d.customId === rawEnNo || d.id === rawEnNo)));
+          // Match devotee with database (saved alias / exact first, then fallback)
+          const matchedDev = findDbDevoteeByAliasOrExact(rawName, allDbDevs, rawEnNo) ||
+            allDbDevs.find(d => matchDevoteeFirstName(rawName, d.name));
           const cleanName = rawName || (rawEnNo ? ('Devotee #' + rawEnNo) : 'Devotee');
           const devKey = matchedDev ? matchedDev.id : (rawEnNo ? ('en_' + rawEnNo) : ('name_' + cleanName.toLowerCase().replace(/\s+/g, '_')));
           const activeDev = matchedDev || {
@@ -31401,8 +31462,9 @@ label {
           }
         }
 
-        // Match with DB.devotees or create active devotee entry
-        const matched = allDbDevs.find(d => matchDevoteeFirstName(rawName, d.name));
+        // Match with DB.devotees (alias/exact first) or create active devotee entry
+        const matched = findDbDevoteeByAliasOrExact(rawName, allDbDevs) ||
+          allDbDevs.find(d => matchDevoteeFirstName(rawName, d.name));
         const activeDev = matched || {
           id: 'csv_' + rawName.toLowerCase().replace(/\s+/g, '_'),
           name: rawName,
@@ -31645,22 +31707,51 @@ label {
         if (previewParsed && previewParsed.rows && previewParsed.rows.length) {
           const seen = new Set();
           let dupCount = 0;
-          const unmatched = [];
           let matched = 0;
-          previewParsed.rows.forEach(r => {
-            const k = (r.devoteeId || r.name || '').toLowerCase().trim();
-            if (k && seen.has(k)) dupCount++;
-            if (k) seen.add(k);
-            if (r.devoteeId) matched++;
-            else unmatched.push(r.name || 'Unknown');
+          const partialMap = new Map();
+          const newMap = new Map();
+          const seenPeople = new Set();
+
+          const allEntries = Object.values(previewParsed.byDateRows || {}).flat();
+          const sourceList = allEntries.length ? allEntries : previewParsed.rows;
+
+          sourceList.forEach(r => {
+            const rawN = (r.devotee && r.devotee.name) || r.name || 'Unknown';
+            const rawEn = r.enNo || '';
+            const rowKey = (rawN + '|' + rawEn).toLowerCase().trim();
+            if (seen.has(r.date + '|' + rowKey)) dupCount++;
+            seen.add(r.date + '|' + rowKey);
+
+            if (seenPeople.has(rowKey)) return;
+            seenPeople.add(rowKey);
+
+            const cls = classifyNameMatch(rawN, DB.devotees, rawEn);
+            if (cls.status === 'exact') {
+              matched++;
+            } else if (cls.status === 'partial') {
+              const cand = cls.candidate;
+              partialMap.set(rowKey, {
+                rawName: rawN,
+                rawEnNo: rawEn,
+                candidateId: cand.id || cand._id,
+                candidateName: cand.name,
+                candidateMeta: [cand.phone, cand.batch ? (batch(cand.batch)?.name || '') : '', cand.appointment].filter(Boolean).join(' · '),
+                decision: null
+              });
+            } else {
+              newMap.set(rowKey, { rawName: rawN, rawEnNo: rawEn });
+            }
           });
+
           APP.morningImportPreview = {
             rawText: text,
             fileName: file.name || 'biometric.txt',
             dates: previewParsed.availableDates || [previewParsed.date || iso(TODAY)],
             totalRows: previewParsed.rows.length,
             matchedCount: matched,
-            unmatchedNames: unmatched,
+            partialMatches: Array.from(partialMap.values()),
+            newDevotees: Array.from(newMap.values()),
+            unmatchedNames: Array.from(newMap.values()).map(x => x.rawName),
             duplicateCount: dupCount
           };
           APP.modal = 'morning-import-preview';
@@ -43861,6 +43952,7 @@ label {
     function analyzeImportData(rows, targetBatchId) {
       const toAdd = [];
       const toUpdate = [];
+      const partialMatches = [];
       const invalid = [];
 
       const effectiveBatchId = targetBatchId || APP.importTargetBatch || null;
@@ -43877,9 +43969,10 @@ label {
           return;
         }
 
-        const existing = DB.devotees.find(d =>
+        const existingExact = DB.devotees.find(d =>
           !isBaceAdminEmail(d.email) && (
             d.name.trim().toLowerCase() === rawName.toLowerCase() ||
+            normalizeDevoteeNameForMatch(d.name) === normalizeDevoteeNameForMatch(rawName) ||
             (row.email && d.email && d.email.trim().toLowerCase() === row.email.trim().toLowerCase())
           )
         );
@@ -43889,30 +43982,46 @@ label {
           devData.batch = effectiveBatchId;
         }
 
-        if (existing) {
+        if (existingExact) {
           toUpdate.push({
             action: 'UPDATE',
             name: rawName,
-            existingId: existing.id,
-            existingBatch: batch(existing.batch)?.name || 'Unassigned',
-            targetBatch: devData.batch ? (batch(devData.batch)?.name || devData.batch) : (batch(existing.batch)?.name || 'Unassigned'),
+            existingId: existingExact.id,
+            existingBatch: batch(existingExact.batch)?.name || 'Unassigned',
+            targetBatch: devData.batch ? (batch(devData.batch)?.name || devData.batch) : (batch(existingExact.batch)?.name || 'Unassigned'),
             changes: devData
           });
         } else {
-          toAdd.push({
-            action: 'ADD',
-            name: rawName,
-            targetBatch: devData.batch ? (batch(devData.batch)?.name || devData.batch) : 'Unassigned',
-            data: devData
-          });
+          const cls = classifyNameMatch(rawName, DB.devotees);
+          if (cls.status === 'partial') {
+            const cand = cls.candidate;
+            partialMatches.push({
+              index: idx,
+              csvName: rawName,
+              existingId: cand.id,
+              existingMongoId: cand._id || '',
+              existingName: cand.name,
+              existingMeta: [cand.phone, cand.customId ? '#' + cand.customId : '', cand.batch ? (batch(cand.batch)?.name || '') : ''].filter(Boolean).join(' · '),
+              data: devData,
+              decision: null
+            });
+          } else {
+            toAdd.push({
+              action: 'ADD',
+              name: rawName,
+              targetBatch: devData.batch ? (batch(devData.batch)?.name || devData.batch) : 'Unassigned',
+              data: devData
+            });
+          }
         }
       });
 
       return {
         total: rows.length,
-        validCount: toAdd.length + toUpdate.length,
+        validCount: toAdd.length + toUpdate.length + partialMatches.length,
         toAdd,
         toUpdate,
+        partialMatches,
         invalid,
         rows
       };
@@ -43989,7 +44098,23 @@ label {
 
       const token = localStorage.getItem('bace_token');
       const targetBatchId = APP.importTargetBatch || null;
-      const devoteesPayload = APP.parsedImportData.rawRows;
+      const pData = APP.parsedImportData;
+      const partials = pData.partialMatches || [];
+      if (partials.some(pm => !pm.decision)) {
+        toast('Please resolve all partial name matches (✓ or ✕) first', '⚠️');
+        return;
+      }
+      const linkedRows = partials.filter(pm => pm.decision === 'link').map(pm => ({
+        ...pm.data,
+        matchExistingId: pm.existingMongoId || pm.existingId
+      }));
+      const newPartialRows = partials.filter(pm => pm.decision === 'new').map(pm => ({ ...pm.data }));
+      const devoteesPayload = [
+        ...(pData.toUpdate || []).map(x => x.changes),
+        ...(pData.toAdd || []).map(x => x.data),
+        ...linkedRows,
+        ...newPartialRows
+      ];
 
       try {
         toast('Importing devotees & syncing database...', '⏳');
@@ -44345,6 +44470,25 @@ label {
             ` : ''}
           </div>
 
+          ${(pData.partialMatches && pData.partialMatches.length > 0) ? `
+            <div style="border:1.5px solid var(--amber);background:rgba(245,158,11,0.06);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+              <div style="font-size:12.5px;font-weight:700;color:var(--ink)">🤔 Confirm Partial Matches (${pData.partialMatches.length})</div>
+              <div class="tiny" style="color:var(--ink-3)">Tap <b>✓</b> if same person (update existing profile) or <b>✕</b> to create a new profile.</div>
+              ${pData.partialMatches.map((pm, idx) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-size:12.5px;font-weight:700;color:var(--ink);word-break:break-word">CSV: "${esc(pm.csvName)}"</div>
+                    <div style="font-size:12px;color:var(--ink-2);margin-top:2px">Existing DB: <b>${esc(pm.existingName)}</b>${pm.existingMeta ? ` <span class="tiny" style="color:var(--ink-3)">(${esc(pm.existingMeta)})</span>` : ''}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0">
+                    <button type="button" class="btn sm ${pm.decision === 'link' ? 'pri' : ''}" data-act="csv-match-tick" data-idx="${idx}" title="Same person — update existing" style="min-width:36px;font-weight:800;${pm.decision === 'link' ? 'background:var(--green);border-color:var(--green);color:#fff' : ''}">✓</button>
+                    <button type="button" class="btn sm ${pm.decision === 'new' ? 'danger' : ''}" data-act="csv-match-cross" data-idx="${idx}" title="Different person — add new" style="min-width:36px;font-weight:800;${pm.decision === 'new' ? 'background:var(--danger);border-color:var(--danger);color:#fff' : ''}">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
           <!-- Preview Table (first 5 rows) -->
           <div style="border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)">
             <div style="padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:12px;font-weight:700;color:var(--ink);display:flex;justify-content:space-between">
@@ -44388,9 +44532,13 @@ label {
     </div>
     <div class="modal-f" style="display:flex;gap:10px;justify-content:flex-end;border-top:1px solid var(--line);padding:14px 20px">
       <button class="btn" data-act="close-scrim">Cancel</button>
-      <button class="btn pri" data-act="confirm-import-csv" ${!pData || pData.validCount === 0 ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''}>
-        ${ic('upload')} Confirm & Upload to Database
-      </button>
+      ${(() => {
+        const csvPending = pData && pData.partialMatches ? pData.partialMatches.filter(m => !m.decision).length : 0;
+        const disabled = !pData || pData.validCount === 0 || csvPending > 0;
+        return `<button class="btn pri" data-act="confirm-import-csv" ${disabled ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''}>
+          ${csvPending > 0 ? `Resolve ${csvPending} match(es) above` : `${ic('upload')} Confirm & Upload to Database`}
+        </button>`;
+      })()}
     </div>
   </div></div>`;
     }
@@ -45251,20 +45399,43 @@ label {
       const pv = APP.morningImportPreview;
       if (!pv) return '';
       const dateSpan = pv.dates.length > 1 ? `${fmtD(pv.dates[0])} – ${fmtD(pv.dates[pv.dates.length - 1])} (${pv.dates.length} days)` : fmtLong(pv.dates[0]);
-      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:500px">
+      const partials = pv.partialMatches || [];
+      const pendingCount = partials.filter(p => !p.decision).length;
+      const newList = pv.newDevotees || [];
+      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:520px;max-height:90vh;overflow-y:auto">
         <div class="modal-h"><h3>📂 Preview Biometric Log</h3><button class="icon-btn" data-act="close-scrim">${ic('x')}</button></div>
         <div class="modal-b" style="display:flex;flex-direction:column;gap:10px">
           <div class="tiny" style="color:var(--ink-2)">File: <b>${esc(pv.fileName)}</b> · Existing manual edits and dated remarks will be preserved.</div>
           <div class="grid g2" style="gap:8px">
             <div class="stat"><div class="lbl">Detected Date(s)</div><div class="val" style="font-size:15px">${esc(dateSpan)}</div></div>
-            <div class="stat"><div class="lbl">Matched Devotees</div><div class="val" style="font-size:15px;color:var(--green)">${pv.matchedCount} / ${pv.totalRows}</div></div>
+            <div class="stat"><div class="lbl">Exact Matched</div><div class="val" style="font-size:15px;color:var(--green)">${pv.matchedCount} (${pv.totalRows} rows)</div></div>
           </div>
           ${pv.duplicateCount ? `<div class="note" style="border-left-color:var(--amber)">⚠️ <b>${pv.duplicateCount}</b> duplicate punch row(s) detected in file.</div>` : ''}
-          ${pv.unmatchedNames.length ? `<div class="note" style="border-left-color:var(--danger)"><b>Unmatched (${pv.unmatchedNames.length}):</b> ${esc(pv.unmatchedNames.slice(0, 8).join(', '))}${pv.unmatchedNames.length > 8 ? ` +${pv.unmatchedNames.length - 8} more` : ''}</div>` : ''}
+          ${partials.length ? `
+            <div style="border:1.5px solid var(--amber);background:rgba(245,158,11,0.06);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+              <div style="font-size:12.5px;font-weight:700;color:var(--ink)">🤔 Confirm Partial Matches (${partials.length})</div>
+              <div class="tiny" style="color:var(--ink-3)">Tap <b>✓</b> if same person (link to DB) or <b>✕</b> to create a new devotee profile.</div>
+              ${partials.map((pm, idx) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-size:12.5px;font-weight:700;color:var(--ink);word-break:break-word">TXT: "${esc(pm.rawName)}"</div>
+                    <div style="font-size:12px;color:var(--ink-2);margin-top:2px">DB: <b>${esc(pm.candidateName)}</b>${pm.candidateMeta ? ` <span class="tiny" style="color:var(--ink-3)">(${esc(pm.candidateMeta)})</span>` : ''}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0">
+                    <button type="button" class="btn sm ${pm.decision === 'link' ? 'pri' : ''}" data-act="morning-match-tick" data-idx="${idx}" title="Same person — link to database" style="min-width:36px;font-weight:800;${pm.decision === 'link' ? 'background:var(--green);border-color:var(--green);color:#fff' : ''}">✓</button>
+                    <button type="button" class="btn sm ${pm.decision === 'new' ? 'danger' : ''}" data-act="morning-match-cross" data-idx="${idx}" title="Different person — create new devotee" style="min-width:36px;font-weight:800;${pm.decision === 'new' ? 'background:var(--danger);border-color:var(--danger);color:#fff' : ''}">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+          ${newList.length ? `<div class="note" style="border-left-color:var(--teal)">➕ <b>New Devotee Profile(s) to Create (${newList.length}):</b> ${esc(newList.slice(0, 8).map(x => x.rawName).join(', '))}${newList.length > 8 ? ` +${newList.length - 8} more` : ''}</div>` : ''}
         </div>
         <div class="modal-f">
           <button type="button" class="btn" data-act="close-scrim">Cancel</button>
-          <button type="button" class="btn pri" data-act="confirm-morning-import">✅ Confirm &amp; Load Log</button>
+          <button type="button" class="btn pri" data-act="confirm-morning-import" ${pendingCount > 0 ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''}>
+            ${pendingCount > 0 ? `Resolve ${pendingCount} match(es) above` : '✅ Confirm &amp; Load Log'}
+          </button>
         </div>
       </div></div>`;
     }
@@ -46587,9 +46758,106 @@ label {
           go('#/quick-reports');
           break;
         }
+        case 'morning-match-tick': stop(); {
+          const idx = parseInt(t.dataset.idx, 10);
+          if (APP.morningImportPreview && APP.morningImportPreview.partialMatches && APP.morningImportPreview.partialMatches[idx]) {
+            APP.morningImportPreview.partialMatches[idx].decision = 'link';
+            render();
+          }
+          break;
+        }
+        case 'morning-match-cross': stop(); {
+          const idx = parseInt(t.dataset.idx, 10);
+          if (APP.morningImportPreview && APP.morningImportPreview.partialMatches && APP.morningImportPreview.partialMatches[idx]) {
+            APP.morningImportPreview.partialMatches[idx].decision = 'new';
+            render();
+          }
+          break;
+        }
+        case 'csv-match-tick': stop(); {
+          const idx = parseInt(t.dataset.idx, 10);
+          if (APP.parsedImportData && APP.parsedImportData.partialMatches && APP.parsedImportData.partialMatches[idx]) {
+            APP.parsedImportData.partialMatches[idx].decision = 'link';
+            render();
+          }
+          break;
+        }
+        case 'csv-match-cross': stop(); {
+          const idx = parseInt(t.dataset.idx, 10);
+          if (APP.parsedImportData && APP.parsedImportData.partialMatches && APP.parsedImportData.partialMatches[idx]) {
+            APP.parsedImportData.partialMatches[idx].decision = 'new';
+            render();
+          }
+          break;
+        }
         case 'confirm-morning-import': stop(); {
           const pv = APP.morningImportPreview;
           if (!pv || !pv.rawText) { APP.modal = ''; render(); break; }
+          const partials = pv.partialMatches || [];
+          if (partials.some(pm => !pm.decision)) {
+            toast('Please confirm all partial matches (✓ or ✕) first', '⚠️');
+            break;
+          }
+
+          const toCreate = [];
+          partials.forEach(pm => {
+            if (pm.decision === 'link') {
+              setBioNameAlias(pm.rawName, pm.candidateId);
+            } else {
+              toCreate.push({ rawName: pm.rawName, rawEnNo: pm.rawEnNo });
+            }
+          });
+          (pv.newDevotees || []).forEach(nd => toCreate.push(nd));
+
+          let createdCount = 0;
+          const token = localStorage.getItem('bace_token');
+          for (const item of toCreate) {
+            const cleanN = String(item.rawName || '').trim();
+            if (!cleanN) continue;
+            const existingNow = findDbDevoteeByAliasOrExact(cleanN, DB.devotees, item.rawEnNo);
+            if (existingNow) {
+              setBioNameAlias(cleanN, existingNow.id || existingNow._id);
+              continue;
+            }
+            const newId = uid('d');
+            const newDev = normalizeDevotee({
+              id: newId,
+              customId: item.rawEnNo || newId,
+              name: cleanN,
+              status: 'Active',
+              appointment: 'Devotee',
+              joined: iso(TODAY),
+              sadhana: { rounds: 0, morningProgram: 0, lastReported: '' }
+            });
+            DB.devotees.push(newDev);
+            setBioNameAlias(cleanN, newId);
+            createdCount++;
+
+            if (token) {
+              fetch('/api/devotees', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer ' + token
+                },
+                body: JSON.stringify({
+                  customId: newDev.customId,
+                  name: newDev.name,
+                  status: 'Active',
+                  appointment: 'Devotee'
+                })
+              }).then(r => r.json()).then(res => {
+                if (res && res.success && res.data && res.data._id) {
+                  newDev._id = res.data._id;
+                  saveDevoteesToLocal();
+                }
+              }).catch(() => {});
+            }
+          }
+          if (createdCount > 0 && typeof saveDevoteesToLocal === 'function') {
+            saveDevoteesToLocal();
+          }
+
           const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
           const mergedText = mergeBiometricTexts(prevText, pv.rawText);
           const parsed = parseMorningCSV(mergedText);
@@ -46603,7 +46871,7 @@ label {
             saveMorningAttendanceToDB(false);
             syncMorningAttendanceToBackend(mergedText, parsed);
             const sessionCount = parsed.availableDates ? parsed.availableDates.length : 1;
-            toast(`Saved & merged ${parsed.rows.length} devotee check-ins across ${sessionCount} sessions!`, '🌅');
+            toast(`Saved ${parsed.rows.length} check-ins across ${sessionCount} session(s)${createdCount ? ` · Created ${createdCount} new devotee(s)` : ''}!`, '🌅');
           }
           APP.morningImportPreview = null;
           APP.modal = '';
