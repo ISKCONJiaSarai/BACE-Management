@@ -37,7 +37,7 @@ const BATCH_DATA = [
   ['Arjun Sabha', 2, 'Deeper study and sadhana commitment', 'Wednesday', '6:30 pm', 45000, 'b5'],
   ['Alumni Preaching', 2, 'Alumni and working professionals group', 'Saturday', '8:00 pm', 60000, 'b6'],
   ['Narad Sabha', 3, 'Preachers in training with service responsibility', 'Monday', '6:00 pm', 55000, 'b7'],
-  ['Gaurvani Sabha', 3, 'Senior sadhakas leading classes and outreach', 'Friday', '6:30 pm', 35000, 'b8']
+  ['Gaurvani Sabha', 4, 'Senior sadhakas leading classes and outreach', 'Friday', '6:30 pm', 35000, 'b8']
 ];
 
 const GAURAVANI_LIST = [

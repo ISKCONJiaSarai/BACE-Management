@@ -10573,6 +10573,9 @@
       align-items: stretch;
       z-index: 0;
       overflow: hidden;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .swipe-row-wrap.revealed .swipe-row-actions {
@@ -10593,8 +10596,10 @@
       border: none;
       outline: none;
       touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
-      transition: filter .15s ease;
+      transition: filter .15s ease, transform .1s ease;
       min-width: 64px;
     }
 
@@ -10604,7 +10609,8 @@
       }
     }
     .swipe-row-action-btn:active {
-      filter: brightness(0.92);
+      filter: brightness(0.9);
+      transform: scale(0.95);
     }
 
     .swipe-row-action-btn .sa-icon {
@@ -10653,18 +10659,18 @@
     }
     .swipe-row-wrap.dev-swipe-wrap .swipe-row-action-btn {
       padding: 0 6px;
-      min-width: 60px;
-      width: 64px;
-      font-size: 10px;
+      min-width: 68px;
+      width: 70px;
+      font-size: 10.5px;
       gap: 3px;
     }
     .swipe-row-wrap.dev-swipe-wrap .swipe-row-action-btn .sa-icon svg {
-      width: 15px;
-      height: 15px;
+      width: 16px;
+      height: 16px;
     }
     @media(max-width:1080px) {
       .swipe-row-wrap.dev-swipe-wrap.revealed .swipe-row-content {
-        transform: translateX(-128px);
+        transform: translateX(-140px);
       }
     }
     .form-group-sub {
@@ -23692,6 +23698,37 @@
             content.style.transform = '';
           }
         }, { passive: true });
+
+        // Fast-tap for revealed action buttons on mobile touch
+        if (actions) {
+          actions.querySelectorAll('.swipe-row-action-btn').forEach(btn => {
+            let tx = 0, ty = 0;
+            btn.addEventListener('touchstart', e => {
+              if (e.touches.length !== 1) return;
+              tx = e.touches[0].clientX;
+              ty = e.touches[0].clientY;
+              e.stopPropagation();
+            }, { passive: true });
+            btn.addEventListener('touchend', e => {
+              if (!wrap.classList.contains('revealed')) return;
+              const t0 = e.changedTouches && e.changedTouches[0];
+              if (t0 && (Math.abs(t0.clientX - tx) > 12 || Math.abs(t0.clientY - ty) > 12)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const href = btn.getAttribute('href');
+              if (btn.tagName === 'A' && href) {
+                if (btn.getAttribute('target') === '_blank') {
+                  const win = window.open(href, '_blank', 'noopener');
+                  if (!win) window.location.href = href;
+                } else {
+                  window.location.href = href;
+                }
+              } else {
+                btn.click();
+              }
+            }, { passive: false });
+          });
+        }
       });
       // Close all on scroll
       container.addEventListener('scroll', () => {

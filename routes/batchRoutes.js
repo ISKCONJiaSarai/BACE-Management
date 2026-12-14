@@ -5,9 +5,18 @@ const { Batch } = require('../models');
 
 const isValidObjId = (id) => mongoose.Types.ObjectId.isValid(id) && String(new mongoose.Types.ObjectId(id)) === String(id);
 
+let gaurvaniLevelMigrated = false;
+
 // @route   GET /api/batches
 router.get('/', async (req, res) => {
   try {
+    if (!gaurvaniLevelMigrated) {
+      gaurvaniLevelMigrated = true;
+      await Batch.updateMany(
+        { $or: [{ customId: 'b8' }, { name: 'Gaurvani Sabha' }], level: 3 },
+        { $set: { level: 4 } }
+      );
+    }
     const batches = await Batch.find().sort({ level: 1, createdAt: 1 }).lean();
     res.json({ success: true, count: batches.length, batches });
   } catch (err) {
