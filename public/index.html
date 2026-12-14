@@ -10639,17 +10639,17 @@
 
     .dev-filter-line {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 8px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 0;
       width: 100%;
     }
     .dev-filter-select {
       width: 100%;
       min-width: 0;
-      padding: 6px 10px;
+      padding: 6px 6px;
       border-radius: 10px;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       border: 1px solid var(--line);
       background: var(--surface);
@@ -27336,6 +27336,8 @@
       rows.sort((a, b) => {
         switch (f.sort) {
           case 'name_desc': return b.name.localeCompare(a.name);
+          case 'batch_asc': return (batch(a.batch)?.name || 'zzz').localeCompare(batch(b.batch)?.name || 'zzz') || a.name.localeCompare(b.name);
+          case 'gender_asc': return (a.gender || 'zzz').localeCompare(b.gender || 'zzz') || a.name.localeCompare(b.name);
           case 'date_desc': return new Date(b.joined || 0) - new Date(a.joined || 0);
           case 'date_asc': return new Date(a.joined || 0) - new Date(b.joined || 0);
           case 'level_desc': return (b.level || 0) - (a.level || 0) || a.name.localeCompare(b.name);
@@ -27391,17 +27393,25 @@
         ${batchOpts.map(b => `<option value="${esc(b.id)}" ${f.batch === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
         <option value="none" ${f.batch === 'none' ? 'selected' : ''}>No batch</option>
       </select>
+      <select data-act="f" data-k="dev" data-n="sort" class="dev-filter-select ${f.sort && f.sort !== 'name_asc' ? 'active' : ''}" aria-label="Sort devotees">
+        <option value="name_asc" ${(!f.sort || f.sort === 'name_asc') ? 'selected' : ''}>A → Z</option>
+        <option value="name_desc" ${f.sort === 'name_desc' ? 'selected' : ''}>Z → A</option>
+        <option value="batch_asc" ${f.sort === 'batch_asc' ? 'selected' : ''}>Batch</option>
+        <option value="gender_asc" ${f.sort === 'gender_asc' ? 'selected' : ''}>Gender</option>
+      </select>
     </div>`;
 
       const toolbar = `
-    <div class="dev-toolbar-row" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%">
-      <div style="position:relative;flex:1;min-width:0" class="search-with-icon">
-        <input type="search" class="dev-search-input" placeholder="Search devotees..." value="${esc(f.q)}" data-act="f" data-k="dev" data-n="q" style="width:100%;padding:8px 14px 8px 48px !important;border-radius:9px;border:1px solid var(--line);font-size:13.5px;background:var(--surface)">
-        <span style="position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:14px;opacity:0.6;pointer-events:none;line-height:1">🔍</span>
+    <div style="display:flex;flex-direction:column;gap:6px;width:100%">
+      <div class="dev-toolbar-row" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%">
+        <div style="position:relative;flex:1;min-width:0" class="search-with-icon">
+          <input type="search" class="dev-search-input" placeholder="Search devotees..." value="${esc(f.q)}" data-act="f" data-k="dev" data-n="q" style="width:100%;padding:8px 14px 8px 48px !important;border-radius:9px;border:1px solid var(--line);font-size:13.5px;background:var(--surface)">
+          <span style="position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:14px;opacity:0.6;pointer-events:none;line-height:1">🔍</span>
+        </div>
+        ${can('directory') ? `<div class="dev-toolbar-actions hide-mobile" style="display:flex;align-items:center;gap:8px"><button class="btn sm" data-act="export-devotees" title="Export CSV" style="display:inline-flex;align-items:center;gap:4px">${ic('download')}Export CSV</button></div>` : ''}
       </div>
-      ${can('directory') ? `<div class="dev-toolbar-actions hide-mobile" style="display:flex;align-items:center;gap:8px"><button class="btn sm" data-act="export-devotees" title="Export CSV" style="display:inline-flex;align-items:center;gap:4px">${ic('download')}Export CSV</button></div>` : ''}
+      ${quickChipsHtml}
     </div>
-    ${quickChipsHtml}
     ${(f.roundsBucket || f.residenceBucket || f.orgBucket) ? `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 14px;background:var(--accent-soft);border:1px solid rgba(255,102,0,0.2);border-radius:10px;font-size:12.5px;color:var(--ink)">
         <span>🎯 Active Dashboard Filter: <b>${esc(f.roundsBucket ? (f.roundsBucket === '16' ? '16+ Rounds Fixed' : (f.roundsBucket === '0' ? '0 / Exploring Rounds' : f.roundsBucket + '–' + (Number(f.roundsBucket) === 8 ? '15' : Number(f.roundsBucket) === 4 ? '7' : '3') + ' Rounds')) : (f.residenceBucket || f.orgBucket))}</b> (${rows.length} devotees matching)</span>
