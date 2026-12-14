@@ -22273,6 +22273,16 @@
       position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
       border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); z-index: 2;
     }
+    input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+    .search-clear-btn {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      width: 22px; height: 22px; border-radius: 50%; border: none;
+      background: var(--paper-2, #e2e8f0); color: var(--ink-2, #475569);
+      font-size: 13px; font-weight: 800; line-height: 1;
+      display: none; align-items: center; justify-content: center;
+      cursor: pointer; z-index: 4; padding: 0;
+    }
+    .search-clear-btn.on { display: inline-flex; }
     .btp-hand {
       position: absolute; left: 50%; top: 50%; width: 2.5px; height: 84px;
       background: var(--accent); transform-origin: bottom center;
@@ -27936,8 +27946,9 @@
     <div style="display:flex;flex-direction:column;gap:6px;width:100%">
       <div class="dev-toolbar-row" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%">
         <div style="position:relative;flex:1;min-width:0" class="search-with-icon">
-          <input type="search" class="dev-search-input" placeholder="Search devotees..." value="${esc(f.q)}" data-act="f" data-k="dev" data-n="q" style="width:100%;padding:8px 14px 8px 48px !important;border-radius:9px;border:1px solid var(--line);font-size:13.5px;background:var(--surface)">
+          <input type="search" class="dev-search-input" placeholder="Search devotees..." value="${esc(f.q)}" data-act="f" data-k="dev" data-n="q" style="width:100%;padding:8px 34px 8px 48px !important;border-radius:9px;border:1px solid var(--line);font-size:13.5px;background:var(--surface)">
           <span style="position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:14px;opacity:0.6;pointer-events:none;line-height:1">🔍</span>
+          <button type="button" class="search-clear-btn ${f.q ? 'on' : ''}" aria-label="Clear search" title="Clear" onclick="const i=this.parentElement.querySelector('input');if(i){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));i.focus();}">✕</button>
         </div>
         ${can('directory') ? `<div class="dev-toolbar-actions hide-mobile" style="display:flex;align-items:center;gap:8px"><button class="btn sm" data-act="export-devotees" title="Export CSV" style="display:inline-flex;align-items:center;gap:4px">${ic('download')}Export CSV</button></div>` : ''}
       </div>
@@ -34708,7 +34719,7 @@ label {
           const lines = wrapCanvasLines(ctx, textStr, pillW - 20, 2);
           if (lines.length === 1) {
             let sz = baseSz;
-            while (sz > 16 && ctx.measureText(lines[0]).width > pillW - 20) {
+            while (sz > 11 && ctx.measureText(lines[0]).width > pillW - 20) {
               sz -= 1;
               ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
             }
@@ -34716,7 +34727,7 @@ label {
           } else {
             let sz = Math.min(baseSz - 2, 20);
             ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
-            while (sz > 15.5 && (ctx.measureText(lines[0]).width > pillW - 20 || ctx.measureText(lines[1]).width > pillW - 20)) {
+            while (sz > 11 && (ctx.measureText(lines[0]).width > pillW - 20 || ctx.measureText(lines[1]).width > pillW - 20)) {
               sz -= 1;
               ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
             }
@@ -34817,16 +34828,61 @@ label {
 
       // ── Modern High-DPI Dimensions (Light Mode, Mobile-Readable, Symmetrical) ──
       const pad = 20;
-      const col0W = 270; // Service name column
-      const colDayW = 154; // Each of the 7 days (symmetrical)
-      const tableW = col0W + (colDayW * 7); // 1348px
-      const totalW = tableW + (pad * 2);    // 1388px
+      const col0W = 292; // Service name column
+      const colDayW = 158; // Each of the 7 days (symmetrical)
+      const tableW = col0W + (colDayW * 7); // 1398px
+      const totalW = tableW + (pad * 2);    // 1438px
 
       const headerH = 102;
       const tableHeaderH = 68;
-      const rowH = 118;
+      const baseRowH = 118;
       const footerH = 62;
-      const tableH = tableHeaderH + (services.length * rowH);
+
+      // Measure dynamic row heights so multi-line devotee lists never overflow
+      const mCanvas = document.createElement('canvas');
+      const mCtx = mCanvas.getContext('2d');
+      const fitCellLayout = (c, rawText, maxW) => {
+        const txt = String(rawText || '').trim();
+        if (!txt || txt === '—' || txt === 'Unassigned') return { lines: ['—'], sz: 21 };
+        let lines = [];
+        if (txt.includes('/')) {
+          const parts = txt.split('/').map(p => p.trim()).filter(Boolean);
+          lines = parts.map((p, i) => (i < parts.length - 1 ? p + ' /' : p));
+        } else if (txt.includes('&')) {
+          const parts = txt.split('&').map(p => p.trim()).filter(Boolean);
+          lines = parts.map((p, i) => (i < parts.length - 1 ? p + ' &' : p));
+        } else {
+          c.font = 'bold 20.5px "Inter", "Segoe UI Emoji", sans-serif';
+          lines = wrapCanvasLines(c, txt, maxW, 3);
+        }
+        if (lines.length > 3) lines = lines.slice(0, 3);
+        let sz = lines.length >= 3 ? 16.5 : (lines.length === 2 ? 19.5 : 21.5);
+        c.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
+        while (sz > 10.5 && lines.some(ln => c.measureText(ln).width > maxW)) {
+          sz -= 0.5;
+          c.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
+        }
+        return { lines, sz };
+      };
+
+      const rowLayouts = services.map(s => {
+        let maxLines = 1;
+        const cells = days.map(d => {
+          const dayK = getDayKey(d);
+          const sl = getWeeklyMasterSlot(roster, dayK, s.id);
+          const devs = (sl.devotees || '—').trim();
+          const hasDev = devs && devs !== '—' && devs !== 'Unassigned';
+          const lay = fitCellLayout(mCtx, hasDev ? devs : '—', colDayW - 22);
+          if (lay.lines.length > maxLines) maxLines = lay.lines.length;
+          return { lay, hasDev };
+        });
+        const rH = Math.max(baseRowH, maxLines * 24 + 42);
+        return { rH, cells };
+      });
+      const rowOffsets = [];
+      let accY = 0;
+      rowLayouts.forEach(rl => { rowOffsets.push(accY); accY += rl.rH; });
+      const tableH = tableHeaderH + accY;
       const cardH = headerH + tableH + footerH;
       const totalH = cardH + (pad * 2);
 
@@ -34900,7 +34956,8 @@ label {
 
       // 5. Draw Rows
       services.forEach((s, idx) => {
-        const rowY = tblY + tableHeaderH + (idx * rowH);
+        const rowH = rowLayouts[idx].rH;
+        const rowY = tblY + tableHeaderH + rowOffsets[idx];
         const isEven = idx % 2 === 0;
 
         ctx.fillStyle = isEven ? '#FFFFFF' : '#F8FAFC';
@@ -34919,7 +34976,12 @@ label {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         if (isSub) {
-          ctx.font = 'bold 20px "Inter", sans-serif';
+          let sSz = 19.5;
+          ctx.font = `bold ${sSz}px "Inter", sans-serif`;
+          while (sSz > 13 && ctx.measureText(s.name).width > col0W - 54) {
+            sSz -= 0.5;
+            ctx.font = `bold ${sSz}px "Inter", sans-serif`;
+          }
           ctx.fillStyle = '#EA580C';
           ctx.fillText('↳', cardX + 18, rowY + (rowH / 2) - 14);
           ctx.fillStyle = '#0F172A';
@@ -34929,15 +34991,20 @@ label {
           ctx.fillStyle = '#64748B';
           ctx.fillText('Deity Worship Sub-category', cardX + 40, rowY + (rowH / 2) + 16);
         } else {
-          ctx.font = 'bold 22px "Inter", sans-serif';
+          let sSz = 21.5;
+          ctx.font = `bold ${sSz}px "Inter", sans-serif`;
+          while (sSz > 14 && ctx.measureText(s.name).width > col0W - 36) {
+            sSz -= 0.5;
+            ctx.font = `bold ${sSz}px "Inter", sans-serif`;
+          }
           ctx.fillStyle = '#0F172A';
           if (s.time) {
-            ctx.fillText(s.name, cardX + 22, rowY + (rowH / 2) - 14);
+            ctx.fillText(s.name, cardX + 20, rowY + (rowH / 2) - 14);
             ctx.font = 'bold 17px "Inter", monospace';
             ctx.fillStyle = '#D97706';
-            ctx.fillText(`🕒 ${s.time}`, cardX + 22, rowY + (rowH / 2) + 16);
+            ctx.fillText(`🕒 ${s.time}`, cardX + 20, rowY + (rowH / 2) + 16);
           } else {
-            ctx.fillText(s.name, cardX + 22, rowY + (rowH / 2));
+            ctx.fillText(s.name, cardX + 20, rowY + (rowH / 2));
           }
         }
 
@@ -34951,10 +35018,7 @@ label {
             ctx.fillRect(x, rowY, colDayW, rowH);
           }
 
-          const dayK = getDayKey(d);
-          const sl = getWeeklyMasterSlot(roster, dayK, s.id);
-          const devs = (sl.devotees || '—').trim();
-          const hasDev = devs && devs !== '—' && devs !== 'Unassigned';
+          const { lay, hasDev } = rowLayouts[idx].cells[i];
 
           const pW = colDayW - 10;
           const pH = rowH - 16;
@@ -34976,31 +35040,13 @@ label {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = nameColor;
+          ctx.font = `bold ${lay.sz}px "Inter", "Segoe UI Emoji", sans-serif`;
 
-          const drawFitted = (text, cyPos, baseSize) => {
-            let sz = baseSize;
-            ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
-            while (sz > 15.5 && ctx.measureText(text).width > pW - 12) {
-              sz -= 1;
-              ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
-            }
-            ctx.fillText(text, pX + (pW / 2), cyPos);
-          };
-
-          if (devs.includes('&')) {
-            const parts = devs.split('&');
-            drawFitted(parts[0].trim() + ' &', pY + (pH / 2) - 14, 20.5);
-            drawFitted((parts[1] || '').trim(), pY + (pH / 2) + 15, 20.5);
-          } else {
-            ctx.font = 'bold 21.5px "Inter", "Segoe UI Emoji", sans-serif';
-            const lines = hasDev ? wrapCanvasLines(ctx, devs, pW - 12, 2) : ['—'];
-            if (lines.length > 1) {
-              drawFitted(lines[0], pY + (pH / 2) - 14, 20.5);
-              drawFitted(lines[1], pY + (pH / 2) + 15, 20.5);
-            } else {
-              drawFitted(lines[0], pY + (pH / 2), 21.5);
-            }
-          }
+          const lineStep = Math.round(lay.sz * 1.32);
+          const startY = pY + (pH / 2) - ((lay.lines.length - 1) * lineStep) / 2;
+          lay.lines.forEach((ln, li) => {
+            ctx.fillText(ln, pX + (pW / 2), startY + (li * lineStep));
+          });
         });
       });
 
@@ -36827,26 +36873,17 @@ label {
         </div>
       </div>
 
-      <div class="tbl-wrap" style="padding:8px 10px">
-        <table class="tbl deity-dressing-table" style="width:100%;border-collapse:separate;border-spacing:0 6px">
-          <tbody>
-            ${schedule.map(item => {
+      <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+        ${schedule.map(item => {
         const isToday = item.date === todayStr;
         const hasDev = item.devotees && item.devotees.trim() && item.devotees !== 'Unassigned' && item.devotees !== '—';
         const canEditDress = canEditRoster('deity');
         return `
-                <tr ${canEditDress ? `data-act="edit-dressing-month" data-month="${item.date.substring(0, 7)}" style="cursor:pointer"` : ''}>
-                  <td data-l="Date" style="padding:10px 12px;border:1px solid var(--line);border-right:none;border-radius:10px 0 0 10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};white-space:nowrap;width:1%">
-                    <span style="font-weight:700;color:var(--ink);font-size:13px">${fmtD(item.date)}</span>
-                  </td>
-                  <td data-l="Name" style="padding:10px 12px;border:1px solid var(--line);border-left:none;border-radius:0 10px 10px 0;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};text-align:right">
-                    <span style="font-size:13px;font-weight:700;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'}">${hasDev ? esc(item.devotees) : 'Unassigned'}</span>
-                  </td>
-                </tr>
-              `;
+          <div ${canEditDress ? `data-act="edit-dressing-month" data-month="${item.date.substring(0, 7)}" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'}"` : `style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'}"`}>
+            <span style="font-weight:700;color:var(--ink);font-size:13.5px;white-space:nowrap;flex-shrink:0">${fmtD(item.date)}</span>
+            <span style="font-size:13.5px;font-weight:700;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'};text-align:right;min-width:0;word-break:break-word">${hasDev ? esc(item.devotees) : 'Unassigned'}</span>
+          </div>`;
       }).join('')}
-          </tbody>
-        </table>
       </div>
     </div>
   `;
@@ -54336,6 +54373,56 @@ label {
           window.openBaceTimePicker(el);
         }
       });
+    })();
+
+    (function initSearchClearButtons() {
+      function enhanceInput(inp) {
+        if (!inp || inp.dataset.hasClearBtn) return;
+        const p = inp.parentElement;
+        if (!p) return;
+        const existing = p.querySelector('.search-clear-btn');
+        if (existing) {
+          inp.dataset.hasClearBtn = '1';
+          existing.classList.toggle('on', !!inp.value);
+          return;
+        }
+        inp.dataset.hasClearBtn = '1';
+        if (getComputedStyle(p).position === 'static') p.style.position = 'relative';
+        inp.style.paddingRight = '34px';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'search-clear-btn' + (inp.value ? ' on' : '');
+        btn.setAttribute('aria-label', 'Clear search');
+        btn.title = 'Clear';
+        btn.textContent = '✕';
+        btn.addEventListener('click', ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          inp.value = '';
+          btn.classList.remove('on');
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+          inp.focus();
+        });
+        p.appendChild(btn);
+      }
+      function syncAll() {
+        document.querySelectorAll('input[type="search"]').forEach(inp => {
+          enhanceInput(inp);
+          const btn = inp.parentElement?.querySelector('.search-clear-btn');
+          if (btn) btn.classList.toggle('on', !!inp.value);
+        });
+      }
+      document.addEventListener('input', e => {
+        if (e.target && e.target.type === 'search') {
+          enhanceInput(e.target);
+          const btn = e.target.parentElement?.querySelector('.search-clear-btn');
+          if (btn) btn.classList.toggle('on', !!e.target.value);
+        }
+      });
+      const mo = new MutationObserver(() => syncAll());
+      if (document.body) mo.observe(document.body, { childList: true, subtree: true });
+      syncAll();
     })();
 
   </script>
