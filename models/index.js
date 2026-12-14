@@ -1,5 +1,6 @@
 const Devotee = require('./Devotee');
 const Department = require('./Department');
+const DepartmentRoster = require('./DepartmentRoster');
 const Batch = require('./Batch');
 const CareGroup = require('./CareGroup');
 const Activity = require('./Activity');
@@ -16,6 +17,7 @@ const Notice = require('./Notice');
 module.exports = {
   Devotee,
   Department,
+  DepartmentRoster,
   Batch,
   CareGroup,
   Activity,

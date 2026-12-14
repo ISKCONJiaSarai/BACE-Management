@@ -31865,12 +31865,6 @@ label {
               parsed.weeklySlots = getDefaultWeeklySlots(key);
             }
             if (!parsed.slots) parsed.slots = {};
-            if (!parsed.slots[iso(TODAY)] || !Object.keys(parsed.slots[iso(TODAY)]).length) {
-              parsed.slots[iso(TODAY)] = defaultToday;
-            }
-            if (!parsed.slots[iso(dayOff(1))] || !Object.keys(parsed.slots[iso(dayOff(1))]).length) {
-              parsed.slots[iso(dayOff(1))] = defaultTomorrow;
-            }
             Object.values(parsed.slots).forEach(daySlots => {
               defaultServices.forEach(defS => {
                 if (daySlots[defS.id]) {
@@ -31885,10 +31879,7 @@ label {
       return {
         services: defaultServices,
         weeklySlots: getDefaultWeeklySlots(key),
-        slots: {
-          [iso(TODAY)]: defaultToday,
-          [iso(dayOff(1))]: defaultTomorrow
-        }
+        slots: {}
       };
     }
 
@@ -32062,10 +32053,61 @@ label {
       return roster.weeklySlots[dayKey][sId];
     }
 
-    function saveStoredRoster(key, data) {
+    function saveStoredRoster(key, data, skipRemote = false) {
       try {
         localStorage.setItem('bace_roster_' + key, JSON.stringify(data));
       } catch (e) { }
+      if (!skipRemote && (key === 'deity' || key === 'cleaning') && data) {
+        fetch('/api/rosters/' + encodeURIComponent(key), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            services: data.services || [],
+            weeklySlots: data.weeklySlots || {},
+            slots: data.slots || {},
+            dressingSchedule: data.dressingSchedule || []
+          })
+        }).catch(err => console.warn('PUT /api/rosters/' + key + ' notice:', err));
+      }
+    }
+
+    async function loadRostersFromBackend() {
+      try {
+        initDepartmentRosters();
+        const res = await fetch('/api/rosters');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.success || !Array.isArray(data.rosters)) return;
+
+        const byKey = {};
+        data.rosters.forEach(r => {
+          if (r && r.deptKey) byKey[r.deptKey] = r;
+        });
+
+        ['deity', 'cleaning'].forEach(key => {
+          const remote = byKey[key];
+          const localRoster = key === 'deity' ? APP.deityRoster : APP.cleaningRoster;
+          if (remote && (Object.keys(remote.weeklySlots || {}).length > 0 || Object.keys(remote.slots || {}).length > 0)) {
+            const merged = {
+              services: (Array.isArray(remote.services) && remote.services.length) ? remote.services : localRoster.services,
+              weeklySlots: (remote.weeklySlots && Object.keys(remote.weeklySlots).length) ? remote.weeklySlots : localRoster.weeklySlots,
+              slots: (remote.slots && typeof remote.slots === 'object') ? remote.slots : (localRoster.slots || {}),
+              dressingSchedule: (Array.isArray(remote.dressingSchedule) && remote.dressingSchedule.length) ? remote.dressingSchedule : (localRoster.dressingSchedule || [])
+            };
+            if (key === 'deity') APP.deityRoster = merged;
+            else APP.cleaningRoster = merged;
+            initDepartmentRosters();
+            saveStoredRoster(key, key === 'deity' ? APP.deityRoster : APP.cleaningRoster, true);
+          } else if (localRoster) {
+            // Seed MongoDB if no roster document exists yet
+            saveStoredRoster(key, localRoster, false);
+          }
+        });
+
+        if (typeof render === 'function') render();
+      } catch (err) {
+        console.warn('Notice: /api/rosters offline or unreachable:', err.message);
+      }
     }
 
     function initDepartmentRosters() {
@@ -33792,18 +33834,18 @@ label {
       const todayStr = iso(TODAY);
       const tomorrowStr = iso(dayOff(1));
 
-      // ── Modern High-DPI Dimensions ──
-      const pad = 24;
-      const col0W = 270; // Service column
-      const col1W = 295; // Today's Service report column
-      const col2W = 295; // Tomorrow's Service schedule column
-      const tableW = col0W + col1W + col2W; // 860px
-      const totalW = tableW + (pad * 2);    // 908px
+      // ── Modern High-DPI Dimensions (Light Mode, Mobile-Readable) ──
+      const pad = 20;
+      const col0W = 275; // Service column
+      const col1W = 315; // Today's Service report column
+      const col2W = 315; // Tomorrow's Service schedule column
+      const tableW = col0W + col1W + col2W; // 905px
+      const totalW = tableW + (pad * 2);    // 945px
 
-      const headerH = 114;      // Temple brand + date badges
-      const tableHeaderH = 44;  // Column titles
-      const rowH = 68;          // Row height
-      const footerH = 48;       // Watermark bar
+      const headerH = 130;      // Temple brand + date badges
+      const tableHeaderH = 52;  // Column titles
+      const rowH = 82;          // Row height
+      const footerH = 54;       // Watermark bar
       const tableH = tableHeaderH + (services.length * rowH);
       const cardH = headerH + tableH + footerH;
       const totalH = cardH + (pad * 2);
@@ -33816,68 +33858,69 @@ label {
       const ctx = canvas.getContext('2d');
       ctx.scale(scale, scale);
 
-      // 1. Canvas Outer Backdrop (Deep Rich Dark)
-      ctx.fillStyle = '#0B0E14';
+      // 1. Canvas Outer Backdrop (Clean Light Mode)
+      ctx.fillStyle = '#F4F6FA';
       ctx.fillRect(0, 0, totalW, totalH);
 
-      // 2. Main Card Container (Luxury Dark Card with 16px radius)
+      // 2. Main Card Container (Crisp White Card with 16px radius)
       const cardX = pad;
       const cardY = pad;
-      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, '#111622', 'rgba(255, 255, 255, 0.1)', 1);
+      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, '#FFFFFF', '#E2E8F0', 1.5);
 
-      // Top Saffron Gradient Glowing Accent Line (4px)
+      // Top Saffron Gradient Accent Line (5px)
       const grad = ctx.createLinearGradient(cardX, cardY, cardX + tableW, cardY);
-      grad.addColorStop(0, '#FF5722');
-      grad.addColorStop(0.5, '#FF9800');
-      grad.addColorStop(1, '#FFC107');
+      grad.addColorStop(0, '#EA580C');
+      grad.addColorStop(0.5, '#F59E0B');
+      grad.addColorStop(1, '#FBBF24');
       drawCanvasRoundRect(ctx, cardX, cardY, tableW, 5, 4, grad, null);
 
       // 3. Header Branding Section
-      // Temple brand sub-tag
-      ctx.font = 'bold 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#FF9F2E';
+      ctx.font = 'bold 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#C2410C';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText('ISKCON BACE JIA SARAI · DAILY SEVA ROSTER', cardX + 22, cardY + 20);
+      ctx.fillText('ISKCON BACE JIA SARAI · DAILY SEVA ROSTER', cardX + 24, cardY + 20);
 
       // Main Department Title
-      ctx.font = 'bold 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(`${deptIcon} ${deptTitle} Service Schedule`, cardX + 22, cardY + 38);
+      ctx.font = 'bold 26px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText(`${deptIcon} ${deptTitle} Service Schedule`, cardX + 24, cardY + 40);
 
-      // Right pill: "OFFICIAL ROSTER" badge
-      drawCanvasRoundRect(ctx, cardX + tableW - 170, cardY + 24, 148, 30, 8, 'rgba(255, 159, 46, 0.12)', 'rgba(255, 159, 46, 0.35)', 1);
-      ctx.font = 'bold 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#FFB054';
+      // Right pill: "OFFICIAL SCHEDULE" badge
+      drawCanvasRoundRect(ctx, cardX + tableW - 194, cardY + 22, 170, 34, 8, '#FFF7ED', '#FDBA74', 1.2);
+      ctx.font = 'bold 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#C2410C';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('OFFICIAL SCHEDULE', cardX + tableW - 96, cardY + 39);
+      ctx.fillText('OFFICIAL SCHEDULE', cardX + tableW - 109, cardY + 39);
 
       // Header Date Strip (Two sleek sub-cards)
-      const dateStripY = cardY + 74;
+      const dateStripY = cardY + 82;
       // Today date pill
-      drawCanvasRoundRect(ctx, cardX + 22, dateStripY, 395, 28, 6, 'rgba(16, 185, 129, 0.12)', 'rgba(16, 185, 129, 0.28)', 1);
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#10B981';
+      drawCanvasRoundRect(ctx, cardX + 24, dateStripY, 418, 34, 8, '#ECFDF5', '#6EE7B7', 1.2);
+      ctx.font = 'bold 15px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#047857';
       ctx.textAlign = 'left';
-      ctx.fillText(`📅 Today: ${fullDayName(todayStr)}, ${fmtD(todayStr)}`, cardX + 34, dateStripY + 14);
+      ctx.fillText(`📅 Today: ${fullDayName(todayStr)}, ${fmtD(todayStr)}`, cardX + 38, dateStripY + 17);
 
       // Tomorrow date pill
-      drawCanvasRoundRect(ctx, cardX + 443, dateStripY, 395, 28, 6, 'rgba(245, 158, 11, 0.12)', 'rgba(245, 158, 11, 0.28)', 1);
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#F59E0B';
+      drawCanvasRoundRect(ctx, cardX + 463, dateStripY, 418, 34, 8, '#FFFBEB', '#FCD34D', 1.2);
+      ctx.font = 'bold 15px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#B45309';
       ctx.textAlign = 'left';
-      ctx.fillText(`🌅 Tomorrow: ${fullDayName(tomorrowStr)}, ${fmtD(tomorrowStr)}`, cardX + 455, dateStripY + 14);
+      ctx.fillText(`🌅 Tomorrow: ${fullDayName(tomorrowStr)}, ${fmtD(tomorrowStr)}`, cardX + 477, dateStripY + 17);
 
       // 4. Table Header Row
       const tblY = cardY + headerH;
-      ctx.fillStyle = '#171E2D';
+      ctx.fillStyle = '#F8FAFC';
       ctx.fillRect(cardX, tblY, tableW, tableHeaderH);
 
-      // Header bottom line
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.lineWidth = 1;
+      // Header bottom & top lines
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
+      ctx.moveTo(cardX, tblY);
+      ctx.lineTo(cardX + tableW, tblY);
       ctx.moveTo(cardX, tblY + tableHeaderH);
       ctx.lineTo(cardX + tableW, tblY + tableHeaderH);
       ctx.stroke();
@@ -33886,24 +33929,25 @@ label {
       ctx.textBaseline = 'middle';
       // Col 0: Service
       ctx.textAlign = 'left';
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#94A3B8';
+      ctx.font = 'bold 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#475569';
       ctx.fillText('SERVICE / SEVA', cardX + 24, tblY + (tableHeaderH / 2));
 
       // Col 1: Today Report
       ctx.textAlign = 'center';
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#10B981';
+      ctx.font = 'bold 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#047857';
       ctx.fillText("TODAY'S SEVA REPORT", cardX + col0W + (col1W / 2), tblY + (tableHeaderH / 2));
 
       // Col 2: Tomorrow Chart
       ctx.textAlign = 'center';
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#F59E0B';
+      ctx.font = 'bold 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#B45309';
       ctx.fillText("TOMORROW'S SCHEDULE", cardX + col0W + col1W + (col2W / 2), tblY + (tableHeaderH / 2));
 
       // Vertical subtle column dividers
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cardX + col0W, tblY); ctx.lineTo(cardX + col0W, tblY + tableH);
       ctx.moveTo(cardX + col0W + col1W, tblY); ctx.lineTo(cardX + col0W + col1W, tblY + tableH);
@@ -33914,12 +33958,12 @@ label {
         const rowY = tblY + tableHeaderH + (idx * rowH);
         const isEven = idx % 2 === 0;
 
-        // Row Background (Alternating subtle dark cards)
-        ctx.fillStyle = isEven ? '#121723' : '#151C2B';
+        // Row Background (Alternating crisp light rows)
+        ctx.fillStyle = isEven ? '#FFFFFF' : '#F8FAFC';
         ctx.fillRect(cardX, rowY, tableW, rowH);
 
         // Row bottom separator line
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.strokeStyle = '#E2E8F0';
         ctx.beginPath();
         ctx.moveTo(cardX, rowY + rowH);
         ctx.lineTo(cardX + tableW, rowY + rowH);
@@ -33933,23 +33977,23 @@ label {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         if (isSub) {
-          ctx.font = 'bold 13.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          ctx.fillStyle = '#FF9F2E';
-          ctx.fillText('↳', cardX + 20, rowY + (rowH / 2) - 8);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillText(s.name, cardX + 38, rowY + (rowH / 2) - 8);
+          ctx.font = 'bold 16px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.fillStyle = '#EA580C';
+          ctx.fillText('↳', cardX + 20, rowY + (rowH / 2) - 10);
+          ctx.fillStyle = '#0F172A';
+          ctx.fillText(s.name, cardX + 40, rowY + (rowH / 2) - 10);
 
-          ctx.font = '500 10.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          ctx.fillStyle = '#94A3B8';
-          ctx.fillText('Deity Worship Sub-category', cardX + 38, rowY + (rowH / 2) + 11);
+          ctx.font = '600 12.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.fillStyle = '#64748B';
+          ctx.fillText('Deity Worship Sub-category', cardX + 40, rowY + (rowH / 2) + 13);
         } else {
-          ctx.font = 'bold 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.fillStyle = '#0F172A';
           if (s.time) {
-            ctx.fillText(s.name, cardX + 24, rowY + (rowH / 2) - 9);
-            ctx.font = '600 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", monospace';
-            ctx.fillStyle = '#F59E0B';
-            ctx.fillText(`🕒 ${s.time}`, cardX + 24, rowY + (rowH / 2) + 11);
+            ctx.fillText(s.name, cardX + 24, rowY + (rowH / 2) - 11);
+            ctx.font = 'bold 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", monospace';
+            ctx.fillStyle = '#D97706';
+            ctx.fillText(`🕒 ${s.time}`, cardX + 24, rowY + (rowH / 2) + 13);
           } else {
             ctx.fillText(s.name, cardX + 24, rowY + (rowH / 2));
           }
@@ -33967,29 +34011,29 @@ label {
         const tPillX = cardX + col0W + 12;
         const tPillY = rowY + 9;
 
-        let pillBg = 'rgba(255, 255, 255, 0.04)';
-        let pillBorder = 'rgba(255, 255, 255, 0.08)';
-        let nameColor = '#CBD5E1';
+        let pillBg = '#F1F5F9';
+        let pillBorder = '#CBD5E1';
+        let nameColor = '#475569';
 
         if (isDone) {
-          pillBg = 'rgba(16, 185, 129, 0.12)';
-          pillBorder = 'rgba(16, 185, 129, 0.3)';
-          nameColor = '#ECFDF5';
+          pillBg = '#ECFDF5';
+          pillBorder = '#6EE7B7';
+          nameColor = '#065F46';
         } else if (isMissed) {
-          pillBg = 'rgba(239, 68, 68, 0.12)';
-          pillBorder = 'rgba(239, 68, 68, 0.3)';
-          nameColor = '#FEF2F2';
+          pillBg = '#FEF2F2';
+          pillBorder = '#FCA5A5';
+          nameColor = '#991B1B';
         } else if (hasDev) {
-          pillBg = 'rgba(245, 158, 11, 0.09)';
-          pillBorder = 'rgba(245, 158, 11, 0.25)';
-          nameColor = '#FFFBEB';
+          pillBg = '#FFFBEB';
+          pillBorder = '#FCD34D';
+          nameColor = '#78350F';
         }
 
-        drawCanvasRoundRect(ctx, tPillX, tPillY, tPillW, tPillH, 8, pillBg, pillBorder, 1);
+        drawCanvasRoundRect(ctx, tPillX, tPillY, tPillW, tPillH, 10, pillBg, pillBorder, 1.2);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 13.5px "Inter", "Segoe UI Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.font = 'bold 17px "Inter", "Segoe UI Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.fillStyle = nameColor;
 
         if (tDevs.includes('❌')) {
@@ -33997,16 +34041,16 @@ label {
           const orig = parts[0].trim() + ' ❌';
           let sub = (parts[1] || '').trim();
           if (sub && !sub.includes('✅') && !sub.includes('❌')) sub += ' ✅';
-          ctx.font = 'bold 12px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillStyle = '#F87171';
-          ctx.fillText(orig, tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 9);
-          ctx.fillStyle = '#34D399';
-          ctx.fillText(sub, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 10);
+          ctx.font = 'bold 15px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.fillStyle = '#DC2626';
+          ctx.fillText(orig, tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 11);
+          ctx.fillStyle = '#059669';
+          ctx.fillText(sub, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 12);
         } else if (tDevs.includes('&')) {
           const parts = tDevs.split('&');
-          ctx.font = 'bold 12.5px "Inter", sans-serif';
-          ctx.fillText(parts[0].trim() + ' &', tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 8);
-          ctx.fillText(parts[1].trim() + (isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳')), tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 9);
+          ctx.font = 'bold 15.5px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.fillText(parts[0].trim() + ' &', tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 11);
+          ctx.fillText(parts[1].trim() + (isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳')), tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 12);
         } else {
           let disp = hasDev ? tDevs : 'Unassigned';
           if (hasDev) {
@@ -34024,20 +34068,20 @@ label {
         const tmPillX = cardX + col0W + col1W + 12;
         const tmPillY = rowY + 9;
 
-        const tmBg = tmHasDev ? 'rgba(245, 158, 11, 0.08)' : 'rgba(255, 255, 255, 0.03)';
-        const tmBorder = tmHasDev ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.07)';
-        drawCanvasRoundRect(ctx, tmPillX, tmPillY, tmPillW, tmPillH, 8, tmBg, tmBorder, 1);
+        const tmBg = tmHasDev ? '#FFFBEB' : '#F8FAFC';
+        const tmBorder = tmHasDev ? '#FCD34D' : '#E2E8F0';
+        drawCanvasRoundRect(ctx, tmPillX, tmPillY, tmPillW, tmPillH, 10, tmBg, tmBorder, 1.2);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 13.5px "Inter", sans-serif';
-        ctx.fillStyle = tmHasDev ? '#FEF3C7' : '#64748B';
+        ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = tmHasDev ? '#1E293B' : '#64748B';
 
         if (tmDevs.includes('&')) {
           const parts = tmDevs.split('&');
-          ctx.font = 'bold 12.5px "Inter", sans-serif';
-          ctx.fillText(parts[0].trim() + ' &', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) - 8);
-          ctx.fillText(parts[1].trim(), tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) + 9);
+          ctx.font = 'bold 15.5px "Inter", sans-serif';
+          ctx.fillText(parts[0].trim() + ' &', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) - 11);
+          ctx.fillText(parts[1].trim(), tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) + 12);
         } else {
           ctx.fillText(tmHasDev ? tmDevs : 'Unassigned', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2));
         }
@@ -34045,10 +34089,10 @@ label {
 
       // 6. Footer Watermark Bar
       const footY = tblY + tableH;
-      ctx.fillStyle = '#0F1420';
+      ctx.fillStyle = '#F8FAFC';
       ctx.fillRect(cardX, footY, tableW, footerH);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cardX, footY);
@@ -34057,18 +34101,18 @@ label {
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '500 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Management System', cardX + 22, footY + (footerH / 2));
+      ctx.font = '600 13.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Management System', cardX + 24, footY + (footerH / 2));
 
       ctx.textAlign = 'right';
-      ctx.font = '500 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = '600 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = '#64748B';
       const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      ctx.fillText(`Auto-generated on ${fmtD(todayStr)} at ${timeNow}`, cardX + tableW - 22, footY + (footerH / 2));
+      ctx.fillText(`Auto-generated on ${fmtD(todayStr)} at ${timeNow}`, cardX + tableW - 24, footY + (footerH / 2));
 
       // Re-stroke outer border of whole card
-      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, null, 'rgba(255, 255, 255, 0.12)', 1.5);
+      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, null, '#CBD5E1', 1.5);
 
       return canvas;
     }
@@ -34085,17 +34129,17 @@ label {
       const todayStr = iso(TODAY);
       const days = getWeekDays(TODAY).map(iso); // Monday to Sunday
 
-      // ── Modern High-DPI Dimensions ──
-      const pad = 24;
-      const col0W = 240; // Service name column
-      const colDayW = 125; // Each of the 7 days
-      const tableW = col0W + (colDayW * 7); // 1115px
-      const totalW = tableW + (pad * 2);    // 1163px
+      // ── Modern High-DPI Dimensions (Light Mode, Mobile-Readable) ──
+      const pad = 20;
+      const col0W = 270; // Service name column
+      const colDayW = 152; // Each of the 7 days
+      const tableW = col0W + (colDayW * 7); // 1334px
+      const totalW = tableW + (pad * 2);    // 1374px
 
-      const headerH = 114;
-      const tableHeaderH = 46;
-      const rowH = 66;
-      const footerH = 48;
+      const headerH = 128;
+      const tableHeaderH = 54;
+      const rowH = 82;
+      const footerH = 54;
       const tableH = tableHeaderH + (services.length * rowH);
       const cardH = headerH + tableH + footerH;
       const totalH = cardH + (pad * 2);
@@ -34108,57 +34152,59 @@ label {
       const ctx = canvas.getContext('2d');
       ctx.scale(scale, scale);
 
-      // Outer Backdrop
-      ctx.fillStyle = '#0B0E14';
+      // Outer Backdrop (Clean Light Mode)
+      ctx.fillStyle = '#F4F6FA';
       ctx.fillRect(0, 0, totalW, totalH);
 
       // Main Card Container
       const cardX = pad;
       const cardY = pad;
-      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, '#111622', 'rgba(255, 255, 255, 0.1)', 1);
+      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, '#FFFFFF', '#E2E8F0', 1.5);
 
       // Top Saffron Gradient
       const grad = ctx.createLinearGradient(cardX, cardY, cardX + tableW, cardY);
-      grad.addColorStop(0, '#FF5722');
-      grad.addColorStop(0.5, '#FF9800');
-      grad.addColorStop(1, '#FFC107');
+      grad.addColorStop(0, '#EA580C');
+      grad.addColorStop(0.5, '#F59E0B');
+      grad.addColorStop(1, '#FBBF24');
       drawCanvasRoundRect(ctx, cardX, cardY, tableW, 5, 4, grad, null);
 
       // Branding
-      ctx.font = 'bold 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#FF9F2E';
+      ctx.font = 'bold 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#C2410C';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText('ISKCON BACE JIA SARAI · WEEKLY SEVA ROSTER', cardX + 22, cardY + 20);
+      ctx.fillText('ISKCON BACE JIA SARAI · WEEKLY SEVA ROSTER', cardX + 24, cardY + 20);
 
-      ctx.font = 'bold 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(`${deptIcon} ${deptTitle} Weekly Service Schedule`, cardX + 22, cardY + 38);
+      ctx.font = 'bold 26px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText(`${deptIcon} ${deptTitle} Weekly Service Schedule`, cardX + 24, cardY + 40);
 
       // Right pill: "WEEKLY SCHEDULE"
-      drawCanvasRoundRect(ctx, cardX + tableW - 170, cardY + 24, 148, 30, 8, 'rgba(255, 159, 46, 0.12)', 'rgba(255, 159, 46, 0.35)', 1);
-      ctx.font = 'bold 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#FFB054';
+      drawCanvasRoundRect(ctx, cardX + tableW - 194, cardY + 22, 170, 34, 8, '#FFF7ED', '#FDBA74', 1.2);
+      ctx.font = 'bold 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#C2410C';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('WEEKLY SCHEDULE', cardX + tableW - 96, cardY + 39);
+      ctx.fillText('WEEKLY SCHEDULE', cardX + tableW - 109, cardY + 39);
 
       // Week Range Strip
-      const dateStripY = cardY + 74;
-      drawCanvasRoundRect(ctx, cardX + 22, dateStripY, tableW - 44, 28, 6, 'rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.1)', 1);
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#94A3B8';
+      const dateStripY = cardY + 80;
+      drawCanvasRoundRect(ctx, cardX + 24, dateStripY, tableW - 48, 34, 8, '#F8FAFC', '#E2E8F0', 1.2);
+      ctx.font = 'bold 15px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#334155';
       ctx.textAlign = 'left';
-      ctx.fillText(`📅 Week Period: ${fmtD(days[0])} (${fullDayName(days[0])}) to ${fmtD(days[6])} (${fullDayName(days[6])})`, cardX + 34, dateStripY + 14);
+      ctx.fillText(`📅 Week Period: ${fmtD(days[0])} (${fullDayName(days[0])}) to ${fmtD(days[6])} (${fullDayName(days[6])})`, cardX + 38, dateStripY + 17);
 
       // 4. Table Header Row
       const tblY = cardY + headerH;
-      ctx.fillStyle = '#171E2D';
+      ctx.fillStyle = '#F8FAFC';
       ctx.fillRect(cardX, tblY, tableW, tableHeaderH);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
+      ctx.moveTo(cardX, tblY);
+      ctx.lineTo(cardX + tableW, tblY);
       ctx.moveTo(cardX, tblY + tableHeaderH);
       ctx.lineTo(cardX + tableW, tblY + tableHeaderH);
       ctx.stroke();
@@ -34166,9 +34212,9 @@ label {
       // Col 0 Header
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.font = 'bold 12px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText('SERVICES (Y-AXIS)', cardX + 20, tblY + (tableHeaderH / 2));
+      ctx.font = 'bold 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.fillText('SERVICES (Y-AXIS)', cardX + 22, tblY + (tableHeaderH / 2));
 
       // 7 Days Headers
       days.forEach((d, i) => {
@@ -34176,20 +34222,21 @@ label {
         const isCur = d === todayStr;
 
         if (isCur) {
-          ctx.fillStyle = 'rgba(255, 159, 46, 0.16)';
-          ctx.fillRect(x, tblY, colDayW, tableHeaderH);
+          ctx.fillStyle = '#FFF7ED';
+          ctx.fillRect(x, tblY + 1, colDayW, tableHeaderH - 2);
         }
 
         ctx.textAlign = 'center';
-        ctx.font = isCur ? 'bold 13px "Inter", sans-serif' : 'bold 12px "Inter", sans-serif';
-        ctx.fillStyle = isCur ? '#FF9F2E' : '#E2E8F0';
+        ctx.font = isCur ? 'bold 15.5px "Inter", sans-serif' : 'bold 15px "Inter", sans-serif';
+        ctx.fillStyle = isCur ? '#C2410C' : '#1E293B';
         const dName = fullDayName(d).slice(0, 3);
         const dDate = d.slice(8);
         ctx.fillText(`${dName} ${dDate}${isCur ? ' ●' : ''}`, x + (colDayW / 2), tblY + (tableHeaderH / 2));
       });
 
       // Vertical Dividers
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cardX + col0W, tblY); ctx.lineTo(cardX + col0W, tblY + tableH);
       days.forEach((_, i) => {
@@ -34203,11 +34250,11 @@ label {
         const rowY = tblY + tableHeaderH + (idx * rowH);
         const isEven = idx % 2 === 0;
 
-        ctx.fillStyle = isEven ? '#121723' : '#151C2B';
+        ctx.fillStyle = isEven ? '#FFFFFF' : '#F8FAFC';
         ctx.fillRect(cardX, rowY, tableW, rowH);
 
         // Row bottom line
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.strokeStyle = '#E2E8F0';
         ctx.beginPath();
         ctx.moveTo(cardX, rowY + rowH);
         ctx.lineTo(cardX + tableW, rowY + rowH);
@@ -34219,25 +34266,25 @@ label {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         if (isSub) {
-          ctx.font = 'bold 13px "Inter", sans-serif';
-          ctx.fillStyle = '#FF9F2E';
-          ctx.fillText('↳', cardX + 16, rowY + (rowH / 2) - 8);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillText(s.name, cardX + 32, rowY + (rowH / 2) - 8);
+          ctx.font = 'bold 15.5px "Inter", sans-serif';
+          ctx.fillStyle = '#EA580C';
+          ctx.fillText('↳', cardX + 18, rowY + (rowH / 2) - 10);
+          ctx.fillStyle = '#0F172A';
+          ctx.fillText(s.name, cardX + 36, rowY + (rowH / 2) - 10);
 
-          ctx.font = '500 10px "Inter", sans-serif';
-          ctx.fillStyle = '#94A3B8';
-          ctx.fillText('Deity Worship Sub-category', cardX + 32, rowY + (rowH / 2) + 10);
+          ctx.font = '600 12px "Inter", sans-serif';
+          ctx.fillStyle = '#64748B';
+          ctx.fillText('Deity Worship Sub-category', cardX + 36, rowY + (rowH / 2) + 12);
         } else {
-          ctx.font = 'bold 13.5px "Inter", sans-serif';
-          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 16.5px "Inter", sans-serif';
+          ctx.fillStyle = '#0F172A';
           if (s.time) {
-            ctx.fillText(s.name, cardX + 20, rowY + (rowH / 2) - 8);
-            ctx.font = '600 11px "Inter", monospace';
-            ctx.fillStyle = '#F59E0B';
-            ctx.fillText(`🕒 ${s.time}`, cardX + 20, rowY + (rowH / 2) + 11);
+            ctx.fillText(s.name, cardX + 22, rowY + (rowH / 2) - 10);
+            ctx.font = 'bold 13.5px "Inter", monospace';
+            ctx.fillStyle = '#D97706';
+            ctx.fillText(`🕒 ${s.time}`, cardX + 22, rowY + (rowH / 2) + 12);
           } else {
-            ctx.fillText(s.name, cardX + 20, rowY + (rowH / 2));
+            ctx.fillText(s.name, cardX + 22, rowY + (rowH / 2));
           }
         }
 
@@ -34247,7 +34294,7 @@ label {
           const isCur = d === todayStr;
 
           if (isCur) {
-            ctx.fillStyle = 'rgba(255, 159, 46, 0.04)';
+            ctx.fillStyle = 'rgba(251, 146, 60, 0.06)';
             ctx.fillRect(x, rowY, colDayW, rowH);
           }
 
@@ -34261,34 +34308,34 @@ label {
           const pX = x + 6;
           const pY = rowY + 8;
 
-          let pillBg = 'rgba(255, 255, 255, 0.03)';
-          let pillBorder = 'rgba(255, 255, 255, 0.06)';
+          let pillBg = '#F8FAFC';
+          let pillBorder = '#E2E8F0';
           let nameColor = '#94A3B8';
 
           if (hasDev) {
-            pillBg = isCur ? 'rgba(255, 159, 46, 0.1)' : 'rgba(255, 255, 255, 0.06)';
-            pillBorder = isCur ? 'rgba(255, 159, 46, 0.25)' : 'rgba(255, 255, 255, 0.1)';
-            nameColor = isCur ? '#FEF3C7' : '#F1F5F9';
+            pillBg = isCur ? '#FFF7ED' : '#F8FAFC';
+            pillBorder = isCur ? '#FDBA74' : '#CBD5E1';
+            nameColor = isCur ? '#9A3412' : '#0F172A';
           }
 
-          drawCanvasRoundRect(ctx, pX, pY, pW, pH, 6, pillBg, pillBorder, 1);
+          drawCanvasRoundRect(ctx, pX, pY, pW, pH, 8, pillBg, pillBorder, 1.2);
 
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = 'bold 12px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.font = 'bold 15.5px "Inter", "Segoe UI Emoji", sans-serif';
           ctx.fillStyle = nameColor;
 
           if (devs.includes('&')) {
             const parts = devs.split('&');
-            ctx.font = 'bold 11.5px "Inter", sans-serif';
-            ctx.fillText(parts[0].trim() + ' &', pX + (pW / 2), pY + (pH / 2) - 7);
-            ctx.fillText((parts[1] || '').trim(), pX + (pW / 2), pY + (pH / 2) + 8);
-          } else if (devs.length > 15) {
+            ctx.font = 'bold 14px "Inter", sans-serif';
+            ctx.fillText(parts[0].trim() + ' &', pX + (pW / 2), pY + (pH / 2) - 10);
+            ctx.fillText((parts[1] || '').trim(), pX + (pW / 2), pY + (pH / 2) + 11);
+          } else if (devs.length > 13) {
             const parts = devs.split(' ');
             const mid = Math.ceil(parts.length / 2);
-            ctx.font = 'bold 11.5px "Inter", sans-serif';
-            ctx.fillText(parts.slice(0, mid).join(' '), pX + (pW / 2), pY + (pH / 2) - 7);
-            ctx.fillText(parts.slice(mid).join(' '), pX + (pW / 2), pY + (pH / 2) + 8);
+            ctx.font = 'bold 14px "Inter", sans-serif';
+            ctx.fillText(parts.slice(0, mid).join(' '), pX + (pW / 2), pY + (pH / 2) - 10);
+            ctx.fillText(parts.slice(mid).join(' '), pX + (pW / 2), pY + (pH / 2) + 11);
           } else {
             ctx.fillText(hasDev ? devs : '—', pX + (pW / 2), pY + (pH / 2));
           }
@@ -34297,10 +34344,10 @@ label {
 
       // 6. Footer
       const footY = tblY + tableH;
-      ctx.fillStyle = '#0F1420';
+      ctx.fillStyle = '#F8FAFC';
       ctx.fillRect(cardX, footY, tableW, footerH);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cardX, footY);
@@ -34309,18 +34356,18 @@ label {
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.font = '500 11.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Management System', cardX + 22, footY + (footerH / 2));
+      ctx.font = '600 13.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Management System', cardX + 24, footY + (footerH / 2));
 
       ctx.textAlign = 'right';
-      ctx.font = '500 11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = '600 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = '#64748B';
       const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      ctx.fillText(`Auto-generated on ${fmtD(todayStr)} at ${timeNow}`, cardX + tableW - 22, footY + (footerH / 2));
+      ctx.fillText(`Auto-generated on ${fmtD(todayStr)} at ${timeNow}`, cardX + tableW - 24, footY + (footerH / 2));
 
       // Re-stroke outer card border
-      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, null, 'rgba(255, 255, 255, 0.12)', 1.5);
+      drawCanvasRoundRect(ctx, cardX, cardY, tableW, cardH, 16, null, '#CBD5E1', 1.5);
 
       return canvas;
     }
@@ -49208,6 +49255,7 @@ label {
                 const parts = slot.devotees.split('❌');
                 slot.devotees = parts[0].trim();
               }
+              slot.isDailyOverride = false;
               saveStoredRoster(deptK, roster);
               toast('Updated seva status to ✅ Done', '✨');
               render();
@@ -49238,11 +49286,13 @@ label {
           if (subName) {
             slot.devotees = `${originalDev} ❌ ${subName}`;
             slot.status = 'done'; // The replacement devotee performed it
+            slot.isDailyOverride = true;
             saveStoredRoster(deptKey, roster);
             toast(`Updated: ${originalDev} ❌ ${subName} ✅`, '✅');
           } else {
             slot.devotees = originalDev;
             slot.status = 'missed';
+            slot.isDailyOverride = true;
             saveStoredRoster(deptKey, roster);
             toast(`Marked ${originalDev} as missed ❌`, '⚠️');
           }
@@ -49258,6 +49308,7 @@ label {
           const slot = getRosterSlot(roster, dateStr, sId);
           slot.devotees = originalDev;
           slot.status = 'missed';
+          slot.isDailyOverride = true;
           saveStoredRoster(deptKey, roster);
           toast(`Marked ${originalDev} as missed ❌`, '⚠️');
           APP.modal = '';
@@ -49278,7 +49329,6 @@ label {
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
-          slot.isDailyOverride = true;
           slot.devotees = devotees || slot.devotees || '';
           slot.status = 'done';
           saveStoredRoster(deptKey, roster);
@@ -49293,7 +49343,6 @@ label {
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
-          slot.isDailyOverride = true;
           slot.devotees = devotees || slot.devotees || '';
           slot.status = 'pending';
           saveStoredRoster(deptKey, roster);
@@ -51322,6 +51371,7 @@ label {
     loadCampsFromBackend();
     loadOutingsFromBackend();
     loadDepartmentsFromBackend();
+    loadRostersFromBackend();
     loadNotificationsFromBackend();
     loadNoticesFromBackend();
     setInterval(() => loadNotificationsFromBackend(false), 45000);
