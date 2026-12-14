@@ -2841,18 +2841,19 @@
     }
 
     .view.route-enter {
-      animation: viewFadeIn .26s cubic-bezier(0.16, 1, 0.3, 1);
+      animation: viewFadeIn .38s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform, opacity;
     }
 
     @keyframes viewFadeIn {
       from {
         opacity: 0;
-        transform: translateY(10px)
+        transform: translateY(14px) scale(0.988);
       }
 
       to {
         opacity: 1;
-        transform: none
+        transform: none;
       }
     }
 
@@ -7254,12 +7255,15 @@
 
     /* Preaching Accordion & Batch Stats Row */
     .preach-level-card {
+      background: var(--surface);
+      border-radius: 14px;
       overflow: hidden;
       transition: box-shadow .28s cubic-bezier(0.22, 1, 0.36, 1), border-color .28s ease;
     }
 
     .preach-level-header {
       user-select: none;
+      border-radius: 0;
       -webkit-tap-highlight-color: transparent;
       transition: background .2s ease;
     }
@@ -7313,7 +7317,7 @@
     .preach-level-body-inner {
       padding: 10px 12px 12px;
       border-top: 1px solid var(--line-2);
-      background: var(--paper-2);
+      background: var(--surface);
     }
 
     .batch-tile-card {
@@ -29015,7 +29019,7 @@
       ` : '';
 
       return head('🛕 BACE Management', 'Management', '',
-        `<a class="btn" href="#/sops">📘 SOPs</a>`, 'lg-page-head') +
+        `<a class="btn" href="#/sops">📘 SOPs</a>`, 'lg-page-head has-dash-actions page-head-inline') +
         section('Active departments', departmentSyncNotice() || (activeList.length
           ? `<div class="list">${deptRows}</div>`
           : emptyState('No active departments', 'No departments available.', ''))) +
@@ -43328,7 +43332,8 @@ label {
          </div>
        `).join('')}
      </div>
-   ` : emptyState('No pending applications', 'All devotee registrations have been reviewed and approved.', '', 'calm')),
+   ` : emptyState('No pending applications', 'All devotee registrations have been reviewed and approved.', '', 'calm'),
+          `<button class="btn sm" data-act="open-import-csv">${ic('upload')}Upload database</button>`),
         Users: section('User accounts', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th>Scope</th><th>Area</th><th>Status</th><th></th></tr></thead><tbody>
      ${DB.users.map(u => `<tr><td data-l="User"><div class="who">${av(nameOf(u.devotee), 'm')}<div><b>${esc(nameOf(u.devotee))}</b><span>${esc(dv(u.devotee)?.email || '')}</span></div></div></td>
       <td data-l="Role">${badge((ROLES[u.role]?.emoji || '👤') + ' ' + (ROLES[u.role]?.name || u.role || 'User'), 'saffron')}</td>
@@ -44488,58 +44493,26 @@ label {
       const isSuper = curUser.role === 'admin' || curUser.role === 'counsellor' || curUser.role === 'area_leader' || isBaceAdminEmail(curUser.email) || isSuryaEmail(curUser.email) || isCounsellorEmail(curUser.email);
       const myBatches = isSuper ? (DB.batches || []) : (DB.batches || []).filter(b => ownsBatch(b.id) || b.coordinator === curUser.devotee || b.coordinator === curUser.id);
 
-      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:640px;max-height:90vh;overflow-y:auto">
-    <div class="modal-h" style="border-bottom:1px solid var(--line);padding:16px 20px">
-      <div style="display:flex;align-items:center;gap:10px">
-        <span style="font-size:24px">📥</span>
-        <div>
-          <h2 style="font-size:18px;color:var(--ink)">Import Devotees via CSV</h2>
-          <div class="tiny" style="color:var(--ink-2)">Upload and synchronize devotee database · Duplicate prevention & automatic updates</div>
-        </div>
-      </div>
+      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:440px;max-height:90vh;overflow-y:auto">
+    <div class="modal-h" style="border-bottom:1px solid var(--line);padding:14px 18px">
+      <h2 style="font-size:17px;color:var(--ink);margin:0">Upload Database</h2>
       <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
     </div>
-    <div class="modal-b" style="padding:20px;display:flex;flex-direction:column;gap:16px">
-
-      <!-- Role & Target Batch Info -->
-      <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <span class="tiny" style="font-weight:700;color:var(--ink)">🎯 Target Batch Assignment:</span>
-          ${targetB ? `<span class="badge b-indigo" style="font-size:12px">📖 ${esc(targetB.name)} (Locked)</span>` : ''}
-        </div>
-        ${!targetB ? `
-          <div style="display:flex;align-items:center;gap:8px">
-            <select data-act="import-target-batch" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--line);font-size:13px;background:var(--surface);color:var(--ink)">
-              ${isSuper ? '<option value="">Auto-detect from CSV Batch column</option>' : ''}
-              ${myBatches.map(b => `<option value="${b.id}" ${APP.importTargetBatch === b.id ? 'selected' : ''}>Batch: ${esc(b.name)} (Level ${b.level})</option>`).join('')}
-            </select>
-          </div>
-        ` : `<div class="tiny" style="color:var(--ink-2)">Devotees in this upload will be placed in <b>${esc(targetB.name)}</b> (or keep their existing batch if already registered).</div>`}
-      </div>
-
-      <!-- Instructions & Template Banner -->
-      <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(46,125,107,0.08);border:1px solid rgba(46,125,107,0.2);padding:12px 14px;border-radius:10px;gap:10px;flex-wrap:wrap">
-        <div style="font-size:12.5px;color:var(--teal);line-height:1.45">
-          <b>💡 How Duplicate Prevention & Matching Works:</b><br/>
-          • If a devotee's <b>Name</b> already exists, their existing record is <b>updated</b> without duplicates.<br/>
-          • If the devotee is new, a <b>new record</b> is added and synchronized with the backend database.
-        </div>
-        <button class="btn sm" data-act="download-csv-template" style="flex-shrink:0;border-color:var(--teal);color:var(--teal);font-weight:600">
-          ${ic('download')} Sample Template
+    <div class="modal-b" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+      ${targetB ? `<div class="badge b-indigo" style="align-self:flex-start">${esc(targetB.name)}</div>` : `
+        <select data-act="import-target-batch" style="width:100%;padding:9px 11px;border-radius:9px;border:1.5px solid var(--line);font-size:13px;background:var(--surface);color:var(--ink)">
+          ${isSuper ? '<option value="">Auto-detect batch from CSV</option>' : ''}
+          ${myBatches.map(b => `<option value="${b.id}" ${APP.importTargetBatch === b.id ? 'selected' : ''}>${esc(b.name)} (Level ${b.level})</option>`).join('')}
+        </select>
+      `}
+      <input type="file" id="csvFileInput" accept=".csv,text/csv" data-act="import-csv-file" style="display:none">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn pri" style="flex:1;justify-content:center" onclick="document.getElementById('csvFileInput').click()">
+          ${ic('upload')} ${pData ? esc(pData.fileName) : 'Choose CSV file'}
         </button>
-      </div>
-
-      <!-- File Upload Dropzone -->
-      <div style="border:2px dashed var(--line);border-radius:12px;padding:24px 16px;text-align:center;background:var(--surface);cursor:pointer;position:relative;transition:border-color 0.2s"
-           onclick="document.getElementById('csvFileInput').click()">
-        <input type="file" id="csvFileInput" accept=".csv,text/csv" data-act="import-csv-file" style="display:none">
-        <div style="font-size:34px;margin-bottom:6px">📄</div>
-        <b style="font-size:14px;color:var(--ink);display:block">
-          ${pData ? esc(pData.fileName) : 'Click to select or drop a CSV file here'}
-        </b>
-        <span class="tiny" style="color:var(--ink-3)">
-          ${pData ? `${pData.fileSize} · ${pData.total} records parsed` : 'Accepts standard UTF-8 .csv files with devotee columns'}
-        </span>
+        <button type="button" class="btn" data-act="download-csv-template" style="justify-content:center">
+          ${ic('download')} Sample CSV
+        </button>
       </div>
 
       <!-- Live Analysis Box (if file parsed) -->
