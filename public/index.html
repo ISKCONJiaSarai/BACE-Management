@@ -40506,16 +40506,25 @@ label {
       const [y, m] = (ym || getCurrentDressingMonth()).split('-').map(Number);
       const lastDay = new Date(y, m, 0).getDate();
       const monShort = new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short' });
-      const ranges = [[1, 7], [8, 14], [15, 21], [22, 28]];
-      if (lastDay > 28) ranges.push([29, lastDay]);
-      return ranges.map(([s, e], i) => ({
-        idx: i + 1,
-        label: `W${i + 1} · ${s}–${e} ${monShort}`,
-        start: `${y}-${String(m).padStart(2, '0')}-${String(s).padStart(2, '0')}`,
-        end: `${y}-${String(m).padStart(2, '0')}-${String(e).padStart(2, '0')}`,
-        startDay: s,
-        endDay: e
-      }));
+      const weeks = [];
+      let s = 1;
+      let idx = 1;
+      while (s <= lastDay) {
+        const dow = new Date(y, m - 1, s).getDay(); // 0=Sun, 1=Mon..6=Sat
+        const daysToSun = dow === 0 ? 0 : (7 - dow);
+        const e = Math.min(lastDay, s + daysToSun);
+        weeks.push({
+          idx,
+          label: `W${idx} · ${s}–${e} ${monShort}`,
+          start: `${y}-${String(m).padStart(2, '0')}-${String(s).padStart(2, '0')}`,
+          end: `${y}-${String(m).padStart(2, '0')}-${String(e).padStart(2, '0')}`,
+          startDay: s,
+          endDay: e
+        });
+        s = e + 1;
+        idx++;
+      }
+      return weeks;
     }
     function getBatchDateInWeek(b, weekObj) {
       const dayMap = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
@@ -40535,8 +40544,11 @@ label {
       return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d).getDay()];
     }
     function getScheduleCoreBatches() {
-      const wanted = ['gita for life', 'arjun sabha', 'narad sabha', 'gaurvani sabha'];
-      return (DB.batches || []).filter(b => wanted.includes(String(b.name || '').trim().toLowerCase()));
+      const wanted = ['narad sabha', 'gita for life', 'arjun sabha', 'gaurvani sabha'];
+      const dayOrder = { mon: 1, monday: 1, tue: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6, sun: 7, sunday: 7 };
+      return (DB.batches || [])
+        .filter(b => wanted.includes(String(b.name || '').trim().toLowerCase()))
+        .sort((a, b) => (dayOrder[String(a.day || '').trim().toLowerCase()] || 9) - (dayOrder[String(b.day || '').trim().toLowerCase()] || 9));
     }
     function getBatchAccentColor(b) {
       const nm = String(b?.name || '').trim().toLowerCase();
@@ -40551,8 +40563,8 @@ label {
       const weeks = getMonthWeeks(ym);
       const coreBatches = getScheduleCoreBatches();
       const coreIds = new Set(coreBatches.map(b => b.id));
-      if (!store[ym] || !Array.isArray(store[ym][1])) {
-        const initWeeks = {};
+      if (!store[ym] || !Array.isArray(store[ym][1]) || store[ym]._monSunV !== 2) {
+        const initWeeks = { _monSunV: 2 };
         weeks.forEach(w => {
           const arr = [];
           coreBatches.forEach(b => {
@@ -40760,7 +40772,7 @@ label {
       const batchColW = Math.max(165, Math.floor((820 - wkColW) / Math.max(colBatches.length, 1)));
       const innerW = wkColW + batchColW * colBatches.length;
       const totalW = innerW + pad * 2;
-      const headerH = 128;
+      const headerH = 86;
       const colHdrH = 44;
       const rowH = 104;
       const footerH = 46;
@@ -40803,19 +40815,10 @@ label {
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
 
-      drawUnifiedPosterHeader(ctx, pad, pad, innerW, 76, 'ISKCON BACE — JIA SARAI', 'Monthly Batch Schedule');
-
-      rr(pad + 20, pad + 84, innerW - 40, 32, 8);
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fill();
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = '#334155';
-      ctx.font = 'bold 15px "Inter", "Segoe UI Emoji", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`📅 ${formatDressingMonthLabel(targetYm)}`, pad + 34, pad + 100);
+      const [yrNum, moNum] = targetYm.split('-').map(Number);
+      const fullMon = new Date(yrNum, moNum - 1, 1).toLocaleString('en-US', { month: 'long' });
+      const shortYr = String(yrNum).slice(-2);
+      drawUnifiedPosterHeader(ctx, pad, pad, innerW, 76, 'ISKCON BACE — JIA SARAI', `${fullMon}'${shortYr} Monthly Batch Schedule`);
 
       const subY = pad + headerH;
       ctx.fillStyle = '#EEF2FF';
@@ -40891,7 +40894,7 @@ label {
           const isComb = (s.batchIds || []).length > 1;
           const dateTxt = `${fmtD(s.date).replace(/ \d{4}$/, '')} (${getDayShortFromIso(s.date)})`;
           const timeTxt = (s.time || '').replace(/\s+/g, '');
-          const topicTxt = s.topic || 'Regular Session';
+          const topicTxt = (s.topic || '').trim();
           const spkTxt = s.speaker || (isComb ? 'Combined' : nameOf(b.coordinator));
 
           ctx.textAlign = 'left';
@@ -40905,9 +40908,11 @@ label {
             ctx.fillText('★ COMBINED', cx + 10, curY + 37);
           }
 
-          ctx.fillStyle = '#0F172A';
-          ctx.font = 'bold 12.5px "Inter", sans-serif';
-          wrapText(topicTxt, cx + 10, curY + (isComb ? 54 : 44), batchColW - 20, 15, 2);
+          if (topicTxt) {
+            ctx.fillStyle = '#0F172A';
+            ctx.font = 'bold 12.5px "Inter", sans-serif';
+            wrapText(topicTxt, cx + 10, curY + (isComb ? 54 : 44), batchColW - 20, 15, 2);
+          }
 
           ctx.fillStyle = '#475569';
           ctx.font = '600 11.5px "Inter", "Segoe UI Emoji", sans-serif';
