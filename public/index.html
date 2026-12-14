@@ -22536,8 +22536,14 @@
       const curRoles = [APP?.user?.role, ...(APP?.user?.roles || [])].filter(Boolean);
       const uDev = (typeof dv === 'function' && APP?.user?.devotee) ? dv(APP.user.devotee) : null;
       if (typeof devoteeRoles === 'function' && uDev) curRoles.push(...devoteeRoles(uDev));
+      const deptObj = (typeof DB !== 'undefined' && Array.isArray(DB.departments)) ? DB.departments.find(x => x.id === id) : null;
+      const isAssignedDeptHead = curRoles.includes('dept_head') && (
+        APP?.user?.dept === id ||
+        uDev?.dept === id ||
+        (uDev && deptObj && (deptObj.head === uDev.id || deptObj.incharge === uDev.id))
+      );
       return curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'internal_manager'].includes(r)) ||
-        (curRoles.includes('dept_head') && APP?.user?.dept === id);
+        isAssignedDeptHead;
     };
     const ownsBatch = id => {
       const curRoles = [APP?.user?.role, ...(APP?.user?.roles || [])].filter(Boolean);
@@ -22553,6 +22559,7 @@
       return r === 'admin' || r === 'area_leader' || r === 'counsellor' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isSuryaUser() || isCounsellorEmail(curEmail);
     };
     const canManageMorningProgram = () => ownsDept('dp3');
+    const canEditRoster = deptKey => ownsDept(deptKey === 'cleaning' ? 'dp8' : 'dp3');
     const canManagePreachingOutreach = () => {
       if (!APP || !APP.user) return false;
       if (isTopLeader()) return true;
@@ -34446,6 +34453,7 @@ label {
     function generateRosterCanvas(deptKey) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const deptIcon = isDeity ? '🛕' : '🧹';
@@ -34719,6 +34727,7 @@ label {
     function generateWeeklyChartCanvas(deptKey) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const deptIcon = isDeity ? '🛕' : '🧹';
@@ -34948,6 +34957,7 @@ label {
     async function shareWeeklyChartPhotoDirectly(deptKey) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const days = Array.from({ length: 7 }, (_, i) => iso(dayOff(i - 1)));
@@ -35024,6 +35034,7 @@ label {
     async function shareRosterPhotoDirectly(deptKey) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
 
@@ -35470,6 +35481,7 @@ label {
     function getDepartmentDevoteeStats(deptKey, period = 'weekly') {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const daysCount = period === 'weekly' ? 7 : 30;
       const dayList = Array.from({ length: daysCount }, (_, i) => iso(dayOff(-i)));
@@ -35541,6 +35553,7 @@ label {
     function openMissedSubstituteModal(deptKey, dateStr, sId) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const service = roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
       const slot = getRosterSlot(roster, dateStr, sId);
@@ -35627,8 +35640,13 @@ label {
     };
 
     function openEditRosterSlotModal(deptKey, dateStr, sId, source) {
+      if (!canEditRoster(deptKey)) {
+        toast('View only — only coordinators/incharges can edit', '🔒');
+        return;
+      }
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const service = roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
 
@@ -36281,6 +36299,7 @@ label {
     function generateDeptReportCanvas(deptKey, reportPeriod = 'weekly') {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity' : 'Cleaning';
       const services = (roster && roster.services) || [];
@@ -36705,7 +36724,7 @@ label {
             `).join('')}
             <option value="all" ${selectedMonth === 'all' ? 'selected' : ''}>All Upcoming</option>
           </select>
-          <button type="button" class="btn sm icon-only" data-act="edit-dressing-month" title="Edit Dates & Devotees" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">✏️</button>
+          ${canEditRoster('deity') ? `<button type="button" class="btn sm icon-only" data-act="edit-dressing-month" title="Edit Dates & Devotees" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">✏️</button>` : ''}
           <button type="button" class="btn pri sm icon-only" data-act="share-dressing-photo" title="Generate Schedule Image" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         </div>
       </div>
@@ -36716,8 +36735,9 @@ label {
             ${schedule.map(item => {
         const isToday = item.date === todayStr;
         const hasDev = item.devotees && item.devotees.trim() && item.devotees !== 'Unassigned' && item.devotees !== '—';
+        const canEditDress = canEditRoster('deity');
         return `
-                <tr data-act="edit-dressing-month" data-month="${item.date.substring(0, 7)}" style="cursor:pointer">
+                <tr ${canEditDress ? `data-act="edit-dressing-month" data-month="${item.date.substring(0, 7)}" style="cursor:pointer"` : ''}>
                   <td data-l="Date" style="padding:10px 12px;border:1px solid var(--line);border-right:none;border-radius:10px 0 0 10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'};white-space:nowrap;width:1%">
                     <span style="font-weight:700;color:var(--ink);font-size:13px">${fmtD(item.date)}</span>
                   </td>
@@ -36735,6 +36755,7 @@ label {
     }
 
     function openEditDressingMonthModal(targetMonth) {
+      if (!canEditRoster('deity')) { toast('View only', '🔒'); return; }
       initDepartmentRosters();
       const roster = APP.deityRoster;
       const ym = (targetMonth && targetMonth !== 'all')
@@ -36769,6 +36790,7 @@ label {
     }
 
     function openEditDressingSlotModal(slotId) {
+      if (!canEditRoster('deity')) { toast('View only', '🔒'); return; }
       initDepartmentRosters();
       const roster = APP.deityRoster;
       if (!roster.dressingSchedule) roster.dressingSchedule = getDefaultDressingSchedule();
@@ -36819,6 +36841,7 @@ label {
       initDepartmentRosters();
       APP.activeRosterDept = deptKey;
       const isDeity = deptKey === 'deity';
+      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const deptIcon = isDeity ? '🛕' : '🧹';
@@ -36969,23 +36992,23 @@ label {
 
                 <!-- Today's Report Column -->
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center;background:rgba(245,168,105,0.04)">
-                  <div class="tt-dev-pill" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Click or hold to edit devotee">
-                    <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today">
+                  <div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Click or hold to edit devotee"` : ''}>
+                    <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}${canEdit ? ';cursor:pointer' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                       ${esc(tSlot.devotees || 'Unassigned')}
                     </span>
-                    ${isSub ? '' : `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                    ${isSub ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                       ${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}
-                    </button>`}
+                    </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:2px 7px;font-size:11px">${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}</span>`)}
                   </div>
                 </td>
 
                 <!-- Tomorrow's Chart Column -->
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center">
-                  <div class="tt-dev-pill" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee">
+                  <div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:600;font-size:13px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'}">
                       ${esc(tmSlot.devotees || 'Unassigned')}
                     </span>
-                    <span class="tiny" style="color:var(--ink-3)">✏️</span>
+                    ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                   </div>
                 </td>
               </tr>`;
@@ -37016,23 +37039,23 @@ label {
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
               <!-- Today Slot -->
-              <div class="tt-slot-box" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today">
+              <div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--saffron);text-transform:uppercase;letter-spacing:0.3px">Today</span>
-                  ${isSub ? '' : `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                  ${isSub ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                     ${tDone ? '✅' : (tMissed ? '❌' : '⏳')}
-                  </button>`}
+                  </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px">${tDone ? '✅' : (tMissed ? '❌' : '⏳')}</span>`)}
                 </div>
-                <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee">
+                <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee"` : ''}>
                   ${esc(tSlot.devotees || 'Unassigned')}
                 </div>
               </div>
 
               <!-- Tomorrow Slot -->
-              <div class="tt-slot-box" data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Tap or hold to edit devotee">
+              <div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Tap or hold to edit devotee"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:0.3px">Tomorrow</span>
-                  <span class="tiny" style="color:var(--ink-3)">✏️</span>
+                  ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                 </div>
                 <div style="font-weight:600;font-size:12px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                   ${esc(tmSlot.devotees || 'Unassigned')}
@@ -37043,14 +37066,14 @@ label {
       }).join('')}
       </div>
 
-      <div class="tbl-foot">
+      ${canEdit ? `<div class="tbl-foot">
         <span class="tiny">👉 Tap status badge to toggle · Tap devotee or hold to edit devotee assignment</span>
-      </div>
+      </div>` : ''}
     </div>
     ` : viewMode === 'single-day' ? (() => {
           /* ===================== SINGLE DAY VIEW ===================== */
           const sdDate = singleDayStr;
-          const canEditDay = (sdDate === todayStr || sdDate === tomorrowStr);
+          const canEditDay = canEdit && (sdDate === todayStr || sdDate === tomorrowStr);
           const activeFilter = (APP.singleDayFilter && APP.singleDayFilter[deptKey]) || 'all';
           const activeSort = (APP.singleDaySort && APP.singleDaySort[deptKey]) || 'time-asc';
           const sdSlots = services.map(s => ({
@@ -37252,7 +37275,7 @@ label {
             const dayK = getDayKey(d);
             const masterSl = getWeeklyMasterSlot(roster, dayK, s.id);
             const hasDev = masterSl.devotees && masterSl.devotees.trim() && masterSl.devotees !== '—' && masterSl.devotees !== 'Unassigned';
-            return `<td data-l="${fmtD(d)}" class="roster-desk-cell${d === todayStr ? ' is-today-col' : ''}" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" title="Click to edit weekly schedule for ${esc(s.name)} on ${dayK}">
+            return `<td data-l="${fmtD(d)}" class="roster-desk-cell${d === todayStr ? ' is-today-col' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" title="Click to edit weekly schedule for ${esc(s.name)} on ${dayK}"` : `style="cursor:default"`}>
                   <div class="roster-desk-cell-inner">
                     <span class="roster-desk-dev ${hasDev ? 'has-dev' : 'no-dev'}">${esc(masterSl.devotees || '—')}</span>
                   </div>
@@ -37264,9 +37287,9 @@ label {
         </table>
       </div>
 
-      <div class="tbl-foot">
+      ${canEdit ? `<div class="tbl-foot">
         <span class="tiny">👉 Tap any devotee name to edit · Scroll horizontally to view all 7 days</span>
-      </div>
+      </div>` : ''}
     </div>
 
     <!-- DEITY DRESSING BLOCK (EVERY 15 DAYS) -->
@@ -51133,6 +51156,7 @@ label {
           break;
         }
         case 'ms-ed-delete': stop(); {
+          if (!canManageMonthlySchedule()) { toast('View only', '🔒'); break; }
           const ed = APP.msEditingSession; if (!ed || !ed.id) break;
           APP.scheduleDirty=true;
           APP.monthlyScheduleDraft[ed.w] = (APP.monthlyScheduleDraft[ed.w] || []).filter(x => x.id !== ed.id);
@@ -51141,6 +51165,7 @@ label {
           break;
         }
         case 'ms-ed-apply': stop(); {
+          if (!canManageMonthlySchedule()) { toast('View only', '🔒'); break; }
           const ed = APP.msEditingSession; if (!ed) break;
           if (!ed.batchIds.length) { toast('Select at least 1 batch', '⚠️'); break; }
           const wArr = APP.monthlyScheduleDraft[ed.w] || (APP.monthlyScheduleDraft[ed.w] = []);
@@ -51436,10 +51461,12 @@ label {
         }
 
         case 'edit-dressing-month': stop(); {
+          if (!canEditRoster('deity')) { toast('View only', '🔒'); break; }
           openEditDressingMonthModal(t.dataset.month);
           break;
         }
         case 'save-dressing-month-modal': stop(); {
+          if (!canEditRoster('deity')) { toast('View only', '🔒'); break; }
           if (!APP.editingDressingMonth) break;
           const { ym, id1, id2 } = APP.editingDressingMonth;
           const d1 = (document.getElementById('dm-date-1')?.value || '').trim();
@@ -51466,15 +51493,18 @@ label {
           break;
         }
         case 'add-dressing-slot': stop(); {
+          if (!canEditRoster('deity')) { toast('View only', '🔒'); break; }
           openEditDressingSlotModal(null);
           break;
         }
         case 'edit-dressing-modal': stop(); {
+          if (!canEditRoster('deity')) { toast('View only', '🔒'); break; }
           const id = t.dataset.id;
           openEditDressingSlotModal(id);
           break;
         }
         case 'toggle-dressing-status': stop(); {
+          if (!canEditRoster('deity')) { toast('View only', '🔒'); break; }
           const id = t.dataset.id;
           initDepartmentRosters();
           const roster = APP.deityRoster;
@@ -51492,6 +51522,7 @@ label {
 
 
         case 'auto-generate-15day': stop(); {
+          if (!canEditRoster('deity')) { toast('View only', '🔒'); break; }
           initDepartmentRosters();
           const roster = APP.deityRoster;
           if (!roster.dressingSchedule) roster.dressingSchedule = getDefaultDressingSchedule();
@@ -51626,6 +51657,7 @@ label {
         }
         case 'toggle-roster-status': stop(); {
           const deptK = t.dataset.dept || 'deity';
+          if (!canEditRoster(deptK)) { toast('View only', '🔒'); break; }
           const dateStr = t.dataset.dt || iso(TODAY);
           const sId = t.dataset.s;
           initDepartmentRosters();
@@ -51704,6 +51736,7 @@ label {
         }
         case 'edit-roster-slot': stop(); {
           const deptK = t.dataset.dept || 'deity';
+          if (!canEditRoster(deptK)) { toast('View only', '🔒'); break; }
           const dateStr = t.dataset.dt || iso(TODAY);
           const sId = t.dataset.s;
           const src = t.dataset.src || (APP.rosterViewMode && APP.rosterViewMode[deptK]);
@@ -51711,7 +51744,7 @@ label {
           break;
         }
         case 'today-slot-tick': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
@@ -51725,7 +51758,7 @@ label {
           break;
         }
         case 'today-slot-pending': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
@@ -51739,7 +51772,7 @@ label {
           break;
         }
         case 'today-singing-save': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId } = APP.editingSlot;
           const inp = document.getElementById('today-singing-input');
           const val = inp ? inp.value.trim() : '';
@@ -51756,7 +51789,7 @@ label {
           break;
         }
         case 'today-slot-save-cross': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
           const whoEl1 = document.getElementById('today-who-input');
           const whoEl2 = document.getElementById('today-who-input-2');
@@ -51779,7 +51812,7 @@ label {
           break;
         }
         case 'tomorrow-slot-save': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId } = APP.editingSlot;
           const inp1 = document.getElementById('tomorrow-dev-input');
           const inp2 = document.getElementById('tomorrow-dev-input-2');
@@ -51796,7 +51829,7 @@ label {
           break;
         }
         case 'weekly-slot-save': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId } = APP.editingSlot;
           const inp1 = document.getElementById('weekly-dev-input');
           const inp2 = document.getElementById('weekly-dev-input-2');
@@ -51824,7 +51857,7 @@ label {
           break;
         }
         case 'save-roster-slot-modal': stop(); {
-          if (!APP.editingSlot) break;
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId, source } = APP.editingSlot;
           const devInput = document.getElementById('edit-slot-devotees');
           const timeInput = document.getElementById('edit-slot-time');
@@ -51885,11 +51918,12 @@ label {
         }
         case 'add-roster-service': stop(); {
           const deptK = t.dataset.dept || 'deity';
+          if (!canEditRoster(deptK)) { toast('View only', '🔒'); break; }
           openAddRosterServiceModal(deptK);
           break;
         }
         case 'save-add-service-modal': stop(); {
-          if (!APP.addingService) break;
+          if (!APP.addingService || !canEditRoster(APP.addingService.deptKey)) break;
           const deptK = APP.addingService.deptKey;
           const nameEl = document.getElementById('add-service-name');
           const timeEl = document.getElementById('add-service-time');
@@ -51908,6 +51942,7 @@ label {
         }
         case 'delete-roster-service': stop(); {
           const deptK = t.dataset.dept || 'deity';
+          if (!canEditRoster(deptK)) { toast('View only', '🔒'); break; }
           const sId = t.dataset.s;
           if (!confirm('Remove this service from the roster?')) break;
           initDepartmentRosters();
