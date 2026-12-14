@@ -165,6 +165,7 @@ const isAdminDevotee = (doc) => {
 // @route   GET /api/devotees
 // @desc    Get all devotees (with optional query filters, excluding BACE Administrator)
 router.get('/', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const { status, level, dept, batch, search } = req.query;
     const filter = {
