@@ -12,6 +12,18 @@ vm.runInContext(src+'\nthis.get=loadDepartmentsFromBackend;this.visible=manageme
  a.equal(base.visible().length,0);
  payload={success:true,count:2,departments:[{customId:'a',name:'A',status:'Inactive'},{customId:'b',name:'B',status:'Active'}]};
  a.equal(await base.get(true),true);a.equal(base.DB.departments.map(d=>d.id).join(','),'a,b');a.equal(base.visible().find(d=>d.id==='a').status,'Inactive');
+ payload={success:true,count:4,departments:[
+  {customId:'dp4',name:'Kitchen Department',status:'Inactive',category:'Prasadam'},
+  {customId:'dp6',name:'Kitchen Department',status:'Active',category:'Prasadam'},
+  {customId:'dp9',name:'Birthday & Festival',status:'Inactive',category:'Community'},
+  {customId:'dp11',name:'Birthday & Festival',status:'Active',category:'Community'}
+ ]};
+ a.equal(await base.get(true),true);
+ a.equal(base.DB.departments.length,4);
+ a.equal(base.visible().map(d=>d.id + ':' + d.status).join(','),'dp4:Inactive,dp9:Inactive');
+ payload.departments[1].name='Independent Kitchen Team';
+ a.equal(await base.get(true),true);
+ a.equal(base.visible().length,3);
  online=false;a.equal(await base.get(true),false);a.equal(base.visible().length,0);a.match(base.notice(),/Retry/);
  online=true;payload={success:true,count:1,departments:[]};a.equal(await base.get(true),false);
  payload={success:true,count:0,departments:[]};a.equal(await base.get(true),true);a.equal(base.DB.departments.length,0);

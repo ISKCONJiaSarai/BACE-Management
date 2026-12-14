@@ -22736,7 +22736,24 @@
     let departmentWrite = null;
     let departmentLastChecked = 0;
     const departmentStatuses = ["Active", "Inactive", "Archived"];
-    const managementDepartments = () => (departmentSyncState === "ready" ? DB.departments.filter(d => d.category !== "Preaching") : []);
+    // These two legacy IDs remain addressable by historical assignments and links.
+    const legacyDepartmentIds = { dp6: "dp4", dp11: "dp9" };
+    function isLegacyDepartmentCopy(d) {
+      if (!Object.hasOwn(legacyDepartmentIds, d.id)) return false;
+      const normalizedName = x => String(x.name).trim().toLowerCase();
+      return DB.departments.some(other => other.id === legacyDepartmentIds[d.id] &&
+        other.category === d.category && normalizedName(other) === normalizedName(d));
+    }
+    const managementDepartments = () => (departmentSyncState === "ready"
+      ? DB.departments.filter(d => d.category !== "Preaching" && !isLegacyDepartmentCopy(d)) : []);
+    function legacyDepartmentNotice() {
+      const copies = DB.departments.filter(isLegacyDepartmentCopy);
+      if (!copies.length) return "";
+      return '<details style="margin-top:12px"><summary>Legacy department copies (' + copies.length +
+        ')</summary><p class="tiny">Kept for historical links and excluded from current department lists.</p><ul>' +
+        copies.map(d => '<li><a href="#/dept/' + esc(d.id) + '">' + esc(d.name) + ' · ' + esc(d.id) + '</a></li>').join("") +
+        '</ul></details>';
+    }
 
     function departmentSyncNotice() {
       if (departmentSyncState === "ready") return "";
@@ -28918,9 +28935,9 @@
     function viewDepts() {
       if (departmentSyncState !== 'ready') return departmentSyncNotice();
       const f = APP.filters.dept || (APP.filters.dept = { q: '', status: 'Active', cat: '' });
-      const rows = DB.departments.filter(d => (!f.q || d.name.toLowerCase().includes(f.q.toLowerCase()))
+      const rows = managementDepartments().filter(d => (!f.q || d.name.toLowerCase().includes(f.q.toLowerCase()))
         && (!f.status || d.status === f.status) && (!f.cat || d.category === f.cat));
-      const cats = [...new Set(DB.departments.map(d => d.category))];
+      const cats = [...new Set(managementDepartments().map(d => d.category))];
       return head('🛕 BACE Management', 'Other Departments', 'Departments are data, not code — create, edit or archive them as the community changes',
         can('manage_departments') ? `<button class="btn pri" data-act="add-dept">${ic('plus')}Create department</button>` : '') +
         `<div class="card" style="margin-bottom:15px"><div class="toolbar">
@@ -43022,7 +43039,7 @@ label {
       <td data-l="Incharge">${d.incharge ? esc(nameOf(d.incharge)) : '<span class="tiny">—</span>'}</td>
       <td data-l="Reporting">${esc(d.reportFreq)}</td>
       <td data-l="Status">${sbadge(d.status)}</td>
-      <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-dept" data-id="${d.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-dept" data-id="${d.id}" title="Remove">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
+      <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-dept" data-id="${d.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-dept" data-id="${d.id}" title="Remove">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>` + legacyDepartmentNotice(),
           departmentSyncState === 'ready' ? `<button class="btn sm pri" data-act="add-dept">${ic('plus')}Create department</button>` : ''),
         Noticeboard: section('Home Noticeboard & Posters', `
           ${(DB.notices && DB.notices.length) ? `<div class="list" style="border:1px solid var(--line);border-radius:14px">${DB.notices.map(n => `
