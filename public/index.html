@@ -10637,23 +10637,31 @@
       margin-bottom: 0;
     }
 
-    .dev-batch-select {
-      padding: 4px 8px;
-      border-radius: 16px;
-      font-size: 11.5px;
+    .dev-filter-line {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+      width: 100%;
+    }
+    .dev-filter-select {
+      width: 100%;
+      min-width: 0;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 12.5px;
       font-weight: 600;
       border: 1px solid var(--line);
       background: var(--surface);
       color: var(--ink-2);
-      max-width: 145px;
       cursor: pointer;
     }
-    .dev-batch-select.active {
+    .dev-filter-select.active {
       border-color: var(--accent);
       color: var(--accent);
       background: var(--accent-soft);
     }
-    [data-theme="dark"] .dev-batch-select {
+    [data-theme="dark"] .dev-filter-select {
       background: #1E293B;
       border-color: rgba(255, 255, 255, 0.1);
       color: #CBD5E1;
@@ -27368,18 +27376,19 @@
     </div>`;
       };
 
-      const isAllChips = !f.status && !f.batch && !f.level && !f.role;
       const batchOpts = (DB.batches || []).filter(b => (b.status || 'Active') === 'Active');
       const quickChipsHtml = `
-    <div class="dev-quick-chips-row">
-      <select data-act="f" data-k="dev" data-n="batch" class="dev-batch-select ${f.batch ? 'active' : ''}" aria-label="Filter by batch">
+    <div class="dev-filter-line">
+      <select data-act="f" data-k="dev" data-n="status" class="dev-filter-select ${f.status ? 'active' : ''}" aria-label="Filter by status">
+        <option value="">All Status</option>
+        <option value="Active" ${f.status === 'Active' ? 'selected' : ''}>Active</option>
+        <option value="Inactive" ${f.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+      </select>
+      <select data-act="f" data-k="dev" data-n="batch" class="dev-filter-select ${f.batch ? 'active' : ''}" aria-label="Filter by batch">
         <option value="">All Batches</option>
         ${batchOpts.map(b => `<option value="${esc(b.id)}" ${f.batch === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
         <option value="none" ${f.batch === 'none' ? 'selected' : ''}>No batch</option>
       </select>
-      <button type="button" class="dev-qchip ${isAllChips ? 'on' : ''}" data-act="dev-chip" data-chip="all">All</button>
-      <button type="button" class="dev-qchip ${f.status === 'Active' ? 'on' : ''}" data-act="dev-chip" data-chip="active">Active</button>
-      <button type="button" class="dev-qchip ${f.status === 'Inactive' ? 'on' : ''}" data-act="dev-chip" data-chip="inactive">Inactive</button>
     </div>`;
 
       const toolbar = `
@@ -46493,6 +46502,7 @@ label {
                 }).then(r => r.json()).then(res => {
                   if (res && res.success && res.data && res.data._id) {
                     newDev._id = res.data._id;
+                    setBioNameAlias(cleanN, res.data._id);
                   }
                 }).catch(() => {})
               );
