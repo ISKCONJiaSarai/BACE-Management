@@ -20934,6 +20934,12 @@
         overflow: hidden !important;
         text-overflow: ellipsis !important;
       }
+      .page-head.batch-page-head h1 {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        line-height: 1.2 !important;
+      }
       .page-head.has-dash-actions.page-head-inline .actions {
         display: flex !important;
         width: auto !important;
@@ -24834,7 +24840,14 @@
       const svc = DB.activities.filter(a => a.date === t && (a.type === 'Seva' || a.type === 'Service'));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
-      const fus = DB.followups.filter(f => f.status === 'Pending' && f.due <= t);
+      const isValidTodayFollowup = f => {
+        if (!f || ['fu1', 'fu2', 'fu_vd2guv'].includes(f.id)) return false;
+        const nm = String(subjectName(f) || '').trim();
+        if (!nm || /^(d|c|fu)_\d+/i.test(nm)) return false;
+        return !!(dv(f.subject) || contact(f.subject) || (f.subjectName && !/^(d|c|fu)_\d+/i.test(f.subjectName)));
+      };
+      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
+      const fus = canSeeFollowupsDue() ? DB.followups.filter(f => f.status === 'Pending' && f.due <= t && isValidTodayFollowup(f)) : [];
       const ann = DB.threads.find(x => x.type === 'community');
       const festivals = DB.activities.filter(a => a.date === t && a.cat === 'Festivals');
       const meetings = DB.activities.filter(a => a.date === t && a.cat === 'Meetings');
@@ -24865,7 +24878,7 @@
         <span class="tp-arrow">›</span>
       </div>`).join('')}</div>` : ''}
     ${meetings.length ? `<div class="tp-section"><div class="tp-section-title">🤝 Meetings <span class="tp-count-badge">${meetings.length}</span></div>${tpItems(meetings, 'var(--teal)', 'meeting')}</div>` : ''}
-    <div class="tp-section">
+    ${canSeeFollowupsDue() ? `<div class="tp-section">
       <div class="tp-section-title">⏰ Follow-ups Due <span class="tp-count-badge">${fus.length}</span></div>
       ${fus.length ? fus.slice(0, 6).map(f => `
         <div class="tp-item" data-act="open-today-item" data-type="followup" data-id="${f.id}" role="button" tabindex="0" title="Click to open follow-up: ${esc(subjectName(f))}">
@@ -24876,7 +24889,7 @@
           </div>
           <span class="tp-arrow">›</span>
         </div>`).join('') : `<div class="tp-empty">✨ All clear</div>`}
-    </div>
+    </div>` : ''}
     ${ann && ann.messages.length ? `<div class="tp-section">
       <div class="tp-section-title">📣 Announcements</div>
       ${ann.messages.slice(-3).reverse().map(m => `
@@ -24967,7 +24980,14 @@
       const svc = DB.activities.filter(a => a.date === t && (a.type === 'Seva' || a.type === 'Service'));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
-      const fus = DB.followups.filter(f => f.status === 'Pending' && f.due <= t);
+      const isValidTodayFollowup = f => {
+        if (!f || ['fu1', 'fu2', 'fu_vd2guv'].includes(f.id)) return false;
+        const nm = String(subjectName(f) || '').trim();
+        if (!nm || /^(d|c|fu)_\d+/i.test(nm)) return false;
+        return !!(dv(f.subject) || contact(f.subject) || (f.subjectName && !/^(d|c|fu)_\d+/i.test(f.subjectName)));
+      };
+      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
+      const fus = canSeeFollowupsDue() ? DB.followups.filter(f => f.status === 'Pending' && f.due <= t && isValidTodayFollowup(f)) : [];
       function tpMobileItems(items, color, type) {
         if (!items.length) return `<div class="tp-empty" style="padding:8px">None today</div>`;
         return items.slice(0, 5).map(a => `
@@ -24996,11 +25016,11 @@
         <div class="tp-section"><div class="tp-section-title">⚡ Events <span class="tp-count-badge">${evs.length}</span></div>${tpMobileItems(evs, 'var(--mustard)', 'event')}</div>
         <div class="tp-section"><div class="tp-section-title">📖 Classes <span class="tp-count-badge">${cls.length}</span></div>${tpMobileItems(cls, 'var(--indigo)', 'class')}</div>
         <div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${svc.length}</span></div>${tpMobileItems(svc, 'var(--saffron)', 'seva')}</div>
-        <div class="tp-section"><div class="tp-section-title">⏰ Follow-ups Due <span class="tp-count-badge">${fus.length}</span></div>${fus.length ? fus.slice(0, 5).map(f => `
+        ${canSeeFollowupsDue() ? `<div class="tp-section"><div class="tp-section-title">⏰ Follow-ups Due <span class="tp-count-badge">${fus.length}</span></div>${fus.length ? fus.slice(0, 5).map(f => `
           <div class="tp-item" data-act="open-today-item" data-type="followup" data-id="${f.id}">
             <span class="tp-dot" style="background:var(--danger)"></span>
             <div class="tp-text"><span class="tp-title">${esc(subjectName(f))}</span><span class="tp-meta">${esc(f.purpose || '')}</span></div>
-          </div>`).join('') : `<div class="tp-empty" style="padding:8px">All clear</div>`}</div>
+          </div>`).join('') : `<div class="tp-empty" style="padding:8px">All clear</div>`}</div>` : ''}
       </div>
     </div>
   </div>`;
@@ -26488,7 +26508,14 @@
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
       const mine = DB.assignments.filter(a => a.devotee === APP.user.devotee).map(a => ({ a, act: act(a.activity) })).filter(x => x.act && x.act.date === t);
-      const fus = DB.followups.filter(f => f.status === 'Pending' && f.due <= t);
+      const isValidTodayFollowup = f => {
+        if (!f || ['fu1', 'fu2', 'fu_vd2guv'].includes(f.id)) return false;
+        const nm = String(subjectName(f) || '').trim();
+        if (!nm || /^(d|c|fu)_\d+/i.test(nm)) return false;
+        return !!(dv(f.subject) || contact(f.subject) || (f.subjectName && !/^(d|c|fu)_\d+/i.test(f.subjectName)));
+      };
+      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
+      const fus = canSeeFollowupsDue() ? DB.followups.filter(f => f.status === 'Pending' && f.due <= t && isValidTodayFollowup(f)) : [];
       const ann = DB.threads.find(x => x.type === 'community');
       return hero() + head('⚡ Today', 'What needs my attention today', fmtLong(t),
         `<button class="btn" data-act="go" data-r="#/calendar">📅 Calendar</button><button class="btn pri" data-act="open-assign" data-type="Seva">📋 Assign seva</button>`) +
@@ -41582,13 +41609,6 @@ label {
         tip: `${p.c.name}\n${fmtLong(p.c.date)}\nAttendance: ${p.pctv}%\nPresent: ${p.present}/${p.total}`
       }));
 
-      const actionBar = `
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-          ${ownsBatch(b.id) ? `<button type="button" class="btn sm pri" data-act="go-batch-attendance" data-b="${b.id}" style="flex:1;min-width:120px;justify-content:center">✅ Attendance</button>` : ''}
-          <button type="button" class="btn sm" data-act="batch-dir-filter" data-id="${b.id}" style="flex:1;min-width:130px;justify-content:center">👥 Members (${m.members.length}) →</button>
-        </div>
-      `;
-
       const tabsBar = `
         <div class="dev-segmented-tabs tabs" style="margin-bottom:14px">
           <button class="${batchTab === 'overview' ? 'on' : ''}" data-act="tab" data-k="batchView" data-v="overview">📋 Overview</button>
@@ -41611,7 +41631,7 @@ label {
         const fuTotal = Math.max(m.fus.total, 1);
         const fuDonePct = Math.round((m.fus.done / fuTotal) * 100);
 
-        return actionBar + tabsBar + `
+        return tabsBar + `
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
             <div class="card" style="padding:12px 10px;text-align:center">
               <div style="font-size:20px;font-weight:800;font-family:var(--f-head);color:var(--ink)">${m.members.length}</div>
@@ -41749,8 +41769,13 @@ label {
     function viewBatch(id) {
       const b = batch(id); if (!b) return emptyState('Batch not found', '', '<a class="btn" href="#/batches">Back to batches</a>');
       APP.crumbLeaf = b.name;
+      const m = batchMetrics(b.id);
       const sched = `${b.day || 'Weekly'}${b.time ? ' · ' + b.time : ''} · ${nameOf(b.coordinator)}`;
-      return head('📖 Level ' + (b.level || 1), b.name, sched, null, 'lg-page-head') +
+      const actions = `<div style="display:flex;align-items:center;gap:8px">
+        ${ownsBatch(b.id) ? `<button type="button" class="btn pri sm icon-only" data-act="go-batch-attendance" data-b="${b.id}" title="Attendance" aria-label="Attendance">✅</button>` : ''}
+        <button type="button" class="btn sm" data-act="batch-dir-filter" data-id="${b.id}" title="Members" aria-label="Members" style="display:inline-flex;align-items:center;gap:5px"><span>👥</span><span>${m.members.length}</span></button>
+      </div>`;
+      return head('📖 Level ' + (b.level || 1), b.name, sched, actions, 'lg-page-head batch-page-head has-dash-actions page-head-inline') +
         batchDashboardBodyCompact(b);
     }
 
