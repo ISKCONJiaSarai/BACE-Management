@@ -22757,8 +22757,8 @@
 
     function departmentSyncNotice() {
       if (departmentSyncState === "ready") return "";
-      if (departmentSyncState === "error") return '<div class="note" role="status">Could not load shared departments. <button type="button" class="btn sm" data-act="retry-departments">Retry</button></div>';
-      return '<div class="note" role="status">Loading shared departments...</div>';
+      if (departmentSyncState === "error") return '<div class="note" role="status">Could not load departments. <button type="button" class="btn sm" data-act="retry-departments">Retry</button></div>';
+      return '<div class="note" role="status">Loading departments...</div>';
     }
 
     function onDepartmentScreen() {
@@ -23331,12 +23331,13 @@
       const att = DB.attendance.filter(a => acts.some(x => x.id === a.ref));
       const unfilled = acts.filter(a => ['Scheduled', 'Assigned'].includes(a.status) && !isFilled(a));
       const dp = dept(id);
+      const budget = dp?.budget || { allocated: 0, spent: 0 };
       return {
         acts, done: done.length, missed: missed.length, pending: pending.length, byAnother: byAnother.length,
         total: acts.length, completion: pct(done.length, done.length + missed.length || 1),
         attendance: pct(att.filter(a => a.status === 'Present').length, att.length), attRecords: att.length,
         volunteers: deptMembers(id).length, unfilled: unfilled.length,
-        budget: dp.budget, util: pct(dp.budget.spent, dp.budget.allocated)
+        budget, util: pct(budget.spent, budget.allocated)
       };
     }
     function batchMetrics(id, from, to) {
@@ -23374,7 +23375,7 @@
           total: fus.length, done: fus.filter(f => f.status === 'Completed').length,
           pending: fus.filter(f => f.status === 'Pending').length, overdue: fus.filter(isOverdue).length
         },
-        budget: b.budget, util: pct(b.budget.spent, b.budget.allocated)
+        budget: b?.budget || { allocated: 0, spent: 0 }, util: pct((b?.budget?.spent || 0), (b?.budget?.allocated || 0))
       };
     }
     const STATS = () => ({
@@ -27737,10 +27738,9 @@
 
       const topActions = `${canImportCsv() ? `<button class="btn hide-mobile" data-act="open-import-csv" style="margin-right:8px">${ic('upload')}Import CSV</button>` : ''}${canAddDevotee() ? `<button class="btn pri" data-act="add-devotee">${ic('plus')}Add devotee</button>` : ''}`;
 
-      const retryAction = `<button type="button" class="btn sm" data-act="retry-devotee-sync"${devoteeSyncState === 'loading' ? ' disabled' : ''}>Update list</button>`;
       const pageHead = head('👥 Devotee Community', currentTab === 'dashboard' ? 'Devotee Analytics Dashboard' : 'Devotee directory',
         '',
-        retryAction + topActions, 'devotee-page-head has-dash-actions page-head-inline');
+        topActions, 'devotee-page-head has-dash-actions page-head-inline');
 
       const syncNotice = devoteeSyncNotice();
 
@@ -41047,9 +41047,7 @@ label {
         (x.removed===true || (Number.isSafeInteger(x.revision) && x.record?.id===x.id && Array.isArray(x.assignments))));
     }
     function programmeStatus() {
-      if(!programmeScreen() || programmeState==='ready')return '';
-      if(programmeState==='error')return '<div class="note" role="status">Could not load shared activities. <button class="btn sm" data-act="retry-shared-programmes">Retry</button></div>';
-      return '<div class="note" role="status">Loading shared activities and assignments…</div>';
+      return '';
     }
     function loadSharedProgrammes(force=false) {
       const token = prepareProgrammeSession();
@@ -41096,7 +41094,7 @@ label {
       event.preventDefault();
       event.stopPropagation();
       if(!token||programmeState!=='ready'||programmeBusy||programmeRead){
-        toast(programmeBusy?'A shared save is already in progress.':'Wait for shared activities to load, then try again.');
+        toast(programmeBusy?'A save is already in progress.':'Please wait for activities to load, then try again.');
         if(!programmeBusy)void loadSharedProgrammes();
         return;
       }
@@ -41232,8 +41230,8 @@ label {
     const reportRole = kind => ['admin','area_leader','counsellor',kind === 'department'?'internal_manager':'preaching_manager'].includes(APP.user?.role);
     function reportNotice() {
       if (reportSyncState === 'ready') return '';
-      if (reportSyncState === 'error') return '<div class="note" role="status">Could not load shared reports. <button class="btn sm" data-act="retry-shared-reports">Retry</button></div>';
-      return '<div class="note" role="status">Loading shared reports...</div>';
+      if (reportSyncState === 'error') return '<div class="note" role="status">Could not load reports. <button class="btn sm" data-act="retry-shared-reports">Retry</button></div>';
+      return '<div class="note" role="status">Loading reports...</div>';
     }
     function prepareReportSession() {
       const token = APP.user ? reportToken() : null;
@@ -41274,7 +41272,7 @@ label {
     async function writeSharedReport(path, method, body) {
       const token = prepareReportSession();
       if (!token || reportSyncWrite || reportSyncState !== 'ready') {
-        toast('Load the shared reports before saving.'); return null;
+        toast('Please wait for reports to load before saving.'); return null;
       }
       reportSyncWrite = true;
       try {
@@ -41302,7 +41300,7 @@ label {
     }
     function batchSharedReportActions(id) {
       const items = DB.reports.filter(r => r.batch === id);
-      return section('Shared reports', reportNotice() ||
+      return section('Reports', reportNotice() ||
         '<div class="card-b"><div class="list">' + items.slice(0,12).map(r =>
           '<div class="li"><button class="btn sm" data-act="open-report" data-id="' + esc(r.id) + '">' + esc(r.period) +
           '</button><span class="tiny">' + esc(r.status) + '</span>' + (r.reportType === 'preaching' && r.status === 'Submitted' ? '<button class="btn sm" data-act="edit-shared-report" data-id="' + esc(r.id) + '">Edit</button>' : '') + '</div>').join('') +
@@ -42870,7 +42868,6 @@ label {
       finally { sopWrite = false; }
     }
     function viewSops() {
-      const syncAlert = sopSyncState === 'ready' ? '' : '<div class="note" role="status">' + (sopSyncState === 'error' ? 'Could not load shared SOPs. <button class="btn sm" data-act="retry-shared-sops">Retry</button>' : 'Loading shared SOPs...') + '</div>';
       const f = APP.filters.sop || (APP.filters.sop = { cat: '', q: '' });
       const rows = (DB.sops || []).filter(s =>
         s.status !== 'Archived' &&
@@ -42878,7 +42875,7 @@ label {
         (!f.q || (s.name || '').toLowerCase().includes(f.q.toLowerCase()))
       );
       return head('📘 Standards', 'SOPs & standards', 'Written department standards so quality does not depend on who is on duty',
-        canManageSOPs() ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') + syncAlert +
+        canManageSOPs() ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') +
         `<div class="card" style="margin-bottom:15px"><div class="toolbar">
     <input type="search" placeholder="Search SOPs" value="${esc(f.q)}" data-act="f" data-k="sop" data-n="q">
     <div class="chips">${['', ...SOP_DEPTS].map(c => `<button class="chip ${f.cat === c ? 'on' : ''}" data-act="f" data-k="sop" data-n="cat" data-v="${esc(c)}">${c ? `${SOP_DEPT_STANDARDS[c]?.em || '📘'} ${c}` : 'All'}</button>`).join('')}</div></div></div>
@@ -43286,7 +43283,7 @@ label {
             <button class="btn sm" style="color:var(--danger);border-color:var(--danger-soft)" data-act="delete-notif" data-id="${esc(n.id || n.customId || n._id)}">${ic('x')}</button>
           </div>`).join('') || `<div class="li"><span class="tiny">No notifications found.</span></div>`}
         </div>`),
-        Audit: continuityBackupPanel() + section('Audit trail', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Action</th><th>Record</th><th>When</th></tr></thead><tbody>
+        Audit: section('Audit trail', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Action</th><th>Record</th><th>When</th></tr></thead><tbody>
      ${DB.audit.slice(0, 40).map(a => `<tr><td data-l="User"><div class="who">${av(a.user)}<b>${esc(a.user)}</b></div></td>
       <td data-l="Action">${badge(a.action, 'grey')}</td><td data-l="Record"><span class="tiny">${esc(a.record)}</span></td>
       <td data-l="When"><span class="tiny">${esc(a.at)}</span></td></tr>`).join('')}</tbody></table></div>`,
@@ -46165,7 +46162,7 @@ label {
       ], 'save-edited-fu', { id: f.id }, 'Edit follow-up details, assignee or status');
     }
     function openReportForm(ref, kind, existing = null) {
-      if (reportSyncState !== 'ready') { toast('Load shared reports before submitting.'); void loadSharedReports(); return; }
+      if (reportSyncState !== 'ready') { toast('Please wait for reports to load before submitting.'); void loadSharedReports(); return; }
       if (kind !== 'preaching' && !existing && !activeDepts().length) { toast('No active departments available.'); return; }
       const r = existing || {};
       const showText = (k,label) => FLD(k,label,'textarea',{v:r[k] || ''});
@@ -51315,10 +51312,10 @@ label {
           const record = { ...prevSop, id: prevSop?.id || uid("sop"), name: d.name, dept: d.dept, cat: d.dept,
             freq: d.freq || "Daily", status: "Active", version: prevSop?.version || "v1.0", updated: iso(TODAY),
             answers: Object.assign({}, d.answers), standardsList, checklist, versions: prevSop?.versions || [] };
-          if (prevSop?.localOnly && !confirm("Publish this reviewed SOP to the shared BACE site? Your original device copy will be kept.")) break;
+          if (prevSop?.localOnly && !confirm("Publish this reviewed SOP to the BACE site? Your original device copy will be kept.")) break;
           void writeSharedSop(record, prevSop).then(ok => {
             if (!ok) return;
-            logAudit("Shared SOP saved", record.name); toast("SOP saved to the shared site");
+            logAudit("SOP saved", record.name); toast("SOP saved");
             APP.modal = { kind: "sop", id: record.id }; render();
           });
           break;
