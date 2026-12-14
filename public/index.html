@@ -44679,7 +44679,9 @@ label {
        const effRole = (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
        const effDept = u.dept || d?.dept || '';
        const effBatch = u.batch || d?.batch || '';
-       return `<tr><td data-l="User"><div class="who">${av(nameOf(u.devotee), 'm')}<div><b>${esc(nameOf(u.devotee))}</b><span>${esc(d?.email || '')}</span></div></div></td>
+       const dispName = d?.name || u.devoteeName || u.username || u.email || nameOf(u.devotee);
+       const dispEmail = d?.email || u.email || '';
+       return `<tr><td data-l="User"><div class="who">${av(dispName, 'm')}<div><b>${esc(dispName)}</b><span>${esc(dispEmail)}</span></div></div></td>
       <td data-l="Role">${badge((ROLES[effRole]?.emoji || '👤') + ' ' + (ROLES[effRole]?.name || effRole || 'Devotee'), 'saffron')}</td>
       <td data-l="Scope"><span class="tiny">${esc(ROLES[effRole]?.scope || 'Community access')}</span></td>
       <td data-l="Area">${esc(effDept ? (dept(effDept)?.name || effDept) : effBatch ? (batch(effBatch)?.name || effBatch) : 'Community-wide')}</td>
@@ -47709,7 +47711,7 @@ label {
       }
     }
     function render() {
-      if(programmeCapture)return;
+      if (APP._booting || programmeCapture) return;
       prepareProgrammeSession();
       if(programmeState==='idle' && programmeScreen() && APP.user && programmeToken)void loadSharedProgrammes();
       DB.devotees.forEach(normalizeDevotee);
@@ -53949,11 +53951,82 @@ label {
         }
       } catch (e) { }
     }
-    loadMorningAttendanceFromBackend();
-    loadContactsFromBackend();
-    loadCampsFromBackend();
-    loadOutingsFromBackend();
-    void loadDepartmentsFromBackend(true);
+    async function loadUsersFromServer() {
+      const token = localStorage.getItem('bace_token');
+      if (!token) return;
+      try {
+        const res = await fetch('/api/auth/users', {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && json.success && Array.isArray(json.data)) {
+          const merged = [];
+          const seenKeys = new Set();
+          json.data.forEach(u => {
+            if (!u || !u.id) return;
+            const em = (u.email || '').toLowerCase().trim();
+            if (isBaceAdminEmail(em)) return;
+            const key = u.devotee || em || u.id;
+            if (seenKeys.has(key)) return;
+            seenKeys.add(key);
+            merged.push({
+              id: u.id,
+              username: u.username || '',
+              email: u.email || '',
+              role: u.role || 'devotee',
+              devotee: u.devotee || null,
+              devoteeName: u.devoteeName || u.username || u.email || '',
+              dept: u.dept || undefined,
+              batch: u.batch || undefined,
+              approvalStatus: u.approvalStatus || 'approved',
+              profileCompleted: !!u.profileCompleted
+            });
+          });
+          // Preserve any local seed users not yet in MongoDB
+          (DB.users || []).forEach(lu => {
+            const em = (lu.email || dv(lu.devotee)?.email || '').toLowerCase().trim();
+            const key = lu.devotee || em || lu.id;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              merged.push(lu);
+            }
+          });
+          DB.users = merged;
+          if (!APP._booting && typeof render === 'function') render();
+        }
+      } catch (e) {
+        console.warn('loadUsersFromServer notice:', e?.message || e);
+      }
+    }
+
+    APP._booting = true;
+    (async function bootAppWithSplash() {
+      const maxWaitMs = APP.user ? 4500 : 1800;
+      const tasks = [
+        loadDepartmentsFromBackend(true),
+        loadBatchesFromBackend(),
+        syncDevoteesFromServer(true),
+        loadRostersFromBackend(),
+        loadNoticesFromBackend(),
+        loadContactsFromBackend(),
+        loadMorningAttendanceFromBackend(),
+        loadCampsFromBackend(),
+        loadOutingsFromBackend()
+      ];
+      if (localStorage.getItem('bace_token')) {
+        tasks.push(verifyUserSessionFromServer());
+        tasks.push(loadUsersFromServer());
+      }
+      await Promise.race([
+        Promise.allSettled(tasks),
+        new Promise(resolve => setTimeout(resolve, maxWaitMs))
+      ]);
+      APP._booting = false;
+      render();
+      loadNotificationsFromBackend();
+    })();
+
     if (APP.route === '#/sops') void loadSharedSops();
     if (reportRoutes()) void loadSharedReports();
     document.addEventListener('visibilitychange', () => {
@@ -53968,14 +54041,7 @@ label {
     }, 60000);
     setInterval(() => { if (!document.hidden && (!APP.modal || APP.scheduleModalActive?.()) && programmeScreen()) void loadSharedProgrammes(); }, 60000);
     setInterval(() => { if(!document.hidden && APP.user && !APP.modal && (APP.route||'').split('?')[0]==='#/devotees' && !document.activeElement?.matches('input,select,textarea'))void syncDevoteesFromServer(); },60000);
-    loadBatchesFromBackend();
-    loadRostersFromBackend();
-    loadNotificationsFromBackend();
-    loadNoticesFromBackend();
     setInterval(() => { if (!document.hidden) loadNotificationsFromBackend(false); }, 180000);
-    render();
-    syncDevoteesFromServer(true); // forceImmediate on first page load
-    verifyUserSessionFromServer();
 
     // Replay gold shine sweep when clicking golden buttons or cards
     document.addEventListener('pointerdown', (e) => {

@@ -653,6 +653,41 @@ function scoreDevoteeNameMatch(nameA, nameB) {
 }
 
 /**
+ * @route   GET /api/auth/users
+ * @desc    Get all user accounts for Admin Console
+ * @access  Private (Admin / Area Leader)
+ */
+router.get('/users', protect, requireAdminOrAreaLeader, async (req, res) => {
+  try {
+    const users = await User.find({})
+      .populate('devotee', 'customId name email phone batch dept role appointment status')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const data = users.map(u => {
+      const dev = u.devotee && typeof u.devotee === 'object' ? u.devotee : null;
+      return {
+        id: u._id.toString(),
+        username: u.username,
+        email: u.email,
+        role: u.role || 'devotee',
+        approvalStatus: u.approvalStatus || 'approved',
+        profileCompleted: !!u.profileCompleted,
+        devotee: dev ? (dev.customId || dev._id.toString()) : (u.devotee ? String(u.devotee) : null),
+        devoteeName: dev?.name || u.username || u.email,
+        dept: dev?.dept ? String(dev.dept) : '',
+        batch: dev?.batch ? String(dev.batch) : '',
+        devoteeStatus: dev?.status || ''
+      };
+    });
+
+    res.json({ success: true, count: data.length, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
  * @route   GET /api/auth/pending-approvals
  * @desc    Get all devotees awaiting Area Leader approval
  * @access  Private (Admin / Area Leader)
