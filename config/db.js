@@ -1,9 +1,9 @@
 const mongoose = require('mongoose');
 
-let connectionPromise;
+let cached = global.__mongooseCache || (global.__mongooseCache = { conn: null, promise: null });
 
 /**
- * Connect to MongoDB using Mongoose
+ * Connect to MongoDB using Mongoose (serverless-safe low pool size for Atlas M0)
  */
 const connectDB = async () => {
   if (mongoose.connection.readyState === 1) {
@@ -14,19 +14,26 @@ const connectDB = async () => {
     throw new Error('MONGODB_URI is not configured');
   }
 
-  if (!connectionPromise) {
-    connectionPromise = mongoose.connect(process.env.MONGODB_URI)
+  if (!cached.promise) {
+    cached.promise = mongoose.connect(process.env.MONGODB_URI, {
+      maxPoolSize: 5,
+      minPoolSize: 0,
+      maxIdleTimeMS: 10000,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 20000
+    })
       .then((conn) => {
+        cached.conn = conn;
         console.log(`MongoDB connected: ${conn.connection.host}/${conn.connection.name}`);
         return conn;
       })
       .catch((error) => {
-        connectionPromise = null;
+        cached.promise = null;
         throw error;
       });
   }
 
-  return connectionPromise;
+  return cached.promise;
 };
 
 module.exports = connectDB;
