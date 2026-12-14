@@ -175,6 +175,10 @@ const DevoteeSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  photoUrl: {
+    type: String,
+    default: ''
+  },
   joined: {
     type: Date,
     default: Date.now
