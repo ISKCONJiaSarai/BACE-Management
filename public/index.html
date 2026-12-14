@@ -40484,6 +40484,328 @@ label {
     <td><button class="btn sm" data-act="open-batch" data-id="${b.id}">Open</button></td></tr>`
       }).join('')}</tbody></table>`;
     }
+    function getMonthlyScheduleStore() {
+      try {
+        const raw = localStorage.getItem('bace_monthly_schedule_v1');
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) { return {}; }
+    }
+    function saveMonthlyScheduleStore(store) {
+      try { localStorage.setItem('bace_monthly_schedule_v1', JSON.stringify(store || {})); } catch (e) {}
+    }
+    function getMonthWeeks(ym) {
+      const [y, m] = (ym || getCurrentDressingMonth()).split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      const monShort = new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short' });
+      const ranges = [[1, 7], [8, 14], [15, 21], [22, 28]];
+      if (lastDay > 28) ranges.push([29, lastDay]);
+      return ranges.map(([s, e], i) => ({
+        idx: i + 1,
+        label: `W${i + 1} · ${s}–${e} ${monShort}`,
+        start: `${y}-${String(m).padStart(2, '0')}-${String(s).padStart(2, '0')}`,
+        end: `${y}-${String(m).padStart(2, '0')}-${String(e).padStart(2, '0')}`,
+        startDay: s,
+        endDay: e
+      }));
+    }
+    function getBatchDateInWeek(b, weekObj) {
+      const dayMap = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
+      const targetDow = dayMap[String(b?.day || 'Thu').trim().toLowerCase()];
+      const [y, m] = weekObj.start.split('-').map(Number);
+      for (let d = weekObj.startDay; d <= weekObj.endDay; d++) {
+        const dt = new Date(y, m - 1, d);
+        if (targetDow !== undefined && dt.getDay() === targetDow) {
+          return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        }
+      }
+      return null;
+    }
+    function getMonthlyScheduleMonthData(ym) {
+      const store = getMonthlyScheduleStore();
+      const weeks = getMonthWeeks(ym);
+      const batches = DB.batches || [];
+      if (!store[ym]) {
+        const initWeeks = {};
+        weeks.forEach(w => {
+          initWeeks[w.idx] = {};
+          batches.forEach(b => {
+            const dt = getBatchDateInWeek(b, w);
+            if (dt) {
+              initWeeks[w.idx][b.id] = {
+                selected: true,
+                noClass: false,
+                reason: 'Festival',
+                date: dt,
+                time: b.time || '7:00 pm',
+                topic: '',
+                speaker: nameOf(b.coordinator) !== 'Unassigned' ? nameOf(b.coordinator) : ''
+              };
+            }
+          });
+        });
+        store[ym] = initWeeks;
+      }
+      return store[ym];
+    }
+    function openMonthlyScheduleModal(targetYm) {
+      const ym = targetYm || APP.monthlyScheduleMonth || getCurrentDressingMonth();
+      APP.monthlyScheduleMonth = ym;
+      const months = getComingDressingMonths(4);
+      const weeks = getMonthWeeks(ym);
+      const batches = DB.batches || [];
+      const monthData = getMonthlyScheduleMonthData(ym);
+      APP.monthlyScheduleDraft = structuredClone(monthData);
+      if (!APP.monthlyScheduleOpenWeek) APP.monthlyScheduleOpenWeek = 1;
+
+      const renderModal = () => {
+        const draft = APP.monthlyScheduleDraft;
+        const openW = APP.monthlyScheduleOpenWeek;
+        const weeksHtml = weeks.map(w => {
+          const wData = draft[w.idx] || (draft[w.idx] = {});
+          const selectedBatches = batches.filter(b => wData[b.id]?.selected);
+          const isOpen = openW === w.idx;
+          return `
+            <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)">
+              <div data-act="ms-toggle-week" data-w="${w.idx}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;cursor:pointer;background:var(--surface-2);user-select:none">
+                <span style="font-weight:800;font-size:13px;color:var(--ink)">${esc(w.label)}</span>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${selectedBatches.length}</span>
+                  <span style="font-size:11px;color:var(--ink-3)">${isOpen ? '▴' : '▾'}</span>
+                </div>
+              </div>
+              ${isOpen ? `
+                <div style="padding:10px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line-2)">
+                  <div style="display:flex;gap:5px;flex-wrap:wrap">
+                    ${batches.map(b => {
+                      const on = !!wData[b.id]?.selected;
+                      return `<button type="button" class="chip ${on ? 'on' : ''}" data-act="ms-toggle-batch" data-w="${w.idx}" data-b="${b.id}" style="font-size:11px;padding:4px 9px">${on ? '✓ ' : ''}${esc(b.name)}</button>`;
+                    }).join('')}
+                  </div>
+                  ${selectedBatches.map(b => {
+                    const row = wData[b.id];
+                    return `
+                      <div style="border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--paper-2);display:flex;flex-direction:column;gap:7px">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                          <b style="font-size:12.5px;color:var(--ink)">${esc(b.name)}</b>
+                          <button type="button" class="chip ${row.noClass ? 'on' : ''}" data-act="ms-toggle-noclass" data-w="${w.idx}" data-b="${b.id}" style="font-size:10.5px;padding:2px 8px;${row.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
+                        </div>
+                        ${row.noClass ? `
+                          <div style="display:flex;gap:6px;flex-wrap:wrap">
+                            ${[['Festival', '🪔 Festival'], ['Exams', '📝 Exams'], ['Other', '⏸️ Other']].map(([rk, rl]) => `
+                              <button type="button" class="chip ${row.reason === rk ? 'on' : ''}" data-act="ms-set-reason" data-w="${w.idx}" data-b="${b.id}" data-r="${rk}" style="font-size:11px;padding:3px 9px">${rl}</button>
+                            `).join('')}
+                          </div>
+                        ` : `
+                          <div style="display:grid;grid-template-columns:1fr 90px;gap:6px">
+                            <input type="date" value="${esc(row.date)}" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="date" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
+                            <input type="text" value="${esc(row.time)}" placeholder="⏰ Time" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="time" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
+                          </div>
+                          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                            <input type="text" value="${esc(row.topic || '')}" placeholder="📖 Topic" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="topic" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
+                            <input type="text" value="${esc(row.speaker || '')}" placeholder="🎙️ Speaker" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="speaker" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
+                          </div>
+                        `}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        APP.modal = 'custom';
+        APP.customModalHtml = `
+          <div class="modal" data-stop="1" style="max-width:520px;width:95%;max-height:90vh;display:flex;flex-direction:column">
+            <div class="modal-h" style="padding:12px 16px;gap:8px">
+              <h3 style="margin:0;font-size:15.5px;flex:1">📅 Schedule</h3>
+              <select class="sel sm" data-act="ms-change-month" style="font-size:12px;padding:4px 8px;border-radius:8px">
+                ${months.map(m => `<option value="${m}" ${ym === m ? 'selected' : ''}>${formatDressingMonthLabel(m)}</option>`).join('')}
+              </select>
+              <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+            </div>
+            <div class="modal-b" style="padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1">
+              ${weeksHtml}
+            </div>
+            <div class="modal-f" style="padding:10px 14px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--line)">
+              ${APP.monthlyScheduleSaved ? `<button type="button" class="btn sm" data-act="share-monthly-schedule-photo" title="Share Schedule PNG">📸 Share</button>` : ''}
+              <button type="button" class="btn pri sm" data-act="ms-save" style="flex:1;justify-content:center">💾 Save</button>
+            </div>
+          </div>
+        `;
+        render();
+      };
+      APP._renderMonthlyScheduleModal = renderModal;
+      renderModal();
+    }
+
+    function generateMonthlyScheduleCanvas(ym) {
+      const targetYm = ym || APP.monthlyScheduleMonth || getCurrentDressingMonth();
+      const weeks = getMonthWeeks(targetYm);
+      const data = getMonthlyScheduleMonthData(targetYm);
+      const batches = DB.batches || [];
+      const rows = [];
+      weeks.forEach(w => {
+        const wData = data[w.idx] || {};
+        batches.forEach(b => {
+          const item = wData[b.id];
+          if (item && item.selected) {
+            rows.push({
+              week: `W${w.idx}`,
+              date: item.noClass ? '—' : fmtD(item.date),
+              time: item.noClass ? '—' : (item.time || ''),
+              batch: b.name,
+              topic: item.noClass ? `🚫 No Class (${item.reason || 'Off'})` : (item.topic || 'Regular Session'),
+              speaker: item.noClass ? '—' : (item.speaker || nameOf(b.coordinator)),
+              noClass: !!item.noClass
+            });
+          }
+        });
+      });
+
+      const pad = 20;
+      const innerW = 680;
+      const totalW = innerW + pad * 2;
+      const headerH = 128;
+      const subHeaderH = 44;
+      const rowH = 52;
+      const footerH = 48;
+      const rowCount = Math.max(rows.length, 1);
+      const cardH = headerH + subHeaderH + rowCount * rowH + footerH;
+      const totalH = cardH + pad * 2;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = totalW * 2;
+      canvas.height = totalH * 2;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(2, 2);
+
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+      }
+
+      ctx.fillStyle = '#F4F6FA';
+      ctx.fillRect(0, 0, totalW, totalH);
+      rr(pad, pad, innerW, cardH, 16);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+
+      drawUnifiedPosterHeader(ctx, pad, pad, innerW, 76, 'ISKCON BACE — JIA SARAI', 'Monthly Batch Schedule');
+
+      rr(pad + 20, pad + 84, innerW - 40, 32, 8);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 14px "Inter", "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`📅 ${formatDressingMonthLabel(targetYm)}`, pad + 34, pad + 100);
+
+      const subY = pad + headerH;
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(pad + 1, subY, innerW - 2, subHeaderH);
+      const cols = [
+        { x: pad + 14, w: 46, t: 'WK' },
+        { x: pad + 62, w: 126, t: 'DATE & TIME' },
+        { x: pad + 190, w: 145, t: 'BATCH' },
+        { x: pad + 338, w: 192, t: 'TOPIC' },
+        { x: pad + 534, w: 136, t: 'SPEAKER' }
+      ];
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 11px "Inter", sans-serif';
+      cols.forEach(c => ctx.fillText(c.t, c.x, subY + subHeaderH / 2));
+
+      let curY = subY + subHeaderH;
+      if (!rows.length) {
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 13px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('No sessions scheduled', pad + innerW / 2, curY + rowH / 2);
+        curY += rowH;
+      } else {
+        rows.forEach((r, idx) => {
+          if (idx % 2 === 1) {
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillRect(pad + 1, curY, innerW - 2, rowH);
+          }
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.beginPath(); ctx.moveTo(pad + 1, curY); ctx.lineTo(pad + innerW - 1, curY); ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#4F46E5';
+          ctx.font = 'bold 12px "Inter", sans-serif';
+          ctx.fillText(r.week, cols[0].x, curY + rowH / 2);
+
+          ctx.fillStyle = '#0F172A';
+          ctx.font = '600 12px "Inter", sans-serif';
+          ctx.fillText(r.date, cols[1].x, curY + (r.noClass ? rowH / 2 : 17));
+          if (!r.noClass) {
+            ctx.fillStyle = '#64748B';
+            ctx.font = '500 11px "Inter", sans-serif';
+            ctx.fillText(r.time, cols[1].x, curY + 35);
+          }
+
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 12px "Inter", sans-serif';
+          ctx.fillText(r.batch.slice(0, 20), cols[2].x, curY + rowH / 2);
+
+          ctx.fillStyle = r.noClass ? '#DC2626' : '#1E293B';
+          ctx.font = (r.noClass ? 'bold ' : '600 ') + '12px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.fillText(r.topic.slice(0, 28), cols[3].x, curY + rowH / 2);
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '500 12px "Inter", sans-serif';
+          ctx.fillText(r.speaker.slice(0, 19), cols[4].x, curY + rowH / 2);
+
+          curY += rowH;
+        });
+      }
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(pad + 1, curY, innerW - 2, footerH - 1);
+      ctx.fillStyle = '#475569';
+      ctx.font = '600 12.5px "Inter", "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Jia Sarai', pad + 20, curY + footerH / 2);
+
+      rr(pad, pad, innerW, cardH, 16);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      return canvas;
+    }
+
+    function openShareMonthlyScheduleModal(ym) {
+      const targetYm = ym || APP.monthlyScheduleMonth || getCurrentDressingMonth();
+      const canvas = generateMonthlyScheduleCanvas(targetYm);
+      const dataUrl = canvas.toDataURL('image/png');
+      APP.monthlyScheduleModalData = { ym: targetYm, dataUrl, canvas };
+      APP.modal = 'custom';
+      APP.customModalHtml = `
+        <div class="modal" data-stop="1" style="max-width:560px;width:95%;max-height:90vh;overflow-y:auto">
+          <div class="modal-h">
+            <h3 style="margin:0;font-size:15.5px">📸 ${esc(formatDressingMonthLabel(targetYm))}</h3>
+            <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+          </div>
+          <div class="modal-b" style="padding:12px 14px">
+            <img src="${dataUrl}" alt="Monthly Schedule" style="width:100%;border-radius:10px;border:1px solid var(--line);display:block">
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <button type="button" class="btn pri sm" data-act="whatsapp-monthly-schedule" style="flex:1;justify-content:center">💬 WhatsApp</button>
+              <button type="button" class="btn sm" data-act="download-monthly-schedule" style="flex:1;justify-content:center">📥 Download PNG</button>
+            </div>
+          </div>
+        </div>
+      `;
+      render();
+    }
+
     function viewPreaching() {
       const s = STATS();
       const allBatches = DB.batches || [];
@@ -40518,7 +40840,11 @@ label {
       </div>
     </a>`;
       }
-      return head('📖 BACE Preaching', 'Batch Hub', 'All preaching batches, contacts and outreach', '', 'lg-page-head') +
+      return head('📖 BACE Preaching', 'Batch Hub', 'All preaching batches, contacts and outreach',
+        `<div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="btn sm" data-act="open-monthly-schedule" title="Monthly Schedule">📅 Schedule</button>
+          <button type="button" class="btn pri sm icon-only" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px">📸</button>
+        </div>`, 'lg-page-head has-dash-actions page-head-inline') +
         `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;padding:0 2px">
     <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.4px;display:flex;align-items:center;gap:6px">
       <span>📚 Levels & Batches</span>
@@ -50141,6 +50467,115 @@ label {
           toast('Devotee seva report exported successfully', '📥');
           break;
         }
+        case 'open-monthly-schedule': stop(); {
+          APP.monthlyScheduleSaved = false;
+          openMonthlyScheduleModal();
+          break;
+        }
+        case 'ms-change-month': {
+          openMonthlyScheduleModal(t.value);
+          break;
+        }
+        case 'ms-toggle-week': stop(); {
+          const w = Number(t.dataset.w);
+          APP.monthlyScheduleOpenWeek = (APP.monthlyScheduleOpenWeek === w) ? 0 : w;
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          break;
+        }
+        case 'ms-toggle-batch': stop(); {
+          const w = Number(t.dataset.w), bId = t.dataset.b;
+          const weeks = getMonthWeeks(APP.monthlyScheduleMonth);
+          const wObj = weeks.find(x => x.idx === w);
+          const bObj = batch(bId);
+          const wData = APP.monthlyScheduleDraft[w] || (APP.monthlyScheduleDraft[w] = {});
+          const cur = wData[bId];
+          if (cur && cur.selected) {
+            cur.selected = false;
+          } else {
+            const dt = (wObj && bObj) ? (getBatchDateInWeek(bObj, wObj) || wObj.start) : iso(TODAY);
+            wData[bId] = {
+              selected: true, noClass: false, reason: 'Festival',
+              date: cur?.date || dt, time: cur?.time || bObj?.time || '7:00 pm',
+              topic: cur?.topic || '', speaker: cur?.speaker || (bObj ? nameOf(bObj.coordinator) : '')
+            };
+          }
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          break;
+        }
+        case 'ms-toggle-noclass': stop(); {
+          const w = Number(t.dataset.w), bId = t.dataset.b;
+          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
+          if (row) { row.noClass = !row.noClass; if (!row.reason) row.reason = 'Festival'; }
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          break;
+        }
+        case 'ms-set-reason': stop(); {
+          const w = Number(t.dataset.w), bId = t.dataset.b;
+          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
+          if (row) row.reason = t.dataset.r || 'Festival';
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          break;
+        }
+        case 'ms-input': {
+          const w = Number(t.dataset.w), bId = t.dataset.b, f = t.dataset.f;
+          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
+          if (row && f) row[f] = t.value;
+          break;
+        }
+        case 'ms-save': stop(); {
+          const ym = APP.monthlyScheduleMonth || getCurrentDressingMonth();
+          const store = getMonthlyScheduleStore();
+          store[ym] = structuredClone(APP.monthlyScheduleDraft || {});
+          saveMonthlyScheduleStore(store);
+
+          // Sync active sessions into DB.activities for Calendar & Next Class
+          const weeks = getMonthWeeks(ym);
+          weeks.forEach(w => {
+            const wData = store[ym][w.idx] || {};
+            Object.entries(wData).forEach(([bId, row]) => {
+              const msId = `ms_${ym}_${w.idx}_${bId}`;
+              const idx = DB.activities.findIndex(a => a.id === msId);
+              if (row && row.selected && !row.noClass && row.date) {
+                const bObj = batch(bId);
+                const actObj = {
+                  id: msId, type: 'Class', batch: bId, date: row.date,
+                  start: row.time || bObj?.time || '7:00 pm', end: '',
+                  name: (row.topic || '').trim() || `${bObj?.name || 'Batch'} Class`,
+                  responsible: row.speaker || (bObj ? nameOf(bObj.coordinator) : ''),
+                  location: 'BACE', status: row.date < iso(TODAY) ? 'Completed' : 'Scheduled'
+                };
+                if (idx >= 0) DB.activities[idx] = { ...DB.activities[idx], ...actObj };
+                else DB.activities.push(actObj);
+              } else if (idx >= 0) {
+                DB.activities.splice(idx, 1);
+              }
+            });
+          });
+          APP.monthlyScheduleSaved = true;
+          toast('Monthly schedule saved', '📅');
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          break;
+        }
+        case 'share-monthly-schedule-photo': stop(); {
+          openShareMonthlyScheduleModal(APP.monthlyScheduleMonth);
+          break;
+        }
+        case 'download-monthly-schedule': stop(); {
+          const d = APP.monthlyScheduleModalData;
+          if (!d) break;
+          const link = document.createElement('a');
+          link.download = `monthly_schedule_${d.ym}.png`;
+          link.href = d.dataUrl;
+          document.body.appendChild(link); link.click(); document.body.removeChild(link);
+          toast('Schedule image downloaded', '📥');
+          break;
+        }
+        case 'whatsapp-monthly-schedule': stop(); {
+          const d = APP.monthlyScheduleModalData;
+          if (!d || !d.canvas) break;
+          shareCanvasPhotoToWhatsApp(d.canvas, `monthly_schedule_${d.ym}.png`, `🪷 *Monthly Batch Schedule*\n${formatDressingMonthLabel(d.ym)}`);
+          break;
+        }
         case 'share-roster-photo': stop(); {
           const deptK = t.dataset.dept || 'deity';
           shareRosterPhotoDirectly(deptK);
@@ -52038,6 +52473,13 @@ label {
       const t = e.target.closest('[data-act]'); if (!t) return;
       const a = t.dataset.act;
       const action = () => { switch (a) {
+        case 'ms-change-month': { APP.monthlyScheduleSaved = false; openMonthlyScheduleModal(t.value); break }
+        case 'ms-input': {
+          const w = Number(t.dataset.w), bId = t.dataset.b, f = t.dataset.f;
+          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
+          if (row && f) row[f] = t.value;
+          break;
+        }
         case 'side-filter-batch': { APP.sideDevFilterBatch = t.value; render(); break }
         case 'qr-month': { APP.qrMonth = t.value || iso(TODAY).slice(0, 7); render(); break }
         case 'qr-preach-batch': { APP.qrPreachBatch = t.value || ''; render(); break }
@@ -52220,6 +52662,11 @@ label {
       if (a === 'f') {
         const k = t.dataset.k, n = t.dataset.n; APP.filters[k] = APP.filters[k] || {}; APP.filters[k][n] = t.value; APP.page[k] = 1;
         render(); refocus(`[data-act="f"][data-k="${k}"][data-n="${n}"]`);
+      }
+      else if (a === 'ms-input') {
+        const w = Number(t.dataset.w), bId = t.dataset.b, f = t.dataset.f;
+        const row = APP.monthlyScheduleDraft?.[w]?.[bId];
+        if (row && f) row[f] = t.value;
       }
       else if (a === 'vol-q') { syncAssign(); assignDraft().q = t.value; renderModalOnly(); }
       else if (a === 'pick-q') { APP.modal.q = t.value; render(); refocus('#pickq') }
