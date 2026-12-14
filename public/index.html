@@ -22116,6 +22116,22 @@
       to { transform: rotate(270deg); }
     }
   </style>
+<style id="bace-mobile-header-layout">
+@media(max-width:1080px){
+.app-header{display:grid!important;grid-template-columns:minmax(0,1fr) repeat(3,36px)!important;align-items:center!important;gap:6px!important;padding-inline:12px!important}
+.app-header .header-nav,.app-header .brand-os-pill,.app-header .header-controls > :not(.bace-refresh-control):not(.bace-header-search){display:none!important}
+.app-header .brand{grid-area:1/1!important;justify-self:start!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;margin:0!important;padding:0!important}
+.app-header .brand-logo-wrap{box-sizing:border-box!important;width:42px!important;height:42px!important;flex:0 0 42px!important;background:#271343!important;border:1.5px solid #E8C34A!important;box-shadow:0 0 0 1px #271343!important;padding:3px!important;border-radius:10px!important}
+.app-header .brand-logo-wrap img{object-fit:contain!important}
+.app-header .brand-text{display:block!important;font-size:clamp(12px,3.6vw,15px)!important;line-height:1.18!important;white-space:nowrap!important}
+.app-header .brand-sub{display:block!important;margin:2px 0 0!important;font-size:11px!important;line-height:1.15!important;white-space:nowrap!important}
+.app-header .header-controls{display:contents!important}
+.app-header .bace-header-search{grid-area:1/2!important;touch-action:manipulation!important}
+.app-header .bace-refresh-control{grid-area:1/3!important;touch-action:none!important;font-size:22px!important;line-height:1!important}
+.app-header .header-mobile-menu{grid-area:1/4!important;order:0!important;position:static!important;margin:0!important}
+.app-header .header-mobile-menu,.app-header .header-controls .bace-refresh-control,.app-header .header-controls .bace-header-search{box-sizing:border-box!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;display:grid!important;place-items:center!important;padding:0!important;border-radius:9px!important;background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:var(--sh-1)!important}
+}
+</style>
 </head>
 
 <body>
@@ -24461,7 +24477,8 @@
     </nav>
     <div class="header-controls">
       <div class="searchbox" style="margin:0;cursor:pointer;position:relative" onclick="openSpotlightSearch()" title="Search across BACE (Ctrl+K)">${ic('search')}<input type="search" placeholder="Search… (Ctrl+K)" value="${esc(APP.search)}" readonly style="cursor:pointer;padding-left:48px!important" aria-label="Global search"></div>
-      <button class="icon-btn hide-desktop" onclick="openSpotlightSearch()" title="Spotlight search">${ic('search')}</button>
+      <button class="icon-btn hide-desktop bace-header-search" onclick="openSpotlightSearch()" title="Spotlight search">${ic('search')}</button>
+      <button type="button" class="icon-btn hide-desktop bace-refresh-control" data-act="refresh-bace-page" aria-label="Refresh page" title="Tap to refresh, or hold and pull down" style="touch-action:none;flex-shrink:0">&#8635;</button>
       <button class="theme-toggle" data-act="toggle-theme" title="Toggle theme">${APP.theme === 'dark' ? sunSvg : moonSvg}</button>
       
       <button class="icon-btn" data-act="notifications" title="Notifications">${ic('bell')}${unread ? `<i class="dot">${unread}</i>` : ''}</button>
@@ -27729,17 +27746,20 @@
 
       const topActions = `${canImportCsv() ? `<button class="btn hide-mobile" data-act="open-import-csv" style="margin-right:8px">${ic('upload')}Import CSV</button>` : ''}${canAddDevotee() ? `<button class="btn pri" data-act="add-devotee">${ic('plus')}Add devotee</button>` : ''}`;
 
+      const retryAction = `<button type="button" class="btn sm" data-act="retry-devotee-sync"${devoteeSyncState === 'loading' ? ' disabled' : ''}>Update list</button>`;
       const pageHead = head('👥 Devotee Community', currentTab === 'dashboard' ? 'Devotee Analytics Dashboard' : 'Devotee directory',
         '',
-        topActions, 'devotee-page-head has-dash-actions page-head-inline');
+        retryAction + topActions, 'devotee-page-head has-dash-actions page-head-inline');
+
+      const syncNotice = devoteeSyncNotice();
 
       const scopedNotice = scoped ? `<div class="note hide-mobile" style="margin-bottom:14px">You can search and view the whole community directory. You can only <b>edit</b> people inside your own ${APP.user.role === 'dept_head' ? 'department' : APP.user.role === 'preaching_coord' ? 'batch' : 'mentoring list'}.</div>` : '';
 
       if (currentTab === 'dashboard') {
-        return pageHead + viewTabs + scopedNotice + viewDevoteeDashboard(rows);
+        return pageHead + viewTabs + scopedNotice + syncNotice + viewDevoteeDashboard(rows);
       }
 
-      return pageHead + viewTabs + scopedNotice +
+      return pageHead + viewTabs + scopedNotice + syncNotice +
         dataTable({
           id: 'dev', exportName: 'devotees', toolbar, mobList: devMobList(rows), cols: [
             {
@@ -44203,18 +44223,56 @@ label {
     }
 
     let lastDevoteesSync = 0;
+    let devoteeSyncState = 'idle';
+
+    function devoteeSyncNotice() {
+      let message = '';
+      if (devoteeSyncState === 'loading') message = 'Updating directory…';
+      if (devoteeSyncState === 'sign-in') message = 'Your session needs a fresh sign-in. Showing saved records only.';
+      if (devoteeSyncState === 'error') message = 'Could not update the directory. Showing saved records only.';
+      if (!message) return '';
+      return '<div class="note" role="status" style="margin:0 0 10px">' + message + '</div>';
+    }
+
     async function syncDevoteesFromServer(forceImmediate) {
-      const token = localStorage.getItem('bace_token');
-      // Rate-limit: skip if called within 10s, unless forceImmediate is set
+      if (devoteeSyncState === 'loading') return;
       if (!forceImmediate && Date.now() - lastDevoteesSync < 10000) return;
       lastDevoteesSync = Date.now();
+      const token = localStorage.getItem('bace_token');
+      const isDirectory = () => (APP.route || '').split('?')[0] === '#/devotees';
+      // Do not sync a directory against an absent or changed session.
+      if (!APP.user || !token) {
+        devoteeSyncState = 'sign-in';
+        if (APP.user && isDirectory()) render();
+        return;
+      }
+      devoteeSyncState = 'loading';
+      if (isDirectory()) render();
+      const control = new AbortController();
+      const timeout = setTimeout(() => control.abort(), 15000);
       try {
         const res = await fetch('/api/devotees', {
-          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+          cache: 'no-store',
+          signal: control.signal,
+          headers: { 'Authorization': 'Bearer ' + token }
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          devoteeSyncState = res.status === 401 || res.status === 403 ? 'sign-in' : 'error';
+          return;
+        }
         const json = await res.json();
-        if (json.success && Array.isArray(json.data)) {
+        if (!APP.user || localStorage.getItem('bace_token') !== token) {
+          devoteeSyncState = 'idle';
+          return;
+        }
+        // Never use malformed or explicitly partial results to prune the saved directory.
+        if (!json || !json.success || !Array.isArray(json.data) ||
+          json.data.some(d => !d || typeof d.name !== 'string') ||
+          (Number.isInteger(json.count) && json.count !== json.data.length)) {
+          devoteeSyncState = 'error';
+          return;
+        }
+        {
           let changed = false;
           json.data.forEach(serverDev => {
             if (isBaceAdminEmail(serverDev.email) || serverDev.appointment === 'BACE Administrator') return;
@@ -44315,22 +44373,7 @@ label {
               if (Array.isArray(serverDev.skills) && serverDev.skills.length) localDev.skills = serverDev.skills;
               normalizeDevotee(localDev);
 
-              // If current logged-in devotee's role changed on server, update session
-              const isMeSync = APP.user && (
-                APP.user.devotee === localDev.id ||
-                APP.user.devotee === localDev.customId ||
-                (localDev.email && APP.user.email && localDev.email.toLowerCase().trim() === APP.user.email.toLowerCase().trim())
-              );
-              if (isMeSync) {
-                const serverRoleKey = devoteeRole(localDev);
-                if (APP.user.role !== serverRoleKey || (serverDev.appointment && APP.user.appointment !== serverDev.appointment)) {
-                  APP.user.role = serverRoleKey;
-                  APP.user.appointment = serverDev.appointment || APP.user.appointment;
-                  localStorage.setItem('bace_user', JSON.stringify(APP.user));
-                  // Preserve user navigation state
-                  changed = true;
-                }
-              }
+
             }
           });
 
@@ -44400,13 +44443,23 @@ label {
             }
           }
 
+          devoteeSyncState = 'ready';
           if (changed) {
             if (typeof saveDevoteesToStorage === 'function') saveDevoteesToStorage();
-            render();
+            if (!isDirectory()) render();
           }
         }
-      } catch (e) {
-        console.warn('Server devotees sync notice:', e);
+      } catch {
+        devoteeSyncState = 'error';
+      } finally {
+        clearTimeout(timeout);
+        const latestToken = localStorage.getItem('bace_token');
+        if (APP.user && latestToken !== token) {
+          devoteeSyncState = 'idle';
+          if (latestToken) void syncDevoteesFromServer(true);
+        } else if (APP.user && isDirectory()) {
+          render();
+        }
       }
     }
 
@@ -47272,6 +47325,17 @@ label {
         }
         case 'download-csv-template': { stop(); downloadDevoteeCsvTemplate(); break; }
         case 'confirm-import-csv': { stop(); executeDevoteeCsvImport(); break; }
+        case 'refresh-bace-page': {
+          stop();
+          if (APP.reloadGesturePending) break;
+          window.location.reload();
+          break;
+        }
+        case 'retry-devotee-sync': {
+          stop();
+          void syncDevoteesFromServer(true);
+          break;
+        }
         case 'clear-dev-filters': { stop(); APP.filters.dev = { q: '', role: '', status: '', gender: '', dept: '', batch: '', level: '', careGroup: '', facilitator: '', skill: '', attendance: '', swabhav: '', sort: 'name_asc', roundsBucket: '', residenceBucket: '', orgBucket: '' }; APP.page.dev = 1; toast('Filters reset'); render(); break }
         case 'bm-sort': {
           stop();
@@ -51884,6 +51948,36 @@ label {
         go(h);
       }
     });
+    async function loadCampsFromBackend() {
+      try {
+        const res = await fetch('/api/camps');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.camps) && data.camps.length) {
+            DB.majorRetreats = data.camps;
+            if (APP.route === '#/camps' || APP.route === 'camps') render();
+          }
+        }
+      } catch (e) {
+        console.warn('Notice: /api/camps offline or unreachable:', e.message);
+      }
+    }
+
+    async function loadOutingsFromBackend() {
+      try {
+        const res = await fetch('/api/outings');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.outings) && data.outings.length) {
+            DB.outings = data.outings;
+            if (APP.route === '#/camps' || APP.route === 'camps') render();
+          }
+        }
+      } catch (e) {
+        console.warn('Notice: /api/outings offline or unreachable:', e.message);
+      }
+    }
+
     async function loadContactsFromBackend() {
       try {
         const res = await fetch('/api/contacts');
@@ -52035,7 +52129,9 @@ label {
         if (hasScrolledAncestor(e.target)) return;
 
         const touch = e.touches[0];
+        const fromRefresh = !!e.target?.closest?.('.bace-refresh-control');
         state = {
+          fromRefresh,
           startX: touch.clientX,
           startY: touch.clientY,
           lastY: touch.clientY,
@@ -52058,6 +52154,12 @@ label {
 
         if (!state.engaged) {
           if (dy < -8 || (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5)) {
+            resetPill();
+            return;
+          }
+          // Let an ordinary swipe scroll. The header refresh control also
+          // provides a stable touch target on browsers that take over page pans.
+          if (dy >= 6 && !state.fromRefresh && Date.now() - state.startTime < MIN_HOLD_MS) {
             resetPill();
             return;
           }
@@ -52089,6 +52191,7 @@ label {
         clearHoldTimer();
         if (shouldReload) {
           reloading = true;
+          APP.reloadGesturePending = true;
           const el = ensurePill();
           el.classList.remove('dragging');
           el.classList.add('reloading');
