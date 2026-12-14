@@ -229,6 +229,7 @@ router.post('/', async (req, res) => {
     if (!effSection) {
       const isPreach = (deptName && (
         deptName.toLowerCase().includes('preaching') ||
+        deptName.toLowerCase().includes('gita for life') ||
         deptName.toLowerCase().includes('taksharya') ||
         deptName.toLowerCase().includes('sreshtha') ||
         deptName.toLowerCase().includes('sabha') ||

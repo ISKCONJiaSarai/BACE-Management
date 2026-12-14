@@ -30,7 +30,7 @@ const DEPT_DATA = [
 ];
 
 const BATCH_DATA = [
-  ['Taksharya', 1, 'First-step batch for newcomers from campus outreach', 'Tuesday', '6:30 pm', 40000, 'b1'],
+  ['Gita for Life', 1, 'First-step batch for newcomers from campus outreach', 'Tuesday', '6:30 pm', 40000, 'b1'],
   ['Sreshtha', 1, 'Regular weekly class for committed newcomers', 'Thursday', '7:00 pm', 50000, 'b2'],
   ['IITD Faculty & Staff Preaching', 1, 'Study circle for faculty and campus staff', 'Saturday', '5:30 pm', 30000, 'b3'],
   ['Siksharthakam', 1, 'Foundational online course for new people', 'Sunday', '8:00 pm', 25000, 'b4'],
@@ -125,7 +125,7 @@ const seedCompleteData = async () => {
 
     const gauravaniBatch = insertedBatches.find(b => b.name.includes('Gaurvani'));
     const naradaBatch = insertedBatches.find(b => b.name.includes('Narad'));
-    const taksharyaBatch = insertedBatches.find(b => b.name.includes('Taksharya'));
+    const taksharyaBatch = insertedBatches.find(b => b.name.includes('Gita for Life') || b.name.includes('Taksharya'));
     const preachingDept = insertedDepts.find(d => d.category === 'Preaching');
 
     console.log('👥 Seeding Devotees (Surya Narayana Das, Gaurvani, Narad, 1 sample)...');

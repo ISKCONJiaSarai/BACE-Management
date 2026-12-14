@@ -16,6 +16,10 @@ router.get('/', async (req, res) => {
         { $or: [{ customId: 'b8' }, { name: 'Gaurvani Sabha' }], level: 3 },
         { $set: { level: 4 } }
       );
+      await Batch.updateMany(
+        { $or: [{ customId: 'b1' }, { name: 'Taksharya' }] },
+        { $set: { name: 'Gita for Life' } }
+      );
     }
     const batches = await Batch.find().sort({ level: 1, createdAt: 1 }).lean();
     res.json({ success: true, count: batches.length, batches });
