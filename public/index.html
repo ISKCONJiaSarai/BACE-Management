@@ -22133,27 +22133,50 @@
       return curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'preaching_manager'].includes(r)) ||
         (curRoles.includes('preaching_coord') && APP?.user?.batch === id);
     };
+    const isTopLeader = () => {
+      if (!APP || !APP.user) return false;
+      const curEmail = (APP.user.email || '').toLowerCase().trim();
+      const r = APP.user.role || '';
+      return r === 'admin' || r === 'area_leader' || r === 'counsellor' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isCounsellorEmail(curEmail);
+    };
+    const canManageMorningProgram = () => ownsDept('dp3');
+    const canManagePreachingOutreach = () => {
+      if (!APP || !APP.user) return false;
+      if (isTopLeader()) return true;
+      const curRoles = [APP.user.role, ...(APP.user.roles || [])].filter(Boolean);
+      const uDev = (typeof dv === 'function' && APP.user.devotee) ? dv(APP.user.devotee) : null;
+      if (typeof devoteeRoles === 'function' && uDev) curRoles.push(...devoteeRoles(uDev));
+      return curRoles.some(r => ['coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(r));
+    };
+    const canAddDevotee = () => {
+      if (!APP || !APP.user) return false;
+      if (isTopLeader()) return true;
+      const r = APP.user.role || '';
+      return ['coordinator', 'internal_manager', 'preaching_manager', 'preaching_coord'].includes(r);
+    };
+    const canManageSOPs = () => {
+      if (!APP || !APP.user) return false;
+      if (isTopLeader()) return true;
+      const r = APP.user.role || '';
+      return r === 'coordinator' || r === 'internal_manager';
+    };
+    const canManageNotifications = () => isTopLeader();
+
     const canDeleteDevotee = () => {
       if (!APP || !APP.user) return false;
-      const curEmail = (APP.user.email || '').toLowerCase().trim();
+      if (isTopLeader()) return true;
       const r = APP.user.role || '';
-      return r === 'admin' || r === 'counsellor' || r === 'area_leader' || r === 'preaching_manager' || r === 'coordinator' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isCounsellorEmail(curEmail);
+      return r === 'coordinator' || r === 'internal_manager' || r === 'preaching_manager';
     };
-    const canAssignRole = () => {
-      if (!APP || !APP.user) return false;
-      const curEmail = (APP.user.email || '').toLowerCase().trim();
-      const r = APP.user.role || '';
-      return r === 'admin' || r === 'counsellor' || r === 'area_leader' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isCounsellorEmail(curEmail);
-    };
+    const canAssignRole = () => isTopLeader();
     const canEditDevotee = (devId) => {
       if (!APP || !APP.user) return false;
+      if (isTopLeader()) return true;
       const curUser = APP.user;
-      const curEmail = (curUser.email || '').toLowerCase().trim();
-      if (curUser.role === 'admin' || curUser.role === 'counsellor' || curUser.role === 'area_leader' || curUser.role === 'coordinator' || curUser.role === 'preaching_manager' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isCounsellorEmail(curEmail)) return true;
+      const r = curUser.role || '';
+      if (r === 'coordinator' || r === 'internal_manager' || r === 'preaching_manager') return true;
       const d = typeof devId === 'object' ? devId : dv(devId);
       if (!d) return false;
-      if (d.id === curUser.devotee || (d.email && d.email.toLowerCase().trim() === curEmail)) return true;
-      if (d.facilitator === curUser.devotee) return true;
       if (d.batch && typeof ownsBatch === 'function' && ownsBatch(d.batch)) return true;
       if (d.dept && typeof ownsDept === 'function' && ownsDept(d.dept)) return true;
       return false;
@@ -27435,7 +27458,7 @@
        </button>
      </div>`;
 
-      const topActions = `${canImportCsv() ? `<button class="btn hide-mobile" data-act="open-import-csv" style="margin-right:8px">${ic('upload')}Import CSV</button>` : ''}<button class="btn pri" data-act="add-devotee">${ic('plus')}Add devotee</button>`;
+      const topActions = `${canImportCsv() ? `<button class="btn hide-mobile" data-act="open-import-csv" style="margin-right:8px">${ic('upload')}Import CSV</button>` : ''}${canAddDevotee() ? `<button class="btn pri" data-act="add-devotee">${ic('plus')}Add devotee</button>` : ''}`;
 
       const pageHead = head('👥 Devotee Community', currentTab === 'dashboard' ? 'Devotee Analytics Dashboard' : 'Devotee directory',
         currentTab === 'dashboard'
@@ -27970,7 +27993,7 @@
              <span class="tiny" style="color:var(--ink-2)">Biometric fingerprint attendance, mangala aarti punctuality & sadhana discipline</span>
            </div>
            <div style="display:flex;align-items:center;gap:6px">
-             <button class="btn sm" data-act="edit-devotee-morning-std" data-id="${d.id}" title="Edit standard attendance time for this devotee" onclick="event.stopPropagation()">⏱️ Standard: ${esc(mStd)}</button>
+            ${canManageMorningProgram() ? `<button class="btn sm" data-act="edit-devotee-morning-std" data-id="${d.id}" title="Edit standard attendance time for this devotee" onclick="event.stopPropagation()">⏱️ Standard: ${esc(mStd)}</button>` : ''}
              <span class="badge ${ma.rate >= 70 ? 'b-green' : 'b-danger'}">${ma.rate}% Attendance</span>
              <span class="ch-toggle"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 6 8 10 12 6"/></svg></span>
            </div>
@@ -28218,8 +28241,8 @@
               return relD(date);
             })()}</span>${ic('arrow')}</a>`
         }).filter(Boolean).join('')}</div>`
-          : emptyState('No friends recorded', 'Pair this devotee with a friend so somebody notices when they stop coming.', '<button class="btn pri" data-act="add-friend" data-id="' + d.id + '">Add friend</button>', 'people'),
-          `<button class="btn sm" data-act="add-friend" data-id="${d.id}">${ic('plus')}Add friend</button>`),
+          : emptyState('No friends recorded', 'Pair this devotee with a friend so somebody notices when they stop coming.', canManagePreachingOutreach() ? '<button class="btn pri" data-act="add-friend" data-id="' + d.id + '">Add friend</button>' : '', 'people'),
+          canManagePreachingOutreach() ? `<button class="btn sm" data-act="add-friend" data-id="${d.id}">${ic('plus')}Add friend</button>` : ''),
         Notes: section('Notes', `<div class="card-b"><div class="field"><label>Add a note</label><textarea name="note" placeholder="Visible to roles with access to this profile"></textarea></div>
      <button class="btn pri" data-act="toast" data-msg="Note saved">Save note</button>
      <div style="height:15px"></div><div class="note">${esc(d.swabhav.nature)} by nature — suggested engagement: ${esc(d.swabhav.suggested)}. Interests: ${esc(d.swabhav.interests.join(', '))}.</div></div>`)
@@ -28317,7 +28340,7 @@
           return res;
         })()}
         <button class="btn" data-act="dm" data-id="${d.id}">${ic('chat')}Message</button>
-        <button class="btn" data-act="add-followup">${ic('clock')}Follow-up</button>
+        ${canManagePreachingOutreach() ? `<button class="btn" data-act="add-followup">${ic('clock')}Follow-up</button>` : ''}
         ${canAssignRole() ? `<button class="btn" data-act="assign-role" data-id="${d.id}" title="Assign role from hierarchy">🧭 Assign role</button>` : ''}
         ${canEditDevotee(d) ? `<button class="btn pri" data-act="edit-devotee" data-id="${d.id}">${ic('edit')}Edit profile</button>` : ''}
         ${canDeleteDevotee() ? `<button class="btn danger" data-act="delete-devotee" data-id="${d.id}" style="color:var(--danger);border-color:rgba(220,53,69,0.3);background:rgba(220,53,69,0.05)">🗑 Delete Devotee Data</button>` : ''}
@@ -28795,10 +28818,6 @@
         : emptyState('Nothing scheduled today', 'No activities on the roster for today in this department.', ownsDept(dp.id) ? `<button class="btn pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">Assign seva</button>` : ''),
         ownsDept(dp.id) ? `<button class="btn sm pri" data-act="open-assign" data-type="Seva" data-dept="${dp.id}">${ic('plus')}Assign seva</button>` : '', true)}
     <div style="display:flex;flex-direction:column;gap:15px">
-      ${collSection('dept-report-' + dp.id, '📄 Weekly report', rep ? `<div class="card-b"><div class="note" style="border-left-color:var(--amber)">The report for ${esc(rep.period)} has not been submitted.</div>
-        <button class="btn pri block" style="margin-top:12px" data-act="add-report" data-id="${dp.id}">${ic('doc')}Submit report</button></div>`
-          : `<div class="card-b"><div class="note" style="border-left-color:var(--green)">This week's report is submitted. Reports run ${esc(dpReportFreq.toLowerCase())}.</div>
-          <button class="btn block" style="margin-top:12px" data-act="go" data-r="#/reports">View report history</button></div>`, '', true)}
       ${collSection('dept-actions-' + dp.id, '🎯 Open action items', actions.length ? `<div class="list">${actions.slice(0, 5).map(t => `<div class="li click" data-act="open-activity" data-id="${t.id}">
         <span class="grow"><span class="t">${esc(t.name)}</span><span class="d">${esc(nameOf(t.responsible))} · due ${relD(t.due)}</span></span>${sbadge(t.priority)}</div>`).join('')}</div>`
             : emptyState('No open action items', 'Everything in this department is closed out.', '', 'calm'), '', true)}
@@ -28846,7 +28865,7 @@
       ${section('🍲 Today\'s menu', `<div class="card-b">${menu ? `<dl class="kv" style="grid-template-columns:96px 1fr"><dt>Breakfast</dt><dd>${esc(menu.breakfast)}</dd>
         <dt>Lunch</dt><dd>${esc(menu.lunch)}</dd><dt>Dinner</dt><dd>${esc(menu.dinner)}</dd></dl>` : '<p class="tiny">No menu published.</p>'}
         ${next ? `<div class="note" style="margin-top:12px"><b>Tomorrow:</b> ${esc(next.lunch)}${next.announcement ? `<br>${esc(next.announcement)}` : ''}</div>` : ''}
-        <button class="btn block" style="margin-top:12px" data-act="add-menu">${ic('plus')}Publish next menu</button></div>`)}
+        ${ownsDept(dp.id) ? `<button class="btn block" style="margin-top:12px" data-act="add-menu">${ic('plus')}Publish next menu</button>` : ''}</div>`)}
       ${section('🧾 Rebate requests', `<div class="list">${rebates.slice(0, 5).map(r => `<div class="li">${av(nameOf(r.devotee))}
         <span class="grow"><span class="t">${esc(nameOf(r.devotee))}</span><span class="d">${fmtD(r.from)} → ${fmtD(r.to)} · ${esc(r.reason)}</span></span>
         ${r.status === 'Pending' ? `<button class="btn sm pri" data-act="approve-rebate" data-id="${r.id}">Approve</button>` : sbadge(r.status)}</div>`).join('') || '<div class="li tiny">No rebate requests.</div>'}</div>`)}
@@ -32504,8 +32523,8 @@ label {
 
       <!-- Bottom action buttons -->
       <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px">
-        <button type="button" class="btn sm ghost" data-act="morning-hide-devotee" data-id="${_morningDevKey(d)}" style="padding:4px 9px;font-size:11px;gap:3px">${isDevoteeHidden(d, getMorningHiddenDevotees()) ? '👁️ Unhide' : '🙈 Hide'}</button>
-        <button type="button" class="btn sm" data-act="edit-devotee-morning-std" data-id="${d.devotee.id}" style="padding:4px 9px;font-size:11px;gap:3px">✏️ Edit Target</button>
+        ${canManageMorningProgram() ? `<button type="button" class="btn sm ghost" data-act="morning-hide-devotee" data-id="${_morningDevKey(d)}" style="padding:4px 9px;font-size:11px;gap:3px">${isDevoteeHidden(d, getMorningHiddenDevotees()) ? '👁️ Unhide' : '🙈 Hide'}</button>
+        <button type="button" class="btn sm" data-act="edit-devotee-morning-std" data-id="${d.devotee.id}" style="padding:4px 9px;font-size:11px;gap:3px">✏️ Edit Target</button>` : ''}
         <a class="btn sm pri" href="#/devotee/${d.devotee.id}" style="padding:4px 9px;font-size:11px;gap:3px">👤 Devotee Profile</a>
       </div>
     </div>
@@ -32559,10 +32578,10 @@ label {
       <div class="card pad" style="text-align:center;padding:36px 20px;border:2px dashed var(--line);border-radius:12px;background:var(--surface)">
         <div style="font-size:40px;margin-bottom:10px">🌅</div>
         <h3 style="margin:0 0 8px;font-size:17px">No Attendance Log Loaded</h3>
-        <div class="tiny" style="color:var(--ink-3);margin-bottom:16px">Upload biometric .txt file to view Daily, Week &amp; Stats.</div>
-        <button class="btn pri" data-act="trigger-morning-csv" style="padding:9px 20px;font-size:13.5px">
+        <div class="tiny" style="color:var(--ink-3);margin-bottom:16px">${canManageMorningProgram() ? 'Upload biometric .txt file to view Daily, Month &amp; Stats.' : 'No attendance log uploaded yet.'}</div>
+        ${canManageMorningProgram() ? `<button class="btn pri" data-act="trigger-morning-csv" style="padding:9px 20px;font-size:13.5px">
           ${ic('upload')} Select Biometric File (.txt)
-        </button>
+        </button>` : ''}
       </div>
     </div>`;
       }
@@ -32702,6 +32721,7 @@ label {
             </span>
             <div style="font-size:15px;padding-right:4px">${icon}</div>
           </div>`;
+          if (!canManageMorningProgram()) return cardHtml;
           return swipeRow(cardHtml, [
             { cls: 'edit', icon: '✏️', label: 'Edit', act: 'morning-edit-devotee-name', id: dk, arg: r.name },
             { cls: 'delete', icon: '🙈', label: 'Hide', act: 'morning-hide-devotee', id: dk }
@@ -32761,7 +32781,11 @@ label {
                   const match = dayRows.find(r => _morningDevKey(r) === dk || (r.name || '').toLowerCase().trim() === (d.name || '').toLowerCase().trim());
                   const isAbs = !match || match.status === 'Absent';
                   const cellTxt = isAbs ? '❌' : (match.timeIn || '✅').replace(/\s*(AM|PM)/i, '');
-                  return `<td class="roster-desk-cell${dt === curDate ? ' is-today-col' : ''}">
+                  const canEditCell = canManageMorningProgram();
+                  const clickAttrs = canEditCell
+                    ? `data-act="edit-morning-cell" data-dev="${esc(d.devotee.id || dk)}" data-name="${esc(d.name)}" data-dt="${dt}" data-time="${isAbs ? '' : esc(cellTxt)}" style="cursor:pointer" title="Tap to edit timing or mark absent"`
+                    : '';
+                  return `<td class="roster-desk-cell${dt === curDate ? ' is-today-col' : ''}" ${clickAttrs}>
                     <span class="roster-desk-dev" style="font-size:11px;color:${isAbs ? '#DC2626' : 'var(--ink)'}">${esc(cellTxt)}</span>
                   </td>`;
                 }).join('')}
@@ -39284,7 +39308,19 @@ label {
 
     function viewAttendance() {
       if (!APP.morningData) {
-        loadMorningAttendanceFromBackend();
+        async function loadContactsFromBackend() {
+      try {
+        const res = await fetch('/api/contacts');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && json.success && Array.isArray(json.data)) {
+          DB.contacts = json.data;
+          if (typeof render === 'function') render();
+        }
+      } catch (e) { }
+    }
+    loadMorningAttendanceFromBackend();
+    loadContactsFromBackend();
       }
 
       return head('🌅 Sadhana & Punctuality', 'Morning Program', '',
@@ -40718,7 +40754,7 @@ label {
     function viewFollowups() {
       const s = STATS();
       return head('⏰ BACE Preaching', 'Follow-ups', 'Nobody should slip through because a conversation was forgotten',
-        `<button class="btn pri" data-act="add-followup">${ic('plus')}New follow-up</button>`) +
+        canManagePreachingOutreach() ? `<button class="btn pri" data-act="add-followup">${ic('plus')}New follow-up</button>` : '') +
         `<div class="grid g4" style="margin-bottom:15px">
     ${stat('Overdue', s.fuOverdue, 'past the due date', { em: '⚠️', tint: s.fuOverdue > 0, act: 'f-bucket', arg: 'Overdue' })}
     ${stat('Due today', s.fuToday, 'call or message today', { em: '📞', act: 'f-bucket', arg: 'Today' })}
@@ -40734,7 +40770,7 @@ label {
       rows = rows.filter(a => f.when === 'Upcoming' ? a.date >= iso(TODAY) : f.when === 'Past' ? a.date < iso(TODAY) : true);
       const budget = rows.reduce((o, a) => { o.al += a.budget.allocated; o.sp += a.budget.spent; return o }, { al: 0, sp: 0 });
       return head('✨ BACE Preaching', 'Classes & events', 'Classes, seminars, discussions, special programmes and camps — all with attendance and budget',
-        `<button class="btn" data-act="open-schedule" data-type="Event" style="margin-right:6px">✨ Create event / camp</button><button class="btn pri" data-act="open-schedule" data-type="Class">${ic('plus')}Schedule class</button>`) +
+        (isTopLeader() || canManageBatch(f.batch)) ? `<button class="btn" data-act="open-schedule" data-type="Event" style="margin-right:6px">✨ Create event / camp</button><button class="btn pri" data-act="open-schedule" data-type="Class">${ic('plus')}Schedule class</button>` : '') +
         `<div class="grid g4" style="margin-bottom:15px">
     ${stat('Classes', rows.filter(a => a.type === 'Class').length, 'in this view', { em: '📖', act: 'f', k: 'cls', n: 'type', v: 'Class' })}
     ${stat('Events', rows.filter(a => a.type === 'Event').length, 'special programmes', { em: '✨', act: 'f', k: 'cls', n: 'type', v: 'Event' })}
@@ -42039,617 +42075,6 @@ label {
     </div></div>`;
     }
     /* =========================================================================
-       ❤️ DEVOTEE CARE
-       ========================================================================= */
-    function viewCare() {
-      const s = STATS();
-      const view = APP.tab.care || 'Overview';
-      const g = DB.careGroups.filter(x => x.status === 'Active');
-
-      let body = '';
-      if (view === 'Overview') {
-        body = `
-      <div class="grid g6" style="margin-bottom:15px">
-        ${stat('Total devotees', s.total, 'in the community', { em: '👥', act: 'go', r: '#/devotees' })}
-        ${stat('Care groups', s.groups, 'meeting weekly', { em: '🫂', act: 'go', r: '#/groups' })}
-        ${stat('Friends paired', DB.devotees.filter(d => d.friends.length).length, 'have at least one friend', { em: '🤝', act: 'go', r: '#/friends' })}
-        ${stat('Facilitators', s.facilitators, `covering ${s.covered} devotees`, { em: '🧑‍🏫', act: 'go', r: '#/facilitators' })}
-        ${stat('Care coverage', Math.round((DB.devotees.filter(d => d.careGroup).length / (DB.devotees.length || 1)) * 100) + '%', 'in care circles', { em: '📊', act: 'go', r: '#/groups' })}
-        ${stat('Pending follow-ups', s.careWeek, `${s.careOverdue} overdue`, { em: '⏰', tint: s.careOverdue > 0, act: 'go', r: '#/care-followups' })}
-      </div>
-      <div class="grid g2" style="margin-bottom:15px">
-        ${section('🌸 Emotional care', `<div class="list">
-          <a class="li click" href="#/groups"><span class="badge b-green">👥</span><span class="grow"><span class="t">Friends &amp; Groups</span>
-            <span class="d">${s.groups} weekly care groups · ${DB.devotees.filter(d => d.friends.length).length} devotees paired</span></span>${ic('arrow')}</a>
-          <a class="li click" href="#/sadhana"><span class="badge b-green">📿</span><span class="grow"><span class="t">Sadhana &amp; Swabhav</span>
-            <span class="d">${DB.sadhana.length} sadhana reports · ${DB.devotees.filter(d => d.swabhav.engaged).length} engaged by nature</span></span>${ic('arrow')}</a></div>`)}
-        ${section('❤️ Spiritual care', `<div class="list">
-          <a class="li click" href="#/facilitators"><span class="badge b-teal">🤝</span><span class="grow"><span class="t">Facilitators</span><span class="d">${s.facilitators} active facilitators</span></span>${ic('arrow')}</a>
-          <a class="li click" href="#/camps"><span class="badge b-teal">⛺</span><span class="grow"><span class="t">Camps &amp; Outings</span><span class="d">${DB.camps.length} participations recorded</span></span>${ic('arrow')}</a>
-          <a class="li click" href="#/meetings"><span class="badge b-teal">🔒</span><span class="grow"><span class="t">Meetings &amp; Follow-ups</span><span class="d">${can('care_notes') ? DB.meetings.length + ' meetings · ' : ''}${s.careWeek} follow-ups scheduled</span></span>${ic('arrow')}</a></div>`)}
-      </div>
-      <div class="grid g-2-1">
-        ${section('Care group attendance', `<div class="card-b">${barChart(g.map(x => ({
-          l: x.name.split('·')[1].trim(),
-          v: groupAttendance(x),
-          color: 'var(--green)',
-          tip: `${x.name}\nMembers: ${x.members.length}\nLeader: ${nameOf(x.leader)}\nAttendance: ${x.attendance}%`,
-          r: '#/group/' + x.id
-        })), { horizontal: true, unit: '%' })}</div>`,
-          `<a class="btn sm" href="#/groups">All groups</a>`)}
-        ${can('care_notes')
-            ? section('Needs attention 🔒', `<div class="list">${DB.devotees.filter(d => d.careStatus.emotional !== 'Doing well').slice(0, 7).map(d => `
-            <a class="li click" href="#/devotee/${d.id}">${av(d.name)}<span class="grow"><span class="t">${esc(d.name)}</span>
-            <span class="d">Facilitator ${esc(nameOf(d.facilitator))}</span></span>${sbadge(d.careStatus.emotional)}</a>`).join('')}</div>`,
-              `<span class="tiny">Visible to care roles only</span>`)
-            : section('Needs attention', denied('Care flags are restricted to the care team.'))}
-      </div>
-    `;
-      } else {
-        body = `
-      <div class="grid g4" style="margin-bottom:15px">
-        ${stat('Coverage', pct(s.covered, s.total) + '%', 'have a facilitator', { em: '✅', r: '#/facilitators' })}
-        ${stat('Group membership', pct(DB.devotees.filter(d => d.careGroup).length, s.total) + '%', 'are in a care group', { em: '👥', r: '#/groups' })}
-        ${stat('Friend pairing', pct(DB.devotees.filter(d => d.friends.length).length, s.total) + '%', 'have a friend', { em: '🫂', r: '#/friends' })}
-        ${stat('Follow-up completion', pct(DB.followups.filter(f => f.kind === 'Care' && f.status === 'Completed').length, DB.followups.filter(f => f.kind === 'Care').length) + '%', 'of care follow-ups', { em: '⏰', r: '#/care-followups' })}
-      </div>
-      <div class="grid g-2-1" style="margin-bottom:15px">
-        ${section('Group attendance', `<div class="card-b">${barChart(g.map(x => ({
-          l: x.name.split('·')[1].trim(),
-          v: x.attendance,
-          color: 'var(--green)',
-          tip: `${x.name}\nMembers: ${x.members.length}\nAttendance: ${x.attendance}%`,
-          r: '#/group/' + x.id
-        })), { horizontal: true, unit: '%' })}</div>`)}
-        ${section('Care coverage', `<div class="card-b">${donut(pct(s.covered, s.total), 'Devotees with a named facilitator who has met them in the last month.', 'var(--green)')}</div>`)}
-      </div>
-      ${section('Group summary', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Group</th><th>Leader</th><th>Facilitator</th><th>Members</th><th>Attendance</th><th>Last meeting</th><th>Next</th></tr></thead><tbody>
-        ${g.map(x => `<tr class="click" data-act="open-group" data-id="${x.id}"><td data-l="Group"><b>${esc(x.name)}</b></td>
-          <td data-l="Leader">${esc(nameOf(x.leader))}</td><td data-l="Facilitator">${esc(nameOf(x.facilitator))}</td>
-          <td data-l="Members">${x.members.length}</td><td data-l="Attendance">${x.attendance}%</td>
-          <td data-l="Last meeting">${fmtD(x.last)}</td><td data-l="Next">${fmtD(x.next)}</td></tr>`).join('')}</tbody></table></div>`)}
-    `;
-      }
-
-      const actions = view === 'Overview'
-        ? `<button class="btn pri" data-act="download-care-report-pdf">${ic('doc')}Download PDF report</button><button class="btn" data-act="go" data-r="#/groups">👥 Groups</button><button class="btn pri" data-act="add-group">${ic('plus')}Create group</button>`
-        : `<button class="btn" data-act="export-care">${ic('download')}Export CSV</button><button class="btn pri" data-act="download-care-report-pdf">${ic('doc')}Download PDF report</button>`;
-
-      return head('❤️ Devotee Care', 'Care Dashboard & Reports', 'Emotional care, spiritual care, coverage and health analytics held by named devotees', actions) +
-        `<div class="tabs">${['Overview', 'Care reports & analytics'].map(t => `<button class="${t === view ? 'on' : ''}" data-act="tab" data-k="care" data-v="${t}">${t}</button>`).join('')}</div>` +
-        body;
-    }
-
-    function viewFriendsAndGroups() {
-      const view = APP.tab.groups || 'Care groups';
-      const gs = DB.careGroups.filter(g => APP.filters.showArchived ? true : g.status !== 'Archived');
-      const f = APP.filters.friends || (APP.filters.friends = { q: '' });
-      const rows = DB.devotees.filter(d => !f.q || d.name.toLowerCase().includes(f.q.toLowerCase()));
-      const unpaired = DB.devotees.filter(d => !d.friends.length);
-
-      let body = '';
-      if (view === 'Care groups') {
-        body = `
-      <div class="grid g4" style="margin-bottom:18px">
-        ${stat('Active groups', gs.filter(g => g.status === 'Active').length, 'weekly circles', { em: '👥', r: '#/groups' })}
-        ${stat('Total members', gs.reduce((n, g) => n + g.members.length, 0), 'devotees enrolled', { em: '🤝', r: '#/groups' })}
-        ${stat('Average attendance', Math.round(gs.reduce((n, g) => n + g.attendance, 0) / (gs.length || 1)) + '%', 'across meetings', { em: '📊', r: '#/groups' })}
-        ${stat('Care coverage', Math.round((DB.devotees.filter(d => d.careGroup).length / (DB.devotees.length || 1)) * 100) + '%', 'of community', { em: '✅', r: '#/groups' })}
-      </div>
-      ${gs.length ? `<div class="grid g3">${gs.map(g => `<div class="card">
-        <a href="#/group/${g.id}" style="display:block"><div class="card-b">
-          <div style="display:flex;gap:11px;align-items:center"><span class="av m" style="background:var(--green);border-radius:12px">🫂</span>
-          <div><h3>${esc(g.name)}</h3><div class="tiny">${g.members.length} members · ${esc(g.freq)} on ${esc(g.day)}</div></div>
-          ${g.status !== 'Active' ? sbadge(g.status) : ''}</div>
-          <div style="margin-top:13px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-            <span class="muted">Attendance</span><b>${g.attendance}%</b></div>${prog(g.attendance, 'var(--green)')}</div>
-          <div class="people" style="margin-top:12px">${g.members.slice(0, 6).map(mid => av(nameOf(mid))).join('')}
-            ${g.members.length > 6 ? `<span class="av s" style="background:var(--ink-3)">+${g.members.length - 6}</span>` : ''}</div>
-          <div class="tiny" style="margin-top:10px">Leader ${esc(nameOf(g.leader))} · next meeting ${fmtD(g.next)}</div></div></a>
-        ${can('care') ? `<div class="card-b" style="border-top:1px solid var(--line-2);display:flex;gap:7px;padding-top:11px">
-          <button class="btn sm" data-act="edit-group" data-id="${g.id}">${ic('edit')}Edit</button>
-          <button class="btn sm" data-act="group-add-member" data-id="${g.id}">${ic('plus')}Member</button>
-          ${g.status === 'Active' ? `<button class="btn sm danger" data-act="archive-group" data-id="${g.id}">Archive</button>` : ''}</div>` : ''}
-        </div>`).join('')}</div>`
-            : emptyState('No care groups created yet', 'Create the first care group and add devotees to it.', '<button class="btn pri" data-act="add-group">Create group</button>', 'people')}
-    `;
-      } else {
-        body = `
-      <div class="grid g4" style="margin-bottom:18px">
-        ${stat('Paired', DB.devotees.length - unpaired.length, 'have a friend', { em: '🤝', r: '#/groups' })}
-        ${stat('Not yet paired', unpaired.length, 'nobody assigned', { em: '⚠️', tint: unpaired.length > 0, r: '#/groups' })}
-        ${stat('Average friends', (DB.devotees.reduce((n, d) => n + d.friends.length, 0) / DB.devotees.length).toFixed(1), 'per devotee', { em: '📊', r: '#/groups' })}
-        ${stat('Pairing coverage', pct(DB.devotees.length - unpaired.length, DB.devotees.length) + '%', 'of the community', { em: '✅', r: '#/groups' })}
-      </div>
-      ${unpaired.length ? section('⚠️ Waiting to be paired', `<div class="list">${unpaired.slice(0, 6).map(d => `<div class="li">${av(d.name)}
-        <span class="grow"><span class="t">${esc(d.name)}</span><span class="d">${esc(d.org)} · joined ${fmtD(d.joined)}</span></span>
-        <button class="btn sm pri" data-act="add-friend" data-id="${d.id}">Pair a friend</button></div>`).join('')}</div>`) + '<div style="height:15px"></div>' : ''}
-      <div class="card"><div class="toolbar"><input type="search" placeholder="Search devotee by name..." value="${esc(f.q)}" data-act="f" data-k="friends" data-n="q"></div>
-      <div class="list">${rows.slice(0, 24).map(d => `<div class="li">${av(d.name, 'm')}
-        <span class="grow"><span class="t">${esc(d.name)}</span><span class="d">${esc(group(d.careGroup)?.name || 'No group')} · facilitator ${esc(nameOf(d.facilitator))}</span></span>
-        <div class="chips">${d.friends.map(x => `<button class="chip" data-act="open-devotee" data-id="${x}">${av(nameOf(x))}${esc(nameOf(x))}</button>`).join('') || '<span class="tiny">No friends yet</span>'}</div>
-        <button class="btn sm" data-act="add-friend" data-id="${d.id}">${ic('plus')}</button></div>`).join('')}</div></div>
-    `;
-      }
-
-      const topAction = view === 'Care groups'
-        ? (can('care') ? `<button class="btn pri" data-act="add-group">${ic('plus')}Create group</button>` : '')
-        : `<button class="btn pri" data-act="add-friend">${ic('plus')}Pair friends</button>`;
-
-      return head('👥 Devotee Care', 'Friends & Groups', 'Small weekly care groups and devotee friendship pairings — ensuring every devotee is known and cared for', topAction) +
-        `<div class="tabs">${['Care groups', 'Friends & mentorship'].map(t => `<button class="${t === view ? 'on' : ''}" data-act="tab" data-k="groups" data-v="${t}">${t}</button>`).join('')}</div>` +
-        body;
-    }
-    function viewFriends() {
-      APP.tab.groups = 'Friends & mentorship';
-      return viewFriendsAndGroups();
-    }
-    function viewGroups() {
-      if (!APP.tab.groups) APP.tab.groups = 'Care groups';
-      return viewFriendsAndGroups();
-    }
-    function viewGroup(id) {
-      const g = group(id); if (!g) return emptyState('Group not found', '', '<a class="btn" href="#/groups">Back to groups</a>');
-      APP.crumbLeaf = g.name;
-      return head('🫂 Care group', g.name, `${g.desc} · ${g.freq} on ${g.day} at ${g.time} · ${g.place}`,
-        can('care') ? `<button class="btn" data-act="edit-group" data-id="${g.id}">${ic('edit')}Edit group</button>
-     <button class="btn pri" data-act="group-add-member" data-id="${g.id}">${ic('plus')}Add member</button>` : '') +
-        `<div class="grid g4" style="margin-bottom:15px">
-    ${stat('Members', g.members.length, 'in this group', { em: '👥', r: '#/devotees' })}
-    ${stat('Attendance', g.attendance + '%', 'average at meetings', { em: '✅', r: '#/care-reports' })}
-    ${stat('Last meeting', fmtD(g.last), relD(g.last), { em: '📅', r: '#/meetings' })}
-    ${stat('Next meeting', fmtD(g.next), relD(g.next), { em: '🗓', tint: 1, r: '#/meetings' })}</div>
-   <div class="grid g-2-1">
-    ${section('Members', g.members.length ? `<div class="list">${g.members.map(mid => {
-          const d = dv(mid); if (!d) return '';
-          return `<div class="li"><a href="#/devotee/${d.id}" style="display:flex;align-items:center;gap:11px;flex:1;min-width:0">${av(d.name, 'm')}
-      <span class="grow"><span class="t">${esc(d.name)}</span><span class="d">${esc(d.org)} · ${d.sadhana.rounds} rounds · ${esc(batch(d.batch)?.name || 'No batch')}</span></span></a>
-      ${can('care_notes') ? sbadge(d.careStatus.emotional) : ''}
-      ${can('care') ? `<button class="btn sm danger" data-act="group-remove-member" data-id="${g.id}" data-d="${d.id}">Remove</button>` : ''}</div>`
-        }).join('')}</div>`
-          : emptyState('No members yet', 'Add the first members to this group.', '<button class="btn pri" data-act="group-add-member" data-id="' + g.id + '">Add member</button>', 'people'),
-          can('care') ? `<button class="btn sm" data-act="group-add-member" data-id="${g.id}">${ic('plus')}Add member</button>` : '')}
-    <div style="display:flex;flex-direction:column;gap:15px">
-      ${section('Group details', `<div class="card-b"><dl class="kv">
-        <dt>Group leader</dt><dd><a href="#/devotee/${g.leader}">${esc(nameOf(g.leader))}</a></dd>
-        <dt>Facilitator</dt><dd><a href="#/devotee/${g.facilitator}">${esc(nameOf(g.facilitator))}</a></dd>
-        <dt>Meeting frequency</dt><dd>${esc(g.freq)}</dd><dt>Meeting day</dt><dd>${esc(g.day)}</dd>
-        <dt>Meeting time</dt><dd>${esc(g.time)}</dd><dt>Location</dt><dd>${esc(g.place)}</dd>
-        <dt>Status</dt><dd>${sbadge(g.status)}</dd></dl></div>`)}
-      ${section('Recent meetings', `<div class="list">${g.meetings.map(mt => `<div class="li">
-        <span class="grow"><span class="t">${fmtD(mt.date)}</span><span class="d">${esc(mt.note)}</span></span>
-        <span class="tiny">${mt.present} present</span></div>`).join('')}</div>`,
-            can('care') ? `<button class="btn sm" data-act="log-meeting" data-id="${g.id}">${ic('plus')}Log meeting</button>` : '')}
-    </div></div>`;
-    }
-    function viewSadhanaAndSwabhav() {
-      const view = APP.tab.sadhana || 'Sadhana tracking';
-
-      let body = '';
-      if (view === 'Sadhana tracking') {
-        const rows = DB.sadhana.map(s => ({ ...s, id: s.id, d: dv(s.devotee) })).filter(s => s.d);
-        body = `
-      <div class="grid g4" style="margin-bottom:18px">
-        ${stat('Reports this week', rows.length, 'submitted', { em: '📿', r: '#/sadhana' })}
-        ${stat('Chanting 16 rounds', rows.filter(r => r.rounds >= 16).length, 'devotees', { em: '🌸', r: '#/sadhana' })}
-        ${stat('Average rounds', (rows.reduce((n, r) => n + r.rounds, 0) / (rows.length || 1)).toFixed(1), 'across reports', { em: '📊', r: '#/sadhana' })}
-        ${stat('Morning programme', Math.round(rows.reduce((n, r) => n + r.program, 0) / (rows.length || 1)) + '%', 'average attendance', { em: '🌅', r: '#/sadhana' })}
-      </div>
-      ${dataTable({
-          id: 'sadhana', exportName: 'sadhana', cols: [
-            { h: 'Devotee', c: r => `<div class="who">${av(r.d.name, 'm')}<div><b>${esc(r.d.name)}</b><span>${esc(r.d.org)}</span></div></div>` },
-            { h: 'Rounds', c: r => `<b>${r.rounds}</b>` },
-            { h: 'Average rising', c: r => esc(r.avgWake) },
-            { h: 'Reading', c: r => esc(r.reading) },
-            { h: 'Morning programme', c: r => `<div style="min-width:90px">${prog(r.program, 'var(--green)')}<span class="tiny">${r.program}%</span></div>` },
-            { h: 'Facilitator', c: r => esc(nameOf(r.d.facilitator)) }
-          ], rows, onRow: 'open-devotee-row'
-        })}
-    `;
-      } else {
-        const f = APP.filters.sw || (APP.filters.sw = { nature: '' });
-        const rows = DB.devotees.filter(d => !f.nature || d.swabhav.nature === f.nature);
-        const natures = [...new Set(DB.devotees.map(d => d.swabhav.nature))];
-        body = `
-      <div class="grid g4" style="margin-bottom:18px">
-        ${stat('Engaged by nature', DB.devotees.filter(d => d.swabhav.engaged).length, 'matched to suitable seva', { em: '✅', r: '#/swabhav' })}
-        ${stat('Not yet engaged', DB.devotees.filter(d => !d.swabhav.engaged).length, 'no matching service', { em: '⚠️', tint: 1, r: '#/swabhav' })}
-        ${stat('Natures represented', natures.length, 'distinct inclinations', { em: '🌿', r: '#/swabhav' })}
-        ${stat('No seva at all', DB.devotees.filter(d => !d.dept && d.status !== 'Inactive').length, 'unallocated', { em: '🎯', r: '#/assign' })}
-      </div>
-      ${section('Nature distribution', `<div class="card-b">${barChart(natures.map(n => ({
-          l: n,
-          v: DB.devotees.filter(d => d.swabhav.nature === n).length,
-          color: 'var(--green)',
-          tip: `${n}\nDevotees: ${DB.devotees.filter(d => d.swabhav.nature === n).length}\nEngaged: ${DB.devotees.filter(d => d.swabhav.nature === n && d.swabhav.engaged).length}`
-        })), { horizontal: true })}</div>`)}
-      <div style="height:15px"></div>
-      ${dataTable({
-          id: 'sw', exportName: 'swabhav', cols: [
-            { h: 'Devotee', c: d => `<div class="who">${av(d.name, 'm')}<div><b>${esc(d.name)}</b><span>${esc(d.org)}</span></div></div>` },
-            { h: 'Nature', c: d => badge(d.swabhav.nature, 'green') },
-            { h: 'Suggested engagement', c: d => esc(d.swabhav.suggested) },
-            { h: 'Interests', c: d => `<span class="tiny">${esc(d.swabhav.interests.join(', '))}</span>` },
-            { h: 'Current seva', c: d => d.dept ? esc(dept(d.dept).name) : '<span class="tiny">None</span>' },
-            { h: 'Engaged', c: d => d.swabhav.engaged ? badge('Yes', 'green') : badge('Not yet', 'amber') }
-          ], rows, onRow: 'open-devotee',
-          toolbar: `<select data-act="f" data-k="sw" data-n="nature"><option value="">All natures</option>${natures.map(n => `<option ${f.nature === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`
-        })}
-    `;
-      }
-
-      const topAction = view === 'Swabhav engagement'
-        ? `<button class="btn pri" data-act="open-assign">${ic('plus')}Assign matching seva</button>`
-        : '';
-
-      return head('📿 Devotee Care', 'Sadhana & Swabhav', 'Self-reported spiritual practice and engagement according to nature', topAction) +
-        `<div class="tabs">${['Sadhana tracking', 'Swabhav engagement'].map(t => `<button class="${t === view ? 'on' : ''}" data-act="tab" data-k="sadhana" data-v="${t}">${t}</button>`).join('')}</div>` +
-        body;
-    }
-    function viewSadhana() {
-      if (!APP.tab.sadhana) APP.tab.sadhana = 'Sadhana tracking';
-      return viewSadhanaAndSwabhav();
-    }
-    function viewSwabhav() {
-      APP.tab.sadhana = 'Swabhav engagement';
-      return viewSadhanaAndSwabhav();
-    }
-    function viewFacilitators() {
-      const facs = DB.devotees.filter(d => d.isFacilitator);
-      return head('🤝 Devotee Care', 'Facilitators', 'Who is responsible for whom — and whether the load is fair',
-        can('care') ? `<button class="btn pri" data-act="assign-facilitator">${ic('plus')}Assign facilitator</button>` : '') +
-        `<div class="grid g4" style="margin-bottom:15px">
-    ${stat('Facilitators', facs.length, 'active', { em: '🤝', r: '#/facilitators' })}
-    ${stat('Devotees covered', DB.devotees.filter(d => d.facilitator).length, 'have a named facilitator', { em: '✅', r: '#/facilitators' })}
-    ${stat('Without a facilitator', DB.devotees.filter(d => !d.facilitator).length, 'need assignment', { em: '⚠️', tint: 1, r: '#/devotees' })}
-    ${stat('Average load', Math.round(DB.devotees.filter(d => d.facilitator).length / (facs.length || 1)), 'devotees each', { em: '📊', r: '#/care-reports' })}</div>
-   <div class="grid g2">${facs.map(f => {
-          const mine = DB.devotees.filter(d => d.facilitator === f.id);
-          return section(f.name, `<div class="card-b">
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">${av(f.name, 'm')}
-        <div><b>${mine.length} devotees</b><div class="tiny">${esc(f.org)} · level ${f.level}</div></div>
-        <div style="margin-left:auto">${badge(mine.filter(d => d.careStatus.emotional !== 'Doing well').length + ' need attention',
-            mine.filter(d => d.careStatus.emotional !== 'Doing well').length ? 'amber' : 'green')}</div></div>
-      <div class="list" style="border:1px solid var(--line);border-radius:12px;max-height:210px;overflow:auto">
-        ${mine.map(d => `<a class="li click" href="#/devotee/${d.id}">${av(d.name)}<span class="grow"><span class="t">${esc(d.name)}</span>
-          <span class="d">${esc(group(d.careGroup)?.name || 'No group')}</span></span>${can('care_notes') ? sbadge(d.careStatus.emotional) : ''}</a>`).join('')
-            || '<div class="li tiny">No devotees assigned.</div>'}</div></div>`)
-        }).join('')}</div>`;
-    }
-    function viewSpiritualClasses() {
-      go('#/camps');
-      return '';
-    }
-    async function loadCampsFromBackend() {
-      try {
-        const res = await fetch('/api/camps');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.camps) && data.camps.length) {
-            DB.majorRetreats = data.camps;
-            if (APP.route === '#/camps' || APP.route === 'camps') render();
-          }
-        }
-      } catch (e) {
-        console.warn('Notice: /api/camps offline or unreachable:', e.message);
-      }
-    }
-
-    async function loadOutingsFromBackend() {
-      try {
-        const res = await fetch('/api/outings');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && Array.isArray(data.outings) && data.outings.length) {
-            DB.outings = data.outings;
-            if (APP.route === '#/camps' || APP.route === 'camps') render();
-          }
-        }
-      } catch (e) {
-        console.warn('Notice: /api/outings offline or unreachable:', e.message);
-      }
-    }
-
-    function outingModal(o) {
-      if (!o) return '';
-      const coord = dv(o.coordinator);
-      const attendees = (o.attendees || []).map(id => dv(id)).filter(Boolean);
-      return `<div class="scrim"><div class="modal wide" data-stop="1" style="max-width:700px">
-    <div class="modal-h">
-      <div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <span class="badge b-teal">${esc(o.category)}</span>
-          <span class="badge ${o.status === 'Upcoming' ? 'b-green' : 'b-grey'}">${esc(o.status)}</span>
-        </div>
-        <h2 style="font-size:20px;font-family:'Outfit',sans-serif;margin:0">${esc(o.name)}</h2>
-        <div class="tiny" style="margin-top:4px">📍 ${esc(o.location)} · 📅 ${fmtLong(o.date)}</div>
-      </div>
-      <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
-    </div>
-    <div class="modal-b">
-      <div style="font-size:13px;line-height:1.6;margin-bottom:14px;color:var(--ink-2)">
-        ${esc(o.description)}
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px">
-        ${(o.highlights || []).map(h => `<span class="badge b-grey" style="font-size:11px">✨ ${esc(h)}</span>`).join('')}
-      </div>
-      <div class="grid g2" style="margin-bottom:16px">
-        <div class="card pad sm">
-          <div class="tiny" style="font-weight:700;text-transform:uppercase;color:var(--ink-4)">Lead Coordinator</div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
-            ${av(coord?.name || nameOf(o.coordinator), 's')}
-            <div>
-              <b>${esc(coord?.name || nameOf(o.coordinator))}</b>
-              <div class="tiny">${esc(batch(coord?.batch)?.name || 'BACE Core Team')}</div>
-            </div>
-          </div>
-        </div>
-        <div class="card pad sm">
-          <div class="tiny" style="font-weight:700;text-transform:uppercase;color:var(--ink-4)">Target Group / Scope</div>
-          <div style="margin-top:8px">
-            <b>${o.batch === 'all' ? 'All BACE Devotees & Candidates' : esc(batch(o.batch)?.name || o.batch)}</b>
-            <div class="tiny">${attendees.length} devotees recorded</div>
-          </div>
-        </div>
-      </div>
-      <div class="sec-title" style="margin-bottom:8px;font-size:13px">
-        <span>Devotees Attending (${attendees.length})</span>
-      </div>
-      <div class="list" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px">
-        ${attendees.length ? attendees.map(d => `<a class="li click" href="#/devotee/${d.id}" data-act="close-scrim">
-          ${av(d.name, 's')}
-          <span class="grow">
-            <span class="t">${esc(d.name)}</span>
-            <span class="d">${esc(batch(d.batch)?.name || 'Devotee')} · Facilitator: ${esc(nameOf(d.facilitator))}</span>
-          </span>
-          <span class="badge b-grey">${esc(d.status || 'Active')}</span>
-        </a>`).join('') : '<div class="li tiny">No devotees enrolled yet.</div>'}
-      </div>
-    </div>
-    <div class="modal-f">
-      <div style="display:flex;gap:8px;margin-right:auto">
-        <button class="btn sm" data-act="edit-outing" data-id="${o._id || o.customId || o.id}">${ic('edit')}Edit Outing</button>
-        <button class="btn sm" style="color:var(--danger);border-color:var(--danger-soft)" data-act="delete-outing" data-id="${o._id || o.customId || o.id}">${ic('trash')}Delete Outing</button>
-      </div>
-      <button class="btn" data-act="close-scrim">Close</button>
-    </div>
-  </div></div>`;
-    }
-
-    function viewCamps() {
-      const view = APP.tab.camps || 'Camps & Yatras';
-      const campRows = DB.camps.map(c => ({ ...c, d: dv(c.devotee) })).filter(c => c.d);
-      const campNames = [...new Set(campRows.map(r => r.name))];
-      const majorRetreats = DB.majorRetreats || [];
-      const outings = DB.outings || [];
-
-      let body = '';
-      if (view === 'Camps & Yatras') {
-        body = `
-      <div class="grid g4" style="margin-bottom:16px">
-        ${stat('Participations', campRows.length, 'recorded records', { em: '⛺', r: '#/camps' })}
-        ${stat('Distinct retreats', campNames.length, 'annual programmes', { em: '🏕', r: '#/camps' })}
-        ${stat('Devotees who went', new Set(campRows.map(r => r.devotee)).size, 'at least once', { em: '👥', r: '#/camps' })}
-        ${stat('Never attended', DB.devotees.length - new Set(campRows.map(r => r.devotee)).size, 'consider inviting to next camp', { em: '💡', tint: 1, r: '#/devotees' })}
-      </div>
-
-      <div class="sec-title" style="margin:20px 0 12px 0;display:flex;align-items:center;justify-content:space-between">
-        <div>
-          <span>Flagship Annual Camps &amp; Retreats (${majorRetreats.length})</span>
-          <span class="tiny" style="display:block;margin-top:2px">Held by senior mentors &amp; BACE leadership · Stored in MongoDB</span>
-        </div>
-        <button class="btn sm pri" data-act="add-camp-card">${ic('plus')}Add Camp / Retreat</button>
-      </div>
-
-      <div class="grid g3" style="margin-bottom:20px">
-        ${majorRetreats.map(m => {
-          const campId = m._id || m.customId || m.id;
-          return `
-            <div class="card pad" style="display:flex;flex-direction:column;border-top:3px solid var(--teal);transition:transform 0.15s ease,box-shadow 0.15s ease">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
-                <span class="badge b-teal" style="font-size:10.5px">${esc(m.badge || 'Retreat')}</span>
-                <span class="badge ${m.status === 'Open' ? 'b-green' : m.status === 'Completed' ? 'b-grey' : 'b-teal'}">${esc(m.status || 'Open')}</span>
-              </div>
-              <h3 style="font-size:16px;font-family:'Outfit',sans-serif;margin:0 0 6px 0">${esc(m.name)}</h3>
-              <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">
-                📍 ${esc(m.loc || 'Dham')}<br>
-                📅 ${esc(m.dates || 'Scheduled')}
-              </div>
-              <div style="font-size:12px;line-height:1.5;color:var(--ink-2);flex:1;margin-bottom:12px">${esc(m.desc || '')}</div>
-              <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;margin-bottom:10px">
-                <span>Lead: <b>${esc(m.lead || 'BACE Lead')}</b></span>
-                <span class="badge b-grey">${m.participants || 0} Devotees</span>
-              </div>
-              <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-top:6px;border-top:1px dashed var(--line)">
-                <button class="btn sm" data-act="edit-camp-card" data-id="${campId}" title="Edit camp details">${ic('edit')}Edit</button>
-                <button class="btn sm" style="color:var(--danger);border-color:var(--danger-soft)" data-act="delete-camp-card" data-id="${campId}" title="Delete camp card">${ic('trash')}Delete</button>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      <div class="sec-title" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">
-        <span>Devotee Camp Participations Log</span>
-        <button class="btn sm pri" data-act="add-camp">${ic('plus')}Record participation</button>
-      </div>
-      ${dataTable({
-          id: 'camps',
-          exportName: 'camps',
-          cols: [
-            { h: 'Devotee', c: r => `<div class="who">${av(r.d.name, 'm')}<b>${esc(r.d.name)}</b></div>` },
-            { h: 'Camp / yatra', c: r => esc(r.name) },
-            { h: 'Date', c: r => fmtD(r.date) },
-            { h: 'Batch', c: r => esc(batch(r.d.batch)?.name || '—') },
-            { h: 'Facilitator', c: r => esc(nameOf(r.d.facilitator)) }
-          ],
-          rows: campRows,
-          onRow: 'open-devotee-row'
-        })}
-    `;
-      } else {
-        const totalAttendances = outings.reduce((sum, o) => sum + (o.attendees?.length || 0), 0);
-        const uniqueDevotees = new Set(outings.flatMap(o => o.attendees || [])).size;
-        const upcomingCount = outings.filter(o => o.status === 'Upcoming').length;
-
-        body = `
-      <div class="grid g4" style="margin-bottom:16px">
-        ${stat('Total Outings', outings.length, 'outdoor community sangas', { em: '🌳', r: '#/camps' })}
-        ${stat('Devotee Attendances', totalAttendances, 'across all outings', { em: '🤝', r: '#/camps' })}
-        ${stat('Unique Devotees', uniqueDevotees, `engaged out of ${DB.devotees.length}`, { em: '👥', r: '#/camps' })}
-        ${stat('Upcoming Outings', upcomingCount, 'scheduled programmes', { em: '✨', tint: upcomingCount > 0, r: '#/camps' })}
-      </div>
-
-      <div class="sec-title" style="margin:20px 0 12px 0;display:flex;align-items:center;justify-content:space-between">
-        <div>
-          <span>Community Outings, Day Trips &amp; Picnics (${outings.length})</span>
-          <span class="tiny" style="display:block;margin-top:2px">Saved &amp; synchronized with MongoDB</span>
-        </div>
-        <button class="btn sm pri" data-act="add-outing">${ic('plus')}Plan new outing</button>
-      </div>
-
-      <div class="grid g3" style="margin-bottom:20px">
-        ${outings.map(o => {
-          const outingId = o._id || o.customId || o.id;
-          const coord = dv(o.coordinator);
-          const atts = (o.attendees || []).map(id => dv(id)).filter(Boolean);
-          return `
-            <div class="card pad" style="display:flex;flex-direction:column;border-top:3px solid var(--green);transition:transform 0.15s ease,box-shadow 0.15s ease">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
-                <span class="badge b-green" style="font-size:10.5px">${esc(o.category)}</span>
-                <span class="badge ${o.status === 'Upcoming' ? 'b-teal' : 'b-grey'}">${esc(o.status)}</span>
-              </div>
-              <h3 style="font-size:16px;font-family:'Outfit',sans-serif;margin:0 0 6px 0">${esc(o.name)}</h3>
-              <div class="tiny" style="color:var(--ink-3);margin-bottom:8px">
-                📍 ${esc(o.location)}<br>
-                📅 ${fmtLong(o.date)} · Target: <b>${o.batch === 'all' ? 'All BACE' : esc(batch(o.batch)?.name || o.batch)}</b>
-              </div>
-              <div style="font-size:12px;line-height:1.5;color:var(--ink-2);flex:1;margin-bottom:10px">
-                ${esc(o.description || '')}
-              </div>
-              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px">
-                ${(o.highlights || []).map(h => `<span class="badge b-grey" style="font-size:10px">✨ ${esc(h)}</span>`).join('')}
-              </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;margin-bottom:10px">
-                <div style="display:flex;align-items:center;gap:6px">
-                  ${av(coord?.name || nameOf(o.coordinator), 's')}
-                  <span class="tiny">Lead: <b>${esc(coord?.name || nameOf(o.coordinator))}</b></span>
-                </div>
-                <span class="badge b-grey">${atts.length} Devotees</span>
-              </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px dashed var(--line)">
-                <button class="btn sm" data-act="open-outing" data-id="${outingId}">${ic('eye')}View</button>
-                <div style="display:flex;gap:4px">
-                  <button class="btn sm" data-act="edit-outing" data-id="${outingId}" title="Edit outing">${ic('edit')}Edit</button>
-                  <button class="btn sm" style="color:var(--danger);border-color:var(--danger-soft)" data-act="delete-outing" data-id="${outingId}" title="Delete outing">${ic('trash')}</button>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      <div class="sec-title" style="margin-bottom:10px">
-        <span>Outings Summary Table</span>
-      </div>
-      ${dataTable({
-          id: 'outings-tbl',
-          exportName: 'outings',
-          cols: [
-            { h: 'Outing Title', c: o => `<b>${esc(o.name)}</b><div class="tiny">${esc(o.location)}</div>` },
-            { h: 'Category', c: o => `<span class="badge b-green">${esc(o.category)}</span>` },
-            { h: 'Date', c: o => fmtD(o.date) },
-            { h: 'Coordinator', c: o => esc(nameOf(o.coordinator)) },
-            { h: 'Target', c: o => o.batch === 'all' ? 'All BACE' : esc(batch(o.batch)?.name || o.batch) },
-            { h: 'Attendees', c: o => `${o.attendees?.length || 0} devotees` },
-            { h: 'Status', c: o => `<span class="badge ${o.status === 'Upcoming' ? 'b-teal' : 'b-grey'}">${esc(o.status)}</span>` },
-            {
-              h: 'Actions', c: o => {
-                const oid = o._id || o.customId || o.id;
-                return `<div style="display:flex;gap:4px">
-              <button class="btn sm" data-act="open-outing" data-id="${oid}">View</button>
-              <button class="btn sm" data-act="edit-outing" data-id="${oid}">Edit</button>
-              <button class="btn sm" style="color:var(--danger)" data-act="delete-outing" data-id="${oid}">Delete</button>
-            </div>`;
-              }
-            }
-          ],
-          rows: outings,
-          onRow: 'open-outing'
-        })}
-    `;
-      }
-
-      const actions = view === 'Camps & Yatras'
-        ? `<button class="btn pri" data-act="add-camp-card">${ic('plus')}Add Camp / Retreat</button><button class="btn" data-act="add-camp">${ic('plus')}Record participation</button>`
-        : `<button class="btn pri" data-act="add-outing">${ic('plus')}Plan new outing</button>`;
-
-      return head('⛺ Devotee Care', 'Camps & Outings', 'Spiritual retreats, yatras, temple outings, parikramas, and outdoor community sangas', actions) +
-        `<div class="tabs">${['Camps & Yatras', 'Outings & Picnics'].map(t => `<button class="${t === view ? 'on' : ''}" data-act="tab" data-k="camps" data-v="${t}">${t}</button>`).join('')}</div>` +
-        body;
-    }
-
-    function viewMeetingsAndFollowups() {
-      const view = APP.tab.meetings || 'Personal meetings';
-      const s = STATS();
-      let rows = DB.meetings.map(m => ({ ...m, d: dv(m.devotee) })).filter(m => m.d);
-      if (APP.user.role === 'facilitator') rows = rows.filter(m => m.senior === APP.user.devotee || m.d.facilitator === APP.user.devotee);
-
-      let body = '';
-      if (view === 'Personal meetings') {
-        body = `
-      <div class="grid g4" style="margin-bottom:18px">
-        ${stat('Total meetings', can('care_notes') ? rows.length : '🔒 Restricted', 'recorded records', { em: '🔒', r: '#/meetings' })}
-        ${stat('This month', can('care_notes') ? rows.filter(m => (m.date || '').slice(0, 7) === iso(TODAY).slice(0, 7)).length : '—', 'conversations held', { em: '📅', r: '#/meetings' })}
-        ${stat('Devotees met', can('care_notes') ? new Set(rows.map(m => m.d.id)).size : '—', 'distinct devotees', { em: '👥', r: '#/meetings' })}
-        ${stat('Follow-ups linked', s.careWeek, 'scheduled this week', { em: '⏰', r: '#/meetings' })}
-      </div>
-      ${!can('care_notes')
-            ? denied('Personal meeting notes are confidential. Only the Devotee Care Manager, the Overall Coordinator, the Area Leader and the assigned facilitator can open them.')
-            : `<div class="note" style="margin-bottom:15px">These notes are restricted. They do not appear in department dashboards, batch reports or group chats.</div>
-           ${rows.length ? `<div class="grid g2">${rows.slice(0, 12).map(m => section(m.d.name, `<div class="card-b">
-             <div class="chips" style="margin-bottom:10px">${badge(m.type, 'teal')}${badge(fmtD(m.date), 'grey')}${badge('With ' + nameOf(m.senior), 'green')}</div>
-             <dl class="kv"><dt>Area discussed</dt><dd>${esc(m.area)}</dd><dt>Key points</dt><dd>${esc(m.points)}</dd>
-               <dt>Action agreed</dt><dd>${esc(m.actions)}</dd><dt>Next meeting</dt><dd>${fmtD(m.next)}</dd></dl>
-             <a class="btn sm" style="margin-top:11px" href="#/devotee/${m.d.id}">Open profile</a></div>`)).join('')}</div>`
-              : emptyState('No personal meetings recorded yet', 'Confidential meeting notes between facilitators and devotees will appear here.', '<button class="btn pri" data-act="add-meeting">Record meeting</button>', 'notes')}`
-          }
-    `;
-      } else {
-        body = `
-      <div class="grid g4" style="margin-bottom:18px">
-        ${stat('Overdue', s.careOverdue, 'past due date', { em: '⚠️', tint: s.careOverdue > 0, act: 'f-bucket', arg: 'Overdue' })}
-        ${stat('Due today', s.careToday, 'check in today', { em: '📞', act: 'f-bucket', arg: 'Today' })}
-        ${stat('This week', s.careWeek, 'scheduled', { em: '📅', act: 'f-bucket', arg: 'Upcoming' })}
-        ${stat('Completed', DB.followups.filter(f => f.kind === 'Care' && f.status === 'Completed').length, 'closed out', { em: '✅', act: 'f-bucket', arg: 'Completed' })}
-      </div>
-      ${fuList('Care')}
-    `;
-      }
-
-      const topAction = view === 'Personal meetings'
-        ? (can('care_notes') ? `<button class="btn pri" data-act="add-meeting">${ic('plus')}Record meeting</button>` : '')
-        : `<button class="btn pri" data-act="add-followup" data-kind="Care">${ic('plus')}New follow-up</button>`;
-
-      return head('🤝 Devotee Care', 'Meetings & Follow-ups', 'Personal one-to-one confidential care conversations and timely check-in follow-ups', topAction) +
-        `<div class="tabs">${['Personal meetings', 'Care follow-ups'].map(t => `<button class="${t === view ? 'on' : ''}" data-act="tab" data-k="meetings" data-v="${t}">${t}</button>`).join('')}</div>` +
-        body;
-    }
-    function viewMeetings() {
-      if (!APP.tab.meetings) APP.tab.meetings = 'Personal meetings';
-      return viewMeetingsAndFollowups();
-    }
-    function viewCareFollowups() {
-      APP.tab.meetings = 'Care follow-ups';
-      return viewMeetingsAndFollowups();
-    }
-    function viewCareReports() {
-      APP.tab.care = 'Care reports & analytics';
-      return viewCare();
-    }
-
-
-    /* =========================================================================
        💬 MESSAGES — direct messages, batch chat, department chat
        ========================================================================= */
     function threadLabel(t) {
@@ -43044,7 +42469,7 @@ label {
         (!f.q || (s.name || '').toLowerCase().includes(f.q.toLowerCase()))
       );
       return head('📘 Standards', 'SOPs & standards', 'Written department standards so quality does not depend on who is on duty',
-        can('admin') || can('management') ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') +
+        canManageSOPs() ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') +
         `<div class="card" style="margin-bottom:15px"><div class="toolbar">
     <input type="search" placeholder="Search SOPs" value="${esc(f.q)}" data-act="f" data-k="sop" data-n="q">
     <div class="chips">${['', ...SOP_DEPTS].map(c => `<button class="chip ${f.cat === c ? 'on' : ''}" data-act="f" data-k="sop" data-n="cat" data-v="${esc(c)}">${c ? `${SOP_DEPT_STANDARDS[c]?.em || '📘'} ${c}` : 'All'}</button>`).join('')}</div></div></div>
@@ -43227,7 +42652,7 @@ label {
       <span class="tiny" style="color:var(--ink-3);white-space:nowrap">${relD(n.date)}</span>
       <div style="display:flex;gap:4px;align-items:center" onclick="event.stopPropagation();">
         ${n.read ? '' : `<button type="button" class="btn sm" onclick="event.stopPropagation();markNotificationRead('${esc(n.id)}');" data-act="mark-read" data-id="${esc(n.id)}">Mark read</button>`}
-        <button type="button" class="icon-btn sm" onclick="event.stopPropagation();deleteNotification('${esc(n.id)}');" data-act="delete-notif" data-id="${esc(n.id)}" title="Delete">${ic('trash')}</button>
+        ${canManageNotifications() ? `<button type="button" class="icon-btn sm" onclick="event.stopPropagation();deleteNotification('${esc(n.id)}');" data-act="delete-notif" data-id="${esc(n.id)}" title="Delete">${ic('trash')}</button>` : ''}
       </div></div>`).join('')}</div>`
           : emptyState('Nothing here', 'No notifications in this category.', '', 'calm'))}
     ${section('⚙️ Preferences', `<div class="list">${Object.entries(DB.notifPrefs || {}).map(([k, v]) => `<label class="li" style="cursor:pointer">
@@ -45368,6 +44793,7 @@ label {
       if (m === 'import-csv') return importCsvModal();
       if (m === 'noticeboard-form') return noticeboardModal();
       if (m === 'morning-import-preview') return morningImportPreviewModal();
+      if (m === 'morning-cell-edit') return morningCellEditModal();
       if (m === 'share-chart-choice') return shareChartChoiceModal();
       if (typeof m === 'string') return '';
       if (m.kind === 'activity') return activityModal(m.id);
@@ -45410,6 +44836,73 @@ label {
           </button>
         </div>
       </div></div>`;
+    }
+
+    function morningCellEditModal() {
+      const ed = APP.morningCellEdit;
+      if (!ed) return '';
+      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:340px">
+        <div class="modal-h">
+          <div>
+            <h3 style="margin:0;font-size:15.5px">${esc(ed.name)}</h3>
+            <div class="tiny" style="color:var(--ink-3)">${fmtD(ed.dt)}</div>
+          </div>
+          <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+        </div>
+        <div class="modal-b" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+          <div class="field" style="margin:0">
+            <label style="font-size:12px;font-weight:700;color:var(--ink-2);display:block;margin-bottom:4px">Attendance Timing (24h)</label>
+            <input type="time" id="morning-cell-time-inp" value="${esc(ed.time || '04:30')}" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:700">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <button type="button" class="btn pri" data-act="save-morning-cell-time" style="justify-content:center;font-weight:700">✓ Save Time</button>
+            <button type="button" class="btn danger" data-act="save-morning-cell-absent" style="justify-content:center;font-weight:700">✕ Mark Absent</button>
+          </div>
+        </div>
+      </div></div>`;
+    }
+
+    async function updateMorningCellAttendance(devId, devName, dateStr, time24OrNull) {
+      if (!canManageMorningProgram()) { toast('Not authorized', '🔒'); return; }
+      const rawPrev = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
+      const normTarget = normalizeDevoteeNameForMatch(devName);
+      const lines = rawPrev.split(/\r?\n/).filter(Boolean);
+      const header = lines.length && /datetime|inout|enno|name/i.test(lines[0])
+        ? lines[0]
+        : 'No\tTMNo\tEnNo\tName\tGMNo\tMode\tIn/Out\tAntipass\tProxyWork\tDateTime';
+      const bodyLines = (lines.length && /datetime|inout|enno|name/i.test(lines[0]) ? lines.slice(1) : lines);
+
+      const filtered = bodyLines.filter(line => {
+        const cols = line.split('\t');
+        if (cols.length < 2) return true;
+        const lineName = (cols[3] || cols[0] || '').trim();
+        const dtStr = (cols[cols.length - 1] || '').trim().split(/\s+/)[0].replace(/\//g, '-');
+        const sameDate = dtStr === dateStr;
+        const samePerson = (normTarget && normalizeDevoteeNameForMatch(lineName) === normTarget) || lineName.toLowerCase() === String(devName || '').toLowerCase().trim();
+        return !(sameDate && samePerson);
+      });
+
+      if (time24OrNull) {
+        const cleanT = /^\d{2}:\d{2}$/.test(time24OrNull) ? time24OrNull : '04:30';
+        const dObj = dv(devId);
+        const enNo = (dObj && dObj.customId) ? dObj.customId : (devId || '1');
+        filtered.push(`1\t1\t${enNo}\t${devName}\t1\tFP\tDutyOn\t0\t0\t${dateStr} ${cleanT}:00`);
+      }
+
+      const updatedText = [header, ...filtered].join('\n');
+      try { localStorage.setItem('bace_morning_text', updatedText); } catch (e) { }
+      const parsed = parseMorningCSV(updatedText, (APP.morningData && APP.morningData.date) || dateStr);
+      if (parsed) {
+        APP.morningData = parsed;
+        saveMorningAttendanceToDB(false);
+        await syncMorningAttendanceToBackend(updatedText, parsed);
+      } else {
+        APP.morningData = null;
+      }
+      APP.morningCellEdit = null;
+      APP.modal = '';
+      render();
+      toast(time24OrNull ? `Updated ${devName} (${time24OrNull})` : `Marked ${devName} absent`, time24OrNull ? '✅' : '❌');
     }
 
     function morningImportPreviewModal() {
@@ -46811,6 +46304,32 @@ label {
           }
           break;
         }
+        case 'edit-morning-cell': stop(); {
+          if (!canManageMorningProgram()) { toast('Not authorized', '🔒'); break; }
+          APP.morningCellEdit = {
+            devId: t.dataset.dev || '',
+            name: t.dataset.name || '',
+            dt: t.dataset.dt || iso(TODAY),
+            time: t.dataset.time || '04:30'
+          };
+          APP.modal = 'morning-cell-edit';
+          render();
+          break;
+        }
+        case 'save-morning-cell-time': stop(); {
+          const ed = APP.morningCellEdit;
+          if (!ed) break;
+          const inp = document.getElementById('morning-cell-time-inp');
+          const val = (inp && inp.value) ? inp.value.trim() : '04:30';
+          updateMorningCellAttendance(ed.devId, ed.name, ed.dt, val);
+          break;
+        }
+        case 'save-morning-cell-absent': stop(); {
+          const ed = APP.morningCellEdit;
+          if (!ed) break;
+          updateMorningCellAttendance(ed.devId, ed.name, ed.dt, null);
+          break;
+        }
         case 'confirm-morning-import': stop(); {
           const pv = APP.morningImportPreview;
           if (!pv || !pv.rawText) { APP.modal = ''; render(); break; }
@@ -47986,8 +47505,9 @@ label {
         /* ---- contacts ---- */
         case 'toggle-batch-funnel': stop(); APP.tab['bfunnel_' + t.dataset.id] = t.dataset.mode; render(); break;
         case 'open-contact-batch': stop(); openContactForm(t.dataset.batch); break;
-        case 'add-contact': openContactForm(); break;
+        case 'add-contact': if (!canManagePreachingOutreach()) { toast('Not authorized', '🔒'); break; } openContactForm(); break;
         case 'save-contact': {
+          if (!canManagePreachingOutreach()) { toast('Not authorized', '🔒'); break; }
           const v = collect();
           if (!v.name.trim()) { toast('A contact needs a name', '⚠️'); break }
           const c = {
@@ -47997,16 +47517,33 @@ label {
             timeline: [{ date: v.firstContact, title: 'First contact', desc: v.firstInteraction || 'Recorded in the system.', tone: 'saffron' }]
           };
           DB.contacts.push(c);
-          DB.followups.push({
-            id: uid('fu'), kind: 'Preaching', subject: c.id, assigned: v.preacher, purpose: 'First follow-up call',
+          fetch('/api/contacts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(c)
+          }).catch(() => {});
+          const fuObj = {
+            id: uid('fu'), kind: 'Preaching', subject: c.id, subjectName: c.name, assigned: v.preacher, purpose: 'First follow-up call',
             last: v.firstContact, due: iso(dayOff(2)), status: 'Pending', priority: 'High', notes: 'Created automatically with the contact.'
-          });
+          };
+          DB.followups.push(fuObj);
+          fetch('/api/followups', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(fuObj)
+          }).catch(() => {});
           logAudit('Contact created', c.name); toast('Contact added — a first follow-up was scheduled', '🌱');
           APP.modal = ''; render(); break
         }
         case 'set-stage': stop(); {
+          if (!canManagePreachingOutreach()) { toast('Not authorized', '🔒'); break; }
           const c = contact(id); const s = t.dataset.s;
           c.stage = s; c.last = iso(TODAY); c.timeline.unshift({ date: iso(TODAY), title: 'Moved to ' + s, desc: 'Stage changed by ' + nameOf(APP.user.devotee) + '.', tone: 'indigo' });
+          fetch('/api/contacts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(c)
+          }).catch(() => {});
           logAudit('Contact stage changed', `${c.name} → ${s}`); toast(c.name + ' moved to ' + s); render(); break
         }
         case 'convert-contact': stop(); {
@@ -51571,7 +51108,19 @@ label {
         go(h);
       }
     });
+    async function loadContactsFromBackend() {
+      try {
+        const res = await fetch('/api/contacts');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && json.success && Array.isArray(json.data)) {
+          DB.contacts = json.data;
+          if (typeof render === 'function') render();
+        }
+      } catch (e) { }
+    }
     loadMorningAttendanceFromBackend();
+    loadContactsFromBackend();
     loadCampsFromBackend();
     loadOutingsFromBackend();
     loadDepartmentsFromBackend();

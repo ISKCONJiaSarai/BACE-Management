@@ -13,6 +13,7 @@ const Outing = require('./Outing');
 const NectarQuote = require('./NectarQuote');
 const Notification = require('./Notification');
 const Notice = require('./Notice');
+const Contact = require('./Contact');
 
 module.exports = {
   Devotee,
@@ -29,6 +30,7 @@ module.exports = {
   Outing,
   NectarQuote,
   Notification,
-  Notice
+  Notice,
+  Contact
 };
 
