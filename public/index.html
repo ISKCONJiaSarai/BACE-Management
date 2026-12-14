@@ -40534,15 +40534,28 @@ label {
       const [y, m, d] = isoStr.split('-').map(Number);
       return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d).getDay()];
     }
+    function getScheduleCoreBatches() {
+      const wanted = ['gita for life', 'arjun sabha', 'narad sabha', 'gaurvani sabha'];
+      return (DB.batches || []).filter(b => wanted.includes(String(b.name || '').trim().toLowerCase()));
+    }
+    function getBatchAccentColor(b) {
+      const nm = String(b?.name || '').trim().toLowerCase();
+      if (nm.includes('gita for life')) return '#4F46E5';
+      if (nm.includes('arjun')) return '#059669';
+      if (nm.includes('narad')) return '#D97706';
+      if (nm.includes('gaurvani')) return '#DC2626';
+      return '#4F46E5';
+    }
     function getMonthlyScheduleMonthData(ym) {
       const store = getMonthlyScheduleStore();
       const weeks = getMonthWeeks(ym);
-      const batches = DB.batches || [];
+      const coreBatches = getScheduleCoreBatches();
+      const coreIds = new Set(coreBatches.map(b => b.id));
       if (!store[ym] || !Array.isArray(store[ym][1])) {
         const initWeeks = {};
         weeks.forEach(w => {
           const arr = [];
-          batches.forEach(b => {
+          coreBatches.forEach(b => {
             const dt = getBatchDateInWeek(b, w);
             if (dt) {
               arr.push({
@@ -40557,9 +40570,18 @@ label {
               });
             }
           });
+          arr.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
           initWeeks[w.idx] = arr;
         });
         store[ym] = initWeeks;
+      } else {
+        // Filter out non-core single-batch defaults if previously initialized with all 8
+        weeks.forEach(w => {
+          const arr = Array.isArray(store[ym][w.idx]) ? store[ym][w.idx] : [];
+          store[ym][w.idx] = arr
+            .filter(s => (s.batchIds || []).length > 1 || (s.batchIds || []).some(id => coreIds.has(id)))
+            .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        });
       }
       return store[ym];
     }
@@ -40568,7 +40590,7 @@ label {
       APP.monthlyScheduleMonth = ym;
       const months = getComingDressingMonths(4);
       const weeks = getMonthWeeks(ym);
-      const batches = DB.batches || [];
+      const allBatches = DB.batches || [];
       const monthData = getMonthlyScheduleMonthData(ym);
       APP.monthlyScheduleDraft = structuredClone(monthData);
       APP.monthlyScheduleOpenWeek = 0;
@@ -40580,22 +40602,47 @@ label {
         const ed = APP.msEditingSession;
 
         const weeksHtml = weeks.map(w => {
-          const sessions = draft[w.idx] || (draft[w.idx] = []);
+          const sessions = (draft[w.idx] || (draft[w.idx] = [])).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
           const isOpen = openW === w.idx;
           const isEditingThisWeek = ed && ed.w === w.idx;
 
+          const selectedNames = ed ? (ed.batchIds || []).map(id => batch(id)?.name).filter(Boolean) : [];
+          const ddBtnLabel = selectedNames.length ? selectedNames.join(' + ') : 'Select batches…';
+
           const editorHtml = isEditingThisWeek ? `
             <div style="border:1.5px solid var(--accent);border-radius:12px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                <span style="font-size:13px;font-weight:800;color:var(--ink)">Select Batches</span>
-                <button type="button" class="chip ${ed.noClass ? 'on' : ''}" data-act="ms-ed-noclass" style="font-size:12.5px;padding:4px 10px;${ed.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                ${batches.map(b => {
-                  const on = ed.batchIds.includes(b.id);
-                  return `<button type="button" class="chip ${on ? 'on' : ''}" data-act="ms-ed-batch" data-b="${b.id}" style="font-size:12.5px;padding:6px 11px">${on ? '✓ ' : ''}${esc(b.name)}</button>`;
-                }).join('')}
-              </div>
+              ${ed.isCombined ? `
+                <div style="position:relative">
+                  <button type="button" data-act="ms-toggle-dd" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;background:var(--paper-2);font-size:13px;font-weight:700;color:var(--ink);cursor:pointer;text-align:left">
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ddBtnLabel)}</span>
+                    <span style="font-size:11px;color:var(--ink-3);flex-shrink:0">${ed.ddOpen ? '▴' : '▾'}</span>
+                  </button>
+                  ${ed.ddOpen ? `
+                    <div style="margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:var(--sh-2);padding:6px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:4px">
+                      ${allBatches.map(b => {
+                        const on = ed.batchIds.includes(b.id);
+                        return `<div data-act="ms-ed-batch" data-b="${b.id}" style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;cursor:pointer;background:${on ? 'var(--accent-soft)' : 'transparent'}">
+                          <span style="width:17px;height:17px;border-radius:5px;border:1.5px solid ${on ? 'var(--accent)' : 'var(--line)'};background:${on ? 'var(--accent)' : 'var(--surface)'};color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${on ? '✓' : ''}</span>
+                          <span style="font-size:13px;font-weight:${on ? '700' : '600'};color:var(--ink)">${esc(b.name)}</span>
+                        </div>`;
+                      }).join('')}
+                      <div style="display:flex;justify-content:flex-end;padding-top:4px;border-top:1px solid var(--line-2)">
+                        <button type="button" class="btn pri sm" data-act="ms-close-dd" style="min-height:32px !important;padding:4px 12px !important;font-size:12.5px !important">✓</button>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <b style="font-size:14px;color:var(--ink)">${esc(ddBtnLabel)}</b>
+                  <button type="button" class="chip ${ed.noClass ? 'on' : ''}" data-act="ms-ed-noclass" style="font-size:12px;padding:4px 10px;${ed.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
+                </div>
+              `}
+              ${ed.isCombined ? `
+                <div style="display:flex;justify-content:flex-end">
+                  <button type="button" class="chip ${ed.noClass ? 'on' : ''}" data-act="ms-ed-noclass" style="font-size:12px;padding:4px 10px;${ed.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
+                </div>
+              ` : ''}
               ${ed.noClass ? `
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
                   ${[['Festival', '🪔 Festival'], ['Exams', '📝 Exams'], ['Other', '⏸️ Other']].map(([rk, rl]) => `
@@ -40614,29 +40661,36 @@ label {
                 </div>
               `}
               <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:2px">
-                ${ed.id ? `<button type="button" class="btn sm" data-act="ms-ed-delete" style="color:var(--danger);border-color:var(--danger-soft)">🗑️</button>` : ''}
                 <button type="button" class="btn sm" data-act="ms-ed-cancel">Cancel</button>
-                <button type="button" class="btn pri sm" data-act="ms-ed-apply" style="flex:1;justify-content:center">✓ Apply</button>
+                <button type="button" class="btn pri sm" data-act="ms-ed-apply" style="flex:1;justify-content:center">✓ Save</button>
               </div>
             </div>
           ` : '';
 
           const listHtml = sessions.map(s => {
-            const bNames = (s.batchIds || []).map(bid => batch(bid)?.name).filter(Boolean);
-            if (!bNames.length) return '';
-            const isCombined = bNames.length > 1;
+            const bObjs = (s.batchIds || []).map(bid => batch(bid)).filter(Boolean);
+            if (!bObjs.length) return '';
+            const bNames = bObjs.map(b => b.name).join(' + ');
+            const isCombined = bObjs.length > 1;
+            const col = s.noClass ? '#DC2626' : getBatchAccentColor(bObjs[0]);
+            const dayShort = getDayShortFromIso(s.date);
+            const datePill = s.noClass ? `🚫 ${esc(s.reason || 'Off')}` : `${dayShort} · ${fmtD(s.date).replace(/ \d{4}$/, '')}`;
+            const speakerTxt = s.speaker || (bObjs.length === 1 ? nameOf(bObjs[0].coordinator) : 'Combined');
             return `
-              <div data-act="ms-edit-session" data-w="${w.idx}" data-id="${esc(s.id)}" style="border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:var(--paper-2);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px">
-                <div style="min-width:0;flex:1">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <b style="font-size:13.5px;color:var(--ink)">${esc(bNames.join(' + '))}</b>
-                    ${isCombined ? `<span class="badge b-indigo" style="font-size:10.5px;padding:1px 7px">Combined</span>` : ''}
+              <div data-act="ms-edit-session" data-w="${w.idx}" data-id="${esc(s.id)}" style="border:1px solid ${col}33;border-radius:11px;overflow:hidden;box-shadow:inset 4px 0 0 ${col};background:var(--surface);cursor:pointer">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px 8px 14px;background:${col}14;border-bottom:1px solid ${col}20">
+                  <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                    <b style="font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(bNames)}</b>
+                    ${isCombined ? `<span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:${col};color:#fff">Combined</span>` : ''}
                   </div>
-                  <div style="font-size:12.5px;color:${s.noClass ? 'var(--danger)' : 'var(--ink-3)'};margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                    ${s.noClass ? `🚫 ${esc(s.reason || 'Off')}` : `📅 ${fmtD(s.date)} (${getDayShortFromIso(s.date)}) · ${esc(s.time || '')}${s.topic ? ' · ' + esc(s.topic) : ''}`}
-                  </div>
+                  <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:${s.noClass ? 'rgba(220,38,38,0.14)' : '#ffffff'};color:${s.noClass ? '#DC2626' : col};border:1px solid ${col}30;flex-shrink:0">${datePill}</span>
                 </div>
-                <span style="font-size:15px;color:var(--ink-3);flex-shrink:0">✏️</span>
+                ${s.noClass ? '' : `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px 7px 14px;font-size:12px;color:var(--ink-2)">
+                    <span style="font-weight:600;white-space:nowrap">⏰ ${esc(s.time || '—')}</span>
+                    <span style="font-weight:600;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎙️ ${esc(speakerTxt)}</span>
+                  </div>
+                `}
               </div>
             `;
           }).join('');
@@ -40651,10 +40705,10 @@ label {
                 </div>
               </div>
               ${isOpen ? `
-                <div style="padding:12px;display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line-2)">
+                <div style="padding:11px;display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line-2);background:var(--paper-2)">
                   ${editorHtml}
                   ${listHtml || (!isEditingThisWeek ? `<div style="text-align:center;padding:10px;color:var(--ink-3);font-size:13px">No sessions</div>` : '')}
-                  ${!isEditingThisWeek ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Add / Combined Session</button>` : ''}
+                  ${!isEditingThisWeek ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Combined Session</button>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -50534,7 +50588,7 @@ label {
           const w = Number(t.dataset.w);
           const wObj = getMonthWeeks(APP.monthlyScheduleMonth).find(x => x.idx === w);
           APP.msEditingSession = {
-            w, id: '', batchIds: [], noClass: false, reason: 'Festival',
+            w, id: '', isCombined: true, ddOpen: true, batchIds: [], noClass: false, reason: 'Festival',
             date: wObj?.start || iso(TODAY), time: '7:00 pm', topic: '', speaker: ''
           };
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
@@ -50544,7 +50598,21 @@ label {
           const w = Number(t.dataset.w), sid = t.dataset.id;
           const s = (APP.monthlyScheduleDraft?.[w] || []).find(x => x.id === sid);
           if (s) {
-            APP.msEditingSession = { w, ...structuredClone(s) };
+            APP.msEditingSession = { w, isCombined: false, ddOpen: false, ...structuredClone(s) };
+            if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          }
+          break;
+        }
+        case 'ms-toggle-dd': stop(); {
+          if (APP.msEditingSession) {
+            APP.msEditingSession.ddOpen = !APP.msEditingSession.ddOpen;
+            if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          }
+          break;
+        }
+        case 'ms-close-dd': stop(); {
+          if (APP.msEditingSession) {
+            APP.msEditingSession.ddOpen = false;
             if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           }
           break;
