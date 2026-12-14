@@ -32797,13 +32797,20 @@ label {
         roster.slots[dateStr][sId] = {
           devotees: master.devotees || '',
           time: master.time || (s ? s.time : '04:30 AM'),
-          status: dateStr === iso(TODAY) ? 'done' : (dateStr < iso(TODAY) ? 'done' : 'pending'),
-          isDailyOverride: false
+          status: 'pending',
+          isDailyOverride: false,
+          markedExplicitly: false
         };
-      } else if (!roster.slots[dateStr][sId].isDailyOverride) {
-        // Keep in sync with master weekly template unless overridden
-        roster.slots[dateStr][sId].devotees = master.devotees || '';
-        if (master.time) roster.slots[dateStr][sId].time = master.time;
+      } else {
+        const sl = roster.slots[dateStr][sId];
+        if (!sl.isDailyOverride && !sl.markedExplicitly && sl.status === 'done' && !(sl.devotees || '').includes('❌')) {
+          sl.status = 'pending';
+        }
+        if (!sl.isDailyOverride) {
+          // Keep in sync with master weekly template unless overridden
+          sl.devotees = master.devotees || '';
+          if (master.time) sl.time = master.time;
+        }
       }
       return roster.slots[dateStr][sId];
     }
@@ -35643,6 +35650,9 @@ label {
           const slot = getRosterSlot(roster, dateStr, service.id);
           const rawDevs = (slot.devotees || '').trim();
           if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
+          const hasCross = rawDevs.includes('❌');
+          const isMarked = slot.status === 'done' || slot.status === 'missed' || hasCross;
+          if (!isMarked) return; // Pending slots are never included in stats/reports/PDFs
 
           if (rawDevs.includes('❌')) {
             const parts = rawDevs.split('❌');
@@ -36482,9 +36492,10 @@ label {
         let sAssigned = 0, sCompleted = 0;
         repDays.forEach(d => {
           const sl = getRosterSlot(roster, d, s.id);
-          if (sl.devotees && sl.devotees !== '—') {
+          const hasCross = sl.devotees && sl.devotees.includes('❌');
+          if (sl.devotees && sl.devotees !== '—' && (sl.status === 'done' || sl.status === 'missed' || hasCross)) {
             sAssigned++;
-            if (sl.status === 'done' || sl.devotees.includes('❌')) sCompleted++;
+            if (sl.status === 'done' || hasCross) sCompleted++;
           }
         });
         const pctVal = sAssigned > 0 ? Math.round((sCompleted / sAssigned) * 100) : 0;
@@ -37032,7 +37043,8 @@ label {
         if (sl.devotees && sl.devotees.trim() && sl.devotees !== '—') tomorrowAllocated++;
       });
 
-      const todayPct = scoredServices.length ? Math.round((doneCount / scoredServices.length) * 100) : 0;
+      const markedTodayTotal = doneCount + missedCount;
+      const todayPct = markedTodayTotal ? Math.round((doneCount / markedTodayTotal) * 100) : 0;
       const tomorrowPct = scoredServices.length ? Math.round((tomorrowAllocated / scoredServices.length) * 100) : 0;
 
       // Actual Devotee Stats Engine for Graphs & Reports and KPI Cards
@@ -37278,9 +37290,8 @@ label {
           </div>
           <!-- Date Picker & Day Navigation -->
           <div class="sd-date-picker-wrap" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <label class="sd-date-label" style="font-weight:600;font-size:13px">📅 Select Date:</label>
             <input type="date" id="single-day-date-${deptKey}" value="${sdDate}"
-              style="padding:6px 10px;border:1.5px solid ${isDeity ? 'var(--saffron)' : 'var(--teal)'};border-radius:8px;font-size:13px;background:var(--surface);cursor:pointer;font-family:inherit"
+              style="padding:6px 10px;border:1.5px solid ${isDeity ? 'var(--saffron)' : 'var(--teal)'};border-radius:8px;font-size:13.5px;background:var(--surface);cursor:pointer;font-family:inherit;min-width:142px"
               onchange="window.setSingleDayDate('${deptKey}', this.value)"
             />
             <button type="button" class="btn sm hide-mobile" style="padding:5px 10px" onclick="window.navSingleDayDate('${deptKey}', -1)" title="Previous Day">◀</button>
@@ -37503,9 +37514,10 @@ label {
           let sAssigned = 0, sCompleted = 0;
           repDays.forEach(d => {
             const sl = getRosterSlot(roster, d, s.id);
-            if (sl.devotees && sl.devotees !== '—') {
+            const hasCross = sl.devotees && sl.devotees.includes('❌');
+            if (sl.devotees && sl.devotees !== '—' && (sl.status === 'done' || sl.status === 'missed' || hasCross)) {
               sAssigned++;
-              if (sl.status === 'done' || sl.devotees.includes('❌')) sCompleted++;
+              if (sl.status === 'done' || hasCross) sCompleted++;
             }
           });
           const pctVal = sAssigned > 0 ? Math.round((sCompleted / sAssigned) * 100) : 0;
@@ -38009,11 +38021,14 @@ label {
             const dCells = days.map(d => {
               const dStr = iso(d);
               const deityTracked = APP.deityRoster.services.filter(s => !isDeitySingingService('deity', s));
-              let comp = 0, tot = deityTracked.length;
+              let comp = 0, tot = 0;
               deityTracked.forEach(s => {
                 const sl = getRosterSlot(APP.deityRoster, dStr, s.id);
-                if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) comp++;
-                else if (dStr > iso(TODAY) && sl.devotees && sl.devotees !== '—') comp++;
+                const hasCross = sl.devotees && sl.devotees.includes('❌');
+                if (sl.status === 'done' || sl.status === 'missed' || hasCross) {
+                  tot++;
+                  if (sl.status === 'done' || hasCross) comp++;
+                }
               });
               const p = tot > 0 ? Math.round((comp / tot) * 100) : 0;
               dTotComp += comp;
@@ -38025,11 +38040,14 @@ label {
             let cTotComp = 0, cTotSlots = 0;
             const cCells = days.map(d => {
               const dStr = iso(d);
-              let comp = 0, tot = APP.cleaningRoster.services.length;
+              let comp = 0, tot = 0;
               APP.cleaningRoster.services.forEach(s => {
                 const sl = getRosterSlot(APP.cleaningRoster, dStr, s.id);
-                if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) comp++;
-                else if (dStr > iso(TODAY) && sl.devotees && sl.devotees !== '—') comp++;
+                const hasCross = sl.devotees && sl.devotees.includes('❌');
+                if (sl.status === 'done' || sl.status === 'missed' || hasCross) {
+                  tot++;
+                  if (sl.status === 'done' || hasCross) comp++;
+                }
               });
               const p = tot > 0 ? Math.round((comp / tot) * 100) : 0;
               cTotComp += comp;
@@ -38655,11 +38673,14 @@ label {
           const cells = days.map(d => {
             const dStr = iso(d);
             const deityTracked = APP.deityRoster.services.filter(s => !isDeitySingingService('deity', s));
-            let comp = 0, tot = deityTracked.length;
+            let comp = 0, tot = 0;
             deityTracked.forEach(s => {
               const sl = getRosterSlot(APP.deityRoster, dStr, s.id);
-              if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) comp++;
-              else if (dStr > iso(TODAY) && sl.devotees && sl.devotees !== '—') comp++;
+              const hasCross = sl.devotees && sl.devotees.includes('❌');
+              if (sl.status === 'done' || sl.status === 'missed' || hasCross) {
+                tot++;
+                if (sl.status === 'done' || hasCross) comp++;
+              }
             });
             const p = tot > 0 ? Math.round((comp / tot) * 100) : 0;
             dTotComp += comp;
@@ -51797,6 +51818,8 @@ label {
 
           // Default 7-day matrix toggle
           slot.status = slot.status === 'done' ? 'missed' : (slot.status === 'missed' ? 'pending' : 'done');
+          slot.markedExplicitly = slot.status !== 'pending';
+          slot.isDailyOverride = true;
           saveStoredRoster(deptK, roster);
           toast(`Updated seva status to ${slot.status === 'done' ? '✅ Done' : (slot.status === 'missed' ? '❌ Missed' : '⏳ Pending')}`, '✨');
           render();
@@ -51811,6 +51834,8 @@ label {
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
+          slot.markedExplicitly = true;
+          slot.isDailyOverride = true;
 
           if (subName) {
             slot.devotees = `${originalDev} ❌ ${subName}`;
@@ -51861,6 +51886,8 @@ label {
           const slot = getRosterSlot(roster, dateStr, sId);
           slot.devotees = devotees || slot.devotees || '';
           slot.status = 'done';
+          slot.markedExplicitly = true;
+          slot.isDailyOverride = true;
           saveStoredRoster(deptKey, roster);
           APP.modal = '';
           toast('Marked Done', '✅');
@@ -51908,6 +51935,7 @@ label {
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
           slot.isDailyOverride = true;
+          slot.markedExplicitly = true;
           if (who) {
             slot.devotees = `${devotees || 'Assigned'} ❌ ${who}`;
             slot.status = 'done';
