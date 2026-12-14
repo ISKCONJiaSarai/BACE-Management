@@ -45860,7 +45860,7 @@ label {
         {
           if(mutationAtStart!==directoryMutation){devoteeSyncState='idle';return;}
           let changed = false;
-          const confirmedRecords=new Set();
+          const confirmedRecords=new Set(), visibleDirectoryRecords=new Set();
           json.data.forEach(serverDev => {
             if (isBaceAdminEmail(serverDev.email) || serverDev.appointment === 'BACE Administrator') return;
             const targetId = String(serverDev.customId || serverDev._id || serverDev.id || '');
@@ -45960,9 +45960,10 @@ label {
 
             }
             confirmedRecords.add(localDev);
+            if(!serverDev.directoryDuplicateOf)visibleDirectoryRecords.add(localDev);
           });
 
-          directorySource={token,records:confirmedRecords};
+          directorySource={token,records:visibleDirectoryRecords};
 
           const initialCount = DB.devotees.length;
           DB.devotees = DB.devotees.filter(d => {
@@ -46721,7 +46722,7 @@ label {
     }
 
     async function captureDevoteeStatsScreenshot() {
-      const devotees = (DB.devotees || []).filter(d => !isHiddenFromDirectory(d));
+      const devotees = currentDirectoryRows().filter(d => !isHiddenFromDirectory(d) && canViewInDirectory(d));
       if (!devotees.length) { toast('No devotee data to capture', '⚠️'); return; }
 
       // Aggregate metrics matching viewDevoteeDashboard

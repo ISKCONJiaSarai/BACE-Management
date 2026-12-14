@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { getDirectoryDuplicateMap, isLegacyMorningCopy }=require('./directoryVisibility');
 const mongoose = require('mongoose');
 const { Devotee, User, Batch, Department, CareGroup } = require('../models');
 const { protect, requireAdminOrAreaLeader, requireDevoteeImportPermission } = require('../middleware/auth');
@@ -199,6 +200,19 @@ router.get('/', async (req, res) => {
       .populate('mentor', 'name')
       .sort({ createdAt: -1 });
 
+    // Keep copies available to existing attendance references; annotate only the directory snapshot.
+    if(!status && level===undefined && !dept && !batch && !search){
+      const candidates=devotees.filter(isLegacyMorningCopy);
+      const linked=new Set(candidates.length
+        ? (await User.find({devotee:{$in:candidates.map(d=>d._id)}}).distinct('devotee')).map(String)
+        : []);
+      const copies=getDirectoryDuplicateMap(devotees,linked);
+      const data=devotees.map(d=>{
+        const primary=copies.get(String(d._id));
+        return primary ? {...d.toObject(),directoryDuplicateOf:primary} : d;
+      });
+      return res.json({success:true,count:data.length,directoryCount:data.length-copies.size,data});
+    }
     res.json({ success: true, count: devotees.length, data: devotees });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
