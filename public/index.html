@@ -22256,9 +22256,15 @@
       border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); z-index: 2;
     }
     .btp-hand {
-      position: absolute; left: 50%; top: 50%; width: 2px; height: 84px;
+      position: absolute; left: 50%; top: 50%; width: 2.5px; height: 84px;
       background: var(--accent); transform-origin: bottom center;
       transform: translate(-50%, -100%) rotate(0deg); z-index: 1; pointer-events: none;
+      transition: transform .14s cubic-bezier(.22,.61,.36,1);
+    }
+    .btp-hand.dragging { transition: none; }
+    .btp-hand::after {
+      content: ''; position: absolute; left: 50%; top: -4px; width: 10px; height: 10px;
+      border-radius: 50%; background: var(--accent); transform: translate(-50%, 0);
     }
     .btp-num {
       position: absolute; width: 36px; height: 36px; margin-left: -18px; margin-top: -18px;
@@ -22266,6 +22272,7 @@
       font-size: 14px; font-weight: 700; color: var(--ink); z-index: 3; pointer-events: none;
       transition: background .12s ease, color .12s ease;
     }
+    .btp-num.q15 { font-weight: 900; font-size: 15px; }
     .btp-num.on { background: var(--accent); color: #fff; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
     .btp-kb-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 20px 0 14px; }
     .btp-kb-inp {
@@ -25652,8 +25659,9 @@
 
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
             <button type="submit" class="btn pri" style="width:100%;padding:14px;font-size:15px;font-weight:700;border-radius:14px;box-shadow:var(--sh-2);white-space:normal;text-align:center;justify-content:center">
-              ${ic('check')} Submit Profile for Approval
+              ${ic('check')} ${APP._editingPendingProfile ? 'Save & Return to Waiting Screen' : 'Submit Profile for Approval'}
             </button>
+            ${APP._editingPendingProfile ? `<button type="button" class="btn" data-act="cancel-edit-pending" style="width:100%;padding:11px;font-size:14px;border-radius:12px">Cancel</button>` : ''}
           </div>
         </div>
       </form>
@@ -25663,9 +25671,11 @@
 
     function viewPendingApproval() {
       const u = APP.user || {};
-      const d = DB.devotees.find(x => x.id === u.devotee || (x.email && x.email.toLowerCase() === (u.email || '').toLowerCase())) || {};
+      const d = (u.devotee && (dv(u.devotee) || DB.devotees.find(x => x.id === u.devotee || x.customId === u.devotee || x._id === u.devotee)))
+        || DB.devotees.find(x => x.email && u.email && x.email.toLowerCase().trim() === u.email.toLowerCase().trim())
+        || {};
       return `<div class="login" style="grid-template-columns:1fr;min-height:100vh;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:30px 16px">
-    <div style="max-width:520px;width:100%;background:var(--paper-card);border:1px solid var(--line);border-radius:24px;padding:36px 30px;box-shadow:var(--sh-3);text-align:center;position:relative">
+    <div style="max-width:520px;width:100%;background:var(--paper-card);border:1px solid var(--line);border-radius:24px;padding:36px 24px;box-shadow:var(--sh-3);text-align:center;position:relative;box-sizing:border-box">
       <div style="width:68px;height:68px;border-radius:18px;background:#000;border:1px solid rgba(201,96,27,0.35);padding:5px;margin:0 auto 16px;box-shadow:0 8px 24px rgba(0,0,0,0.14)">
         <img src="/logo.png" alt="ISKCON BACE Logo" style="width:100%;height:100%;object-fit:contain;display:block">
       </div>
@@ -25679,7 +25689,12 @@
       </p>
 
       <div style="text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:22px">
-        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin-bottom:10px">Submitted Profile Summary</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3)">Submitted Profile Summary</div>
+          <button type="button" class="btn sm" data-act="edit-pending-profile" title="Edit submitted details" aria-label="Edit submitted details" style="padding:5px 9px;min-height:30px;display:inline-flex;align-items:center;gap:5px;border-radius:9px">
+            ${ic('edit')}
+          </button>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;font-size:13px">
           <div><span style="color:var(--ink-3)">Name:</span> <b>${esc(d.name || u.name)}</b></div>
           <div><span style="color:var(--ink-3)">Email:</span> <span class="tiny">${esc(d.email || u.email)}</span></div>
@@ -25762,7 +25777,7 @@
         }
         if (!res.ok || !data.success) throw new Error(data.error || data.message || 'Failed to submit profile');
 
-        let d = DB.devotees.find(x => x.id === APP.user.devotee || (x.email && x.email.toLowerCase() === (APP.user.email || '').toLowerCase()));
+        let d = DB.devotees.find(x => (APP.user.devotee && (x.id === APP.user.devotee || x.customId === APP.user.devotee || x._id === APP.user.devotee)) || (x.email && x.email.toLowerCase() === (APP.user.email || '').toLowerCase()));
         if (d) {
           Object.assign(d, data.user.devoteeDetails || {});
           d.status = data.user.approvalStatus === 'approved' ? 'Active' : 'Pending Approval';
@@ -25772,9 +25787,11 @@
           DB.devotees.push(d);
         }
 
-        APP.user.approvalStatus = data.user.approvalStatus;
+        APP.user.devotee = data.user.devotee || d?.id || APP.user.devotee;
+        APP.user.approvalStatus = data.user.approvalStatus || 'pending_approval';
         APP.user.profileCompleted = true;
         APP.user.name = data.user.name;
+        APP._editingPendingProfile = false;
         localStorage.setItem('bace_user', JSON.stringify(APP.user));
 
         toast('Profile submitted for approval! 🙏', '✅');
@@ -47481,7 +47498,7 @@ label {
         }
       }
 
-      if (APP.user.approvalStatus === 'pending_profile' || (!APP.user.profileCompleted && !isMasterOrLeader)) {
+      if (APP._editingPendingProfile || APP.user.approvalStatus === 'pending_profile' || (!APP.user.profileCompleted && !isMasterOrLeader)) {
         app.innerHTML = viewCompleteProfile();
         return;
       }
@@ -48308,6 +48325,8 @@ label {
         case 'switch-user': APP.modal = 'account'; render(); break;
         case 'logout': sharedSops = []; sharedSopToken = null; sopSyncState = 'idle'; DB.sops = []; localStorage.removeItem('bace_token'); localStorage.removeItem('bace_user'); APP.user = null; APP.modal = ''; render(); toast('Signed out successfully', '👋'); break;
         case 'check-approval-status': checkApprovalStatus(); break;
+        case 'edit-pending-profile': APP._editingPendingProfile = true; render(); break;
+        case 'cancel-edit-pending': APP._editingPendingProfile = false; render(); break;
         case 'ms-toggle-menu': {
           const name = t.dataset.name;
           const menu = document.getElementById('ms-menu-' + name);
@@ -53961,6 +53980,43 @@ label {
         scrim.className = 'btp-scrim';
         document.body.appendChild(scrim);
 
+        function updateDisplayAndDial(isDragging) {
+          const hhBox = scrim.querySelector('[data-btp="mode-h"]');
+          const mmBox = scrim.querySelector('[data-btp="mode-m"]');
+          const amBtn = scrim.querySelector('[data-btp="am"]');
+          const pmBtn = scrim.querySelector('[data-btp="pm"]');
+          if (hhBox) {
+            hhBox.textContent = String(state.h).padStart(2, '0');
+            hhBox.classList.toggle('active', !state.kb && state.mode === 'h');
+          }
+          if (mmBox) {
+            mmBox.textContent = String(state.m).padStart(2, '0');
+            mmBox.classList.toggle('active', !state.kb && state.mode === 'm');
+          }
+          if (amBtn) amBtn.classList.toggle('on', state.ampm === 'AM');
+          if (pmBtn) pmBtn.classList.toggle('on', state.ampm === 'PM');
+
+          const dial = scrim.querySelector('#btp-dial');
+          if (!dial) return;
+          const hand = dial.querySelector('.btp-hand');
+          if (hand) {
+            hand.classList.toggle('dragging', !!isDragging);
+            const angleDeg = state.mode === 'h' ? ((state.h % 12) * 30) : (state.m * 6);
+            hand.style.transform = `translate(-50%,-100%) rotate(${angleDeg}deg)`;
+          }
+          const dialNums = state.mode === 'h'
+            ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            : [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+          const numEls = dial.querySelectorAll('.btp-num');
+          numEls.forEach((el, idx) => {
+            const num = dialNums[idx];
+            const isSelected = state.mode === 'h' ? (num === state.h) : (num === state.m);
+            el.textContent = state.mode === 'h' ? String(num) : String(num).padStart(2, '0');
+            el.classList.toggle('on', isSelected);
+            el.classList.toggle('q15', state.mode === 'm' && (num % 15 === 0));
+          });
+        }
+
         function renderPicker() {
           const hhStr = String(state.h).padStart(2, '0');
           const mmStr = String(state.m).padStart(2, '0');
@@ -53976,7 +54032,8 @@ label {
             const y = 118 + r * Math.sin(rad);
             const isSelected = state.mode === 'h' ? (num === state.h) : (num === state.m);
             const txt = state.mode === 'h' ? String(num) : String(num).padStart(2, '0');
-            return `<div class="btp-num ${isSelected ? 'on' : ''}" style="left:${x}px;top:${y}px">${txt}</div>`;
+            const q15 = state.mode === 'm' && (num % 15 === 0) ? ' q15' : '';
+            return `<div class="btp-num ${isSelected ? 'on' : ''}${q15}" style="left:${x}px;top:${y}px">${txt}</div>`;
           }).join('');
 
           scrim.innerHTML = `
@@ -54017,34 +54074,62 @@ label {
           const dial = scrim.querySelector('#btp-dial');
           if (dial) {
             let dragging = false;
-            const updateFromPointer = (ev) => {
+            let hasMoved = false;
+            let startX = 0, startY = 0;
+
+            const getAngle = (ev) => {
               const rect = dial.getBoundingClientRect();
               const cx = rect.left + rect.width / 2;
               const cy = rect.top + rect.height / 2;
-              const dx = ev.clientX - cx;
-              const dy = ev.clientY - cy;
-              let deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+              let deg = Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180 / Math.PI + 90;
               if (deg < 0) deg += 360;
-              if (state.mode === 'h') {
-                const h = Math.round(deg / 30) % 12 || 12;
-                state.h = h;
-              } else {
-                const m = Math.round(deg / 6) % 60;
-                state.m = m;
-              }
-              renderPicker();
+              return deg;
             };
+
+            const applyAngle = (deg, isFineDrag) => {
+              if (state.mode === 'h') {
+                state.h = Math.round(deg / 30) % 12 || 12;
+              } else if (isFineDrag) {
+                state.m = Math.round(deg / 6) % 60;
+              } else {
+                // Tap/press snaps directly to main 15-min pointers (00, 15, 30, 45)
+                state.m = (Math.round(deg / 90) * 15) % 60;
+              }
+              updateDisplayAndDial(isFineDrag);
+            };
+
             dial.addEventListener('pointerdown', ev => {
+              ev.preventDefault();
               dragging = true;
+              hasMoved = false;
+              startX = ev.clientX;
+              startY = ev.clientY;
               try { dial.setPointerCapture(ev.pointerId); } catch (e) {}
-              updateFromPointer(ev);
+              applyAngle(getAngle(ev), false);
             });
-            dial.addEventListener('pointermove', ev => { if (dragging) updateFromPointer(ev); });
-            dial.addEventListener('pointerup', () => {
+            dial.addEventListener('pointermove', ev => {
+              if (!dragging) return;
+              if (!hasMoved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6) {
+                hasMoved = true;
+              }
+              if (hasMoved) {
+                applyAngle(getAngle(ev), true);
+              }
+            });
+            const finishDial = (ev) => {
               if (!dragging) return;
               dragging = false;
-              if (state.mode === 'h') { state.mode = 'm'; renderPicker(); }
-            });
+              if (state.mode === 'h') {
+                state.mode = 'm';
+                updateDisplayAndDial(false);
+              } else if (!hasMoved) {
+                applyAngle(getAngle(ev), false);
+              } else {
+                updateDisplayAndDial(false);
+              }
+            };
+            dial.addEventListener('pointerup', finishDial);
+            dial.addEventListener('pointercancel', finishDial);
           }
 
           if (state.kb) {
@@ -54060,10 +54145,18 @@ label {
           const btn = ev.target.closest('[data-btp]');
           if (!btn) return;
           const act = btn.dataset.btp;
-          if (act === 'mode-h') { state.kb = false; state.mode = 'h'; renderPicker(); }
-          else if (act === 'mode-m') { state.kb = false; state.mode = 'm'; renderPicker(); }
-          else if (act === 'am') { state.ampm = 'AM'; renderPicker(); }
-          else if (act === 'pm') { state.ampm = 'PM'; renderPicker(); }
+          if (act === 'mode-h') {
+            const wasKb = state.kb;
+            state.kb = false; state.mode = 'h';
+            if (wasKb) renderPicker(); else updateDisplayAndDial(false);
+          }
+          else if (act === 'mode-m') {
+            const wasKb = state.kb;
+            state.kb = false; state.mode = 'm';
+            if (wasKb) renderPicker(); else updateDisplayAndDial(false);
+          }
+          else if (act === 'am') { state.ampm = 'AM'; updateDisplayAndDial(false); }
+          else if (act === 'pm') { state.ampm = 'PM'; updateDisplayAndDial(false); }
           else if (act === 'toggle-kb') { state.kb = !state.kb; renderPicker(); }
           else if (act === 'cancel') { scrim.remove(); }
           else if (act === 'ok') {
