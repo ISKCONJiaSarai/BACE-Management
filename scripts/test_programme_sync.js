@@ -23,10 +23,11 @@ const Entry={
 };
 const Department={find:f=>query(()=>scopes.filter(x=>matches(x,f))),findOne:f=>query(()=>scopes.find(x=>matches(x,f)))};
 const scopes=[{_id:'d-dept-1',customId:'dp3',head:'d1'},{_id:'d-dept-2',customId:'dp5',head:'d2'}];
-const Batch={find:()=>query(()=>[]),findOne:()=>query(()=>null)};
+const batches=[{_id:'test-batch',customId:'b1'}];
+const Batch={find:f=>query(()=>batches.filter(x=>matches(x,f))),findOne:f=>query(()=>batches.find(x=>matches(x,f)))};
 const user=(role,_id)=>({role,_id,approvalStatus:'approved'});
 const people={leader:[user('area_leader','u1')],head:[user('dept_head','u2'),{_id:'p1',customId:'d1',dept:'d-dept-1'}],
- assignee:[user('devotee','u3'),{_id:'p2',customId:'d2'}],other:[user('devotee','u4'),{_id:'p3',customId:'d3'}]};
+ assignee:[user('devotee','u3'),{_id:'p2',customId:'d2'}],other:[user('devotee','u4'),{_id:'p3',customId:'d3'}],student:[user('devotee','u5'),{_id:'p4',batch:'test-batch'}]};
 Module._load=function(id,p,...params){
  if(p?.filename?.endsWith('programmeRoutes.js')){
    if(id==='mongoose')return{Schema,models:{SharedProgramme:Entry},connection:{transaction:async fn=>{
@@ -82,6 +83,20 @@ const server=app.listen(0,'127.0.0.1',async()=>{
    const calendar=entry('ac3',{record:{name:'Open event',type:'Event',status:'Scheduled',date:'2026-12-14'},assignments:[]});
    assert.equal((await request('leader',[calendar])).status,200);
    assert.equal((await request('other')).body.entries[0].record.name,'Open event');
+   const scheduleId='ms_2026-12_1_fixture';
+   const scheduled={id:scheduleId,kind:'activity',revision:0,record:{type:'Class',batch:'b1',name:'Fixture class',
+     status:'Completed',date:'2026-12-01',responsible:'Fixture speaker',schedule:{group:'group_one',topic:'Fixture topic'}},assignments:[]};
+   const saved=await request('leader',[scheduled]);
+   assert.equal(saved.status,200);
+   assert.equal(docs.get(scheduleId).scheduleSlot,'ms_2026-12_1_test-batch');
+   const student=(await request('student')).body.entries.find(e=>e.id===scheduleId);
+   assert.equal(student.record.responsible,'Fixture speaker');
+   assert.equal(student.record.schedule.topic,'Fixture topic');
+   assert.equal(student.canEdit,false);
+   assert.equal((await request('other')).body.entries.some(e=>e.id===scheduleId),false);
+   assert.equal((await request('leader',[{...scheduled,revision:1,record:{...scheduled.record,status:'Cancelled',
+     schedule:{...scheduled.record.schedule,noClass:true,reason:'Festival'}}}])).status,200);
+   assert.equal((await request('student')).body.entries.find(e=>e.id===scheduleId).record.schedule.noClass,true);
    console.log('PASS: shared programmes, linked assignments, transactional rollback, scoped permissions and archived history.');
  }catch(e){console.error(e.stack);process.exitCode=1;}finally{server.close();server.closeAllConnections();}
 });

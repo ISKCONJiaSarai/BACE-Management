@@ -40571,9 +40571,6 @@ label {
         return raw ? JSON.parse(raw) : {};
       } catch (e) { return {}; }
     }
-    function saveMonthlyScheduleStore(store) {
-      try { localStorage.setItem('bace_monthly_schedule_v1', JSON.stringify(store || {})); } catch (e) {}
-    }
     function getMonthWeeks(ym) {
       const [y, m] = (ym || getCurrentDressingMonth()).split('-').map(Number);
       const lastDay = new Date(y, m, 0).getDate();
@@ -40634,69 +40631,121 @@ label {
       const r = APP.user?.role;
       return can('manage_batches') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord'].includes(r) || (DB.batches || []).some(b => ownsBatch(b.id));
     }
-    function syncMonthlyScheduleToActivities() {
-      const store = getMonthlyScheduleStore();
-      if (!DB.activities) DB.activities = [];
-      DB.activities = DB.activities.filter(a => !String(a.id || '').startsWith('ms_'));
-      Object.entries(store).forEach(([ym, monthObj]) => {
-        if (!monthObj || typeof monthObj !== 'object') return;
-        Object.entries(monthObj).forEach(([wKey, sessions]) => {
-          if (!Array.isArray(sessions)) return;
-          sessions.forEach(s => {
-            if (!s || s.noClass || !s.date) return;
-            (s.batchIds || []).forEach(bId => {
-              const bObj = batch(bId);
-              DB.activities.push({
-                id: `ms_${ym}_${wKey}_${bId}`,
-                type: 'Class',
-                cat: 'Classes',
-                batch: bId,
-                date: s.date,
-                start: s.time || bObj?.time || '7:00 pm',
-                end: '',
-                name: (s.topic || '').trim() || `${bObj?.name || 'Batch'} Class`,
-                responsible: s.speaker || (bObj ? nameOf(bObj.coordinator) : ''),
-                location: 'BACE',
-                status: s.date < iso(TODAY) ? 'Completed' : 'Scheduled'
-              });
-            });
-          });
-        });
-      });
-      DB.activities.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.id || '').localeCompare(b.id || ''));
+
+    function getScheduleRecords(ym) {
+      return [...DB.activities,...scheduleCancelled.values()].filter(a => a.kind==='activity' && a.type==='Class' && a.id.startsWith('ms_'+ym+'_'));
     }
+    const scheduleSlot = (week, id) => week+':'+(batch(id)?._id || batch(id)?.id || id);
     function getMonthlyScheduleMonthData(ym) {
-      const store = getMonthlyScheduleStore();
-      const weeks = getMonthWeeks(ym);
-      if (!store[ym] || store[ym]._emptyV !== 3) {
-        const initWeeks = { _emptyV: 3 };
-        weeks.forEach(w => { initWeeks[w.idx] = []; });
-        store[ym] = initWeeks;
+      const records=getScheduleRecords(ym), out={};
+      for (const w of getMonthWeeks(ym)) {
+        const groups=new Map();
+        for (const a of records) {
+          if(!a.batch || !a.id.startsWith('ms_'+ym+'_'+w.idx+'_'))continue;
+          const id=a.schedule?.group || a.id, bid=batch(a.batch)?.id || a.batch;
+          if(!groups.has(id))groups.set(id,{id,batchIds:[],saved:true,noClass:!!a.schedule?.noClass,
+            reason:a.schedule?.reason || 'Festival',date:a.date,time:a.start || '',
+            topic:a.schedule?.topic ?? ((a.name || '').endsWith(' Class')?'':(a.name || '')),speaker:a.responsible || ''});
+          if(!groups.get(id).batchIds.includes(bid))groups.get(id).batchIds.push(bid);
+        }
+        out[w.idx]=[...groups.values()];
       }
-      // Merge any saved ms_ activities from MongoDB (DB.activities) into the week view
-      weeks.forEach(w => {
-        if (!Array.isArray(store[ym][w.idx])) store[ym][w.idx] = [];
-        const prefix = `ms_${ym}_${w.idx}_`;
-        (DB.activities || []).forEach(a => {
-          if (String(a.id || '').startsWith(prefix) && a.batch) {
-            const exists = store[ym][w.idx].some(s => (s.batchIds || []).includes(a.batch));
-            if (!exists) {
-              store[ym][w.idx].push({
-                id: `s_${w.idx}_${a.batch}`,
-                batchIds: [a.batch],
-                saved: true,
-                noClass: false,
-                reason: 'Festival',
-                date: a.date,
-                time: a.start || '',
-                topic: (a.name || '').endsWith(' Class') ? '' : (a.name || ''),
-                speaker: a.responsible || ''
-              });
-            }
+      return out;
+    }
+    function rememberScheduleRecovery(ym) {
+      // Keep the original browser backup, but do not offer another recovery of a confirmed copy.
+      try {
+        const key='bace_schedule_recovered_v1', seen=JSON.parse(localStorage.getItem(key)||'{}');
+        const values=new Set(seen[ym]||[]);
+        for(const s of Object.values(APP.monthlyScheduleDraft||{}).flat())if(s.localRecoveryKey)values.add(s.localRecoveryKey);
+        seen[ym]=[...values];localStorage.setItem(key,JSON.stringify(seen));
+      } catch {}
+    }
+    function scheduleRecovery(ym) {
+      const local=getMonthlyScheduleStore()[ym], draft=APP.monthlyScheduleDraft;
+      const result=[];
+      let recovered=[];
+      try { recovered=JSON.parse(localStorage.getItem('bace_schedule_recovered_v1')||'{}')[ym]||[]; }catch{}
+      for (const w of getMonthWeeks(ym)) {
+        const covered=new Set((draft[w.idx]||[]).flatMap(s=>s.batchIds.map(b=>scheduleSlot(w.idx,b))));
+        for(const s of Array.isArray(local?.[w.idx])?local[w.idx]:[]){
+          if(s?.saved!==true || !s.date || s.date<w.start || s.date>w.end || !Array.isArray(s.batchIds) || !s.batchIds.length ||
+            s.batchIds.some(b=>!batch(b)||covered.has(scheduleSlot(w.idx,b))))continue;
+          const localRecoveryKey=JSON.stringify([w.idx,s.id,s.date,s.batchIds,s.topic,s.speaker,s.time,s.noClass,s.reason]);
+          if(recovered.includes(localRecoveryKey))continue;
+          s.batchIds.forEach(b=>covered.add(scheduleSlot(w.idx,b)));
+          result.push([w.idx,{...structuredClone(s),localRecoveryKey,id:'draft_'+crypto.randomUUID(),batchIds:s.batchIds.map(b=>batch(b).id)}]);
+        }
+      }
+      return result;
+    }
+    function captureSchedule(ym) {
+      APP.monthlyScheduleDraft=getMonthlyScheduleMonthData(ym);
+      APP.scheduleBaseline=getScheduleRecords(ym).map(record=>({record:structuredClone(record),
+        revision:programmeVersions.get(record.id),canEdit:scheduleEditable.get(record.id),
+        assignments:structuredClone(DB.assignments.filter(a=>a.activity===record.id))}));
+    }
+    function scheduleChanges(ym,draft,baseline) {
+      const changes=[], remaining=new Map(baseline.map(x=>[x.record.id,x]));
+      for(const w of getMonthWeeks(ym))for(const s of draft[w.idx]||[]){
+        if(!s.date||s.date<w.start||s.date>w.end)throw Error('Choose a date within the selected week.');
+        for(const bid of s.batchIds){
+          const b=batch(bid), old=baseline.find(x=>x.record.id.startsWith('ms_'+ym+'_'+w.idx+'_')&&
+            scheduleSlot(w.idx,x.record.batch)===scheduleSlot(w.idx,bid));
+          if(!b)throw Error('A selected batch is no longer available.');
+          const a=old?.record, topic=(s.topic||'').trim(), speaker=(s.speaker||'').trim();
+          if(a){
+            remaining.delete(a.id);
+            if(a.date===s.date && (a.start||'')===(s.time||'') &&
+              (a.schedule?.topic??((a.name||'').endsWith(' Class')?'':(a.name||'')))===topic &&
+              (a.responsible||'')===speaker && !!a.schedule?.noClass===!!s.noClass &&
+              (!s.noClass||(a.schedule?.reason||'Festival')===(s.reason||'Festival')) &&
+              (!a.schedule||a.schedule.group===s.id))continue;
+            if(!old.canEdit)throw Error('You cannot edit one of these batches.');
           }
-        });
-      });
-      return store[ym];
+          const id=a?.id||('ms_'+ym+'_'+w.idx+'_'+crypto.randomUUID());
+          changes.push({id,kind:'activity',revision:old?.revision||0,assignments:old?.assignments||[],record:{...a,
+            type:'Class',cat:'Classes',batch:b._id||b.customId||b.id,date:s.date,start:s.time||'',name:topic||b.name+' Class',
+            responsible:speaker,location:a?.location||'BACE',status:s.noClass?'Cancelled':s.date<iso(TODAY)?'Completed':'Scheduled',
+            schedule:{group:s.id,noClass:!!s.noClass,reason:s.noClass?(s.reason||'Festival'):'',topic}}});
+        }
+      }
+      for(const {record,revision,canEdit} of remaining.values()){
+        if(!canEdit)throw Error('You cannot remove one of these classes.');
+        changes.push({id:record.id,kind:'activity',revision,remove:true});
+      }
+      return changes;
+    }
+    async function saveSharedMonthlySchedule() {
+      if(!canManageMonthlySchedule()||programmeBusy||!APP.scheduleReady)return;
+      if(APP.msEditingSession){toast('Apply or cancel the open edit first.');return;}
+      const token=prepareProgrammeSession(),ym=APP.monthlyScheduleMonth,draw=APP._renderMonthlyScheduleModal;
+      if(!token)return;
+      let changes;
+      try{changes=scheduleChanges(ym,APP.monthlyScheduleDraft,APP.scheduleBaseline);}
+      catch(e){toast(e.message);return;}
+      if(!changes.length)return;
+      programmeBusy=true;draw();
+      try{
+        const response=await fetch('/api/programmes/changes',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(20000),
+          headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({changes})});
+        const data=await response.json().catch(()=>null);
+        if(programmeToken!==token||localStorage.getItem('bace_token')!==token)return;
+        if(!response.ok||!programmePayloadValid(data)){
+          toast(response.status===409?'Another device changed this schedule. Reopen Schedule to load the latest version.':
+            (data?.message||'Save not confirmed. Your changes are still in this popup.'));return;
+        }
+        installProgrammeEntries(data.entries,false);
+        if(APP._renderMonthlyScheduleModal===draw&&APP.scheduleModalActive?.()){
+          rememberScheduleRecovery(ym);
+          captureSchedule(ym);APP.scheduleDirty=false;APP.monthlyScheduleSaved=true;
+        }
+        toast('Schedule saved.');
+      }catch{
+        if(programmeToken===token)toast('Save not confirmed. Your changes are still in this popup.');
+      }finally{
+        programmeBusy=false;if(APP._renderMonthlyScheduleModal===draw&&APP.scheduleModalActive?.())draw();
+      }
     }
     function openMonthlyScheduleModal(targetYm) {
       const ym = targetYm || APP.monthlyScheduleMonth || getCurrentDressingMonth();
@@ -40705,8 +40754,10 @@ label {
       const weeks = getMonthWeeks(ym);
       const allBatches = DB.batches || [];
       const coreBatches = getScheduleCoreBatches();
-      const monthData = getMonthlyScheduleMonthData(ym);
-      APP.monthlyScheduleDraft = structuredClone(monthData);
+      prepareProgrammeSession();
+      captureSchedule(ym);
+      APP.scheduleReady=false;
+      APP.scheduleDirty=false;
       APP.monthlyScheduleOpenWeek = 0;
       APP.msEditingSession = null;
 
@@ -40714,7 +40765,8 @@ label {
         const draft = APP.monthlyScheduleDraft;
         const openW = APP.monthlyScheduleOpenWeek;
         const ed = APP.msEditingSession;
-        const canEditMs = canManageMonthlySchedule();
+        const canEditMs = APP.scheduleReady && !programmeBusy && canManageMonthlySchedule();
+        const recoverable = canEditMs && !ed && !APP.scheduleDirty ? scheduleRecovery(ym).length : 0;
 
         const weeksHtml = weeks.map(w => {
           const savedSessions = (draft[w.idx] || (draft[w.idx] = [])).filter(s => s && (s.saved || (s.batchIds || []).length > 1 || s.noClass));
@@ -40860,10 +40912,11 @@ label {
               <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
             </div>
             <div class="modal-b" style="padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
-              ${weeksHtml}
+              ${recoverable ? '<button type="button" class="btn sm" data-act="ms-recover-local">Review '+recoverable+' unsynced class(es) from this device</button>' : ''}
+              ${APP.scheduleReady || Object.values(draft).some(rows=>rows.length) ? weeksHtml : ''}
             </div>
             <div class="modal-f" style="padding:12px 14px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--line);flex-shrink:0">
-              ${(APP.monthlyScheduleSaved || !canEditMs) ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:6px;${!canEditMs ? 'flex:1;justify-content:center' : ''}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
+              ${(APP.scheduleReady && !APP.scheduleDirty && !programmeBusy) ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:6px;${!canEditMs ? 'flex:1;justify-content:center' : ''}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
               ${canEditMs ? `<button type="button" class="btn pri sm" data-act="ms-save" style="flex:1;justify-content:center">💾 Save</button>` : ''}
             </div>
           </div>
@@ -40871,7 +40924,15 @@ label {
         render();
       };
       APP._renderMonthlyScheduleModal = renderModal;
+      APP.scheduleModalActive=()=>APP.modal==='custom' && APP.customModalHtml?.includes('data-act="ms-change-month"') &&
+        APP._renderMonthlyScheduleModal===renderModal;
+      APP.refreshScheduleModal=()=>{
+        if(!APP.scheduleModalActive()||APP.scheduleDirty||APP.msEditingSession||programmeBusy)return;
+        captureSchedule(ym);APP.scheduleReady=true;renderModal();
+      };
       renderModal();
+      void loadSharedProgrammes(true).then(ok=>{if(ok&&APP._renderMonthlyScheduleModal===renderModal&&!APP.scheduleReady)APP.refreshScheduleModal();});
+
     }
 
     function generateMonthlyScheduleCanvas(ym) {
@@ -42063,6 +42124,7 @@ label {
     // Programmes, recurring templates and linked assignments are committed together.
     let programmeToken = null, programmeState = 'idle', programmeRead = null, programmeBusy = false, programmeCapture = null;
     let programmeVersions = new Map(), programmeTouched = 0;
+    const scheduleCancelled=new Map(),scheduleEditable=new Map();
     const programmeActions = new Set(['save-calendar-program','save-assign','complete-self','save-performer',
       'accept-assign','decline-assign','unassign','assign-one','assign-custom-devotee','assign-from-sel',
       'save-act-need','complete-activity','save-edited-activity','delete-activity','save-act-prasadam',
@@ -42073,23 +42135,26 @@ label {
       const token = APP.user ? localStorage.getItem('bace_token') : null;
       if (token !== programmeToken) {
         programmeToken = token; programmeState = 'idle'; programmeRead = null; programmeTouched = 0;
-        programmeVersions = new Map(); DB.activities = []; DB.assignments = []; DB.templates = [];
+        programmeVersions = new Map(); scheduleCancelled.clear(); scheduleEditable.clear(); APP.scheduleReady=false;
+        DB.activities = []; DB.assignments = []; DB.templates = [];
       }
       return token;
     }
     function installProgrammeEntries(entries, replace) {
       const records = new Map(entries.map(x=>[x.id,x]));
-      if(replace) programmeVersions = new Map();
+      if(replace) {programmeVersions = new Map(); scheduleCancelled.clear(); scheduleEditable.clear();}
       DB.activities = (replace ? [] : DB.activities.filter(a=>!records.has(a.id)));
       DB.templates = (replace ? [] : DB.templates.filter(a=>!records.has(a.id)));
       DB.assignments = (replace ? [] : DB.assignments.filter(a=>!records.has(a.activity)));
       for(const x of entries) {
+        scheduleCancelled.delete(x.id); scheduleEditable.delete(x.id);
         if(x.removed) { programmeVersions.delete(x.id); continue; }
         programmeVersions.set(x.id,x.revision);
-        (x.record.kind === 'template' ? DB.templates : DB.activities).push(x.record);
+        if(x.id.startsWith('ms_'))scheduleEditable.set(x.id,x.canEdit===true);
+        if(x.record.schedule?.noClass)scheduleCancelled.set(x.id,x.record);
+        else (x.record.kind === 'template' ? DB.templates : DB.activities).push(x.record);
         DB.assignments.push(...x.assignments);
       }
-      syncMonthlyScheduleToActivities();
       DB.activities.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
       DB.templates.sort((a,b)=>a.id.localeCompare(b.id));
     }
@@ -42116,6 +42181,7 @@ label {
           redraw=programmeState!=='ready'||data.entries.length!==programmeVersions.size||data.entries.some(e=>programmeVersions.get(e.id)!==e.revision);
           if(redraw)installProgrammeEntries(data.entries,true);
           programmeState='ready';programmeTouched=Date.now();
+          if(APP.scheduleModalActive?.() && (redraw || !APP.scheduleReady)) APP.refreshScheduleModal?.();
           return true;
         } catch {
           if(programmeToken===token){redraw=programmeState!=='error';programmeState='error';}
@@ -50877,6 +50943,7 @@ label {
         }
         case 'ms-ed-delete': stop(); {
           const ed = APP.msEditingSession; if (!ed || !ed.id) break;
+          APP.scheduleDirty=true;
           APP.monthlyScheduleDraft[ed.w] = (APP.monthlyScheduleDraft[ed.w] || []).filter(x => x.id !== ed.id);
           APP.msEditingSession = null;
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
@@ -50892,6 +50959,7 @@ label {
             return rem.length ? { ...s, batchIds: rem } : null;
           }).filter(Boolean);
           cleaned.push({
+            localRecoveryKey: ed.localRecoveryKey,
             id: ed.id || `${ed.isCombined ? 'comb' : 's'}_${ed.w}_${Date.now()}`,
             batchIds: [...ed.batchIds],
             saved: true,
@@ -50902,51 +50970,24 @@ label {
             topic: ed.topic,
             speaker: ed.speaker
           });
+          APP.scheduleDirty=true;
           APP.monthlyScheduleDraft[ed.w] = cleaned;
           APP.msEditingSession = null;
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
-        case 'ms-save': stop(); {
-          if (!canManageMonthlySchedule()) { toast('View only', '🔒'); break; }
-          const ym = APP.monthlyScheduleMonth || getCurrentDressingMonth();
-          const store = getMonthlyScheduleStore();
-          store[ym] = structuredClone(APP.monthlyScheduleDraft || {});
-          saveMonthlyScheduleStore(store);
-
-          // Sync to local DB.activities immediately & persist to MongoDB via /api/programmes/changes
-          const prevMs = new Map((DB.activities || []).filter(a => String(a.id || '').startsWith(`ms_${ym}_`)).map(a => [a.id, a]));
-          syncMonthlyScheduleToActivities();
-          const nextMs = new Map((DB.activities || []).filter(a => String(a.id || '').startsWith(`ms_${ym}_`)).map(a => [a.id, a]));
-          const changes = [];
-          for (const [id, rec] of nextMs) {
-            changes.push({
-              id, kind: 'activity', revision: programmeVersions.get(id) || 0,
-              record: { ...rec, kind: 'activity', batch: batch(rec.batch)?._id || rec.batch },
-              assignments: []
-            });
+        case 'ms-recover-local': stop(); {
+          if(!APP.scheduleReady||programmeBusy||!canManageMonthlySchedule())break;
+          for(const [w,s] of scheduleRecovery(APP.monthlyScheduleMonth)){
+            (APP.monthlyScheduleDraft[w] ||= []).push(s);
+            APP.scheduleDirty=true;
+            APP.monthlyScheduleOpenWeek=w;
           }
-          for (const [id] of prevMs) {
-            if (!nextMs.has(id) && programmeVersions.has(id)) {
-              changes.push({ id, kind: 'activity', remove: true, revision: programmeVersions.get(id) || 0 });
-            }
-          }
-          const token = prepareProgrammeSession();
-          if (token && changes.length) {
-            fetch('/api/programmes/changes', {
-              method: 'POST', cache: 'no-store',
-              headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ changes })
-            }).then(r => r.json().catch(() => null)).then(d => {
-              if (d && programmePayloadValid(d)) { installProgrammeEntries(d.entries, false); render(); }
-            }).catch(() => {});
-          }
-
-          APP.monthlyScheduleSaved = true;
-          toast('Monthly schedule saved to Calendar & MongoDB', '📅');
-          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          APP._renderMonthlyScheduleModal?.();
+          if(APP.scheduleDirty)toast('Review the recovered classes, then tap Save.');
           break;
         }
+        case 'ms-save': stop(); void saveSharedMonthlySchedule(); break;
         case 'share-monthly-schedule-photo': stop(); {
           openShareMonthlyScheduleModal(APP.monthlyScheduleMonth);
           break;
@@ -53287,7 +53328,6 @@ label {
     });
     loadDepartmentsFromStorage();
     loadBatchesFromStorage();
-    syncMonthlyScheduleToActivities();
     loadSopsFromStorage();
     loadDevoteesFromStorage();
     loadPreachingFilters();
@@ -53543,12 +53583,12 @@ label {
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend(true);
       if (!document.hidden && APP.route === '#/sops') void loadSharedSops();
       if (!document.hidden && !APP.modal && reportRoutes()) void loadSharedReports();
-      if (!document.hidden && !APP.modal && programmeScreen()) void loadSharedProgrammes(true);
+      if (!document.hidden && (!APP.modal || APP.scheduleModalActive?.()) && programmeScreen()) void loadSharedProgrammes(true);
     });
     setInterval(() => {
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
     }, 60000);
-    setInterval(() => { if (!document.hidden && !APP.modal && programmeScreen()) void loadSharedProgrammes(); }, 60000);
+    setInterval(() => { if (!document.hidden && (!APP.modal || APP.scheduleModalActive?.()) && programmeScreen()) void loadSharedProgrammes(); }, 60000);
     loadBatchesFromBackend();
     loadRostersFromBackend();
     loadNotificationsFromBackend();

@@ -4,11 +4,12 @@ const { protect } = require('../middleware/auth');
 const { Department, Batch } = require('../models');
 const router = express.Router();
 const schema = new mongoose.Schema({
-  _id: String, revision: Number, creator: String, dept: String, batch: String, archived: Boolean,
+  _id: String, revision: Number, creator: String, dept: String, batch: String, archived: Boolean, scheduleSlot: String,
   record: mongoose.Schema.Types.Mixed, assignments: [mongoose.Schema.Types.Mixed]
 }, { timestamps: true });
 schema.index({ archived: 1, dept: 1 });
 schema.index({ archived: 1, batch: 1 });
+schema.index({scheduleSlot:1},{unique:true,partialFilterExpression:{archived:false,scheduleSlot:{$type:'string'}}});
 schema.index({ archived: 1, creator: 1 });
 schema.index({ archived: 1, 'assignments.devotee': 1 });
 const Entry = mongoose.models.SharedProgramme || mongoose.model('SharedProgramme', schema);
@@ -65,6 +66,11 @@ function recordFor(data,id,kind){
     budget:{allocated:amount(data.budget?.allocated),spent:amount(data.budget?.spent)},skills:[]});
   if(data.actionItems && (!Array.isArray(data.actionItems) || data.actionItems.length>250)) throw failure(400,'Too many action items.');
   r.actionItems=(data.actionItems||[]).map(x=>({t:text(x?.t,1000),done:x?.done===true}));
+  if(data.schedule != null){
+    if(!/^ms_\d{4}-\d{2}_[1-6]_/.test(id)||kind!=='activity'||r.type!=='Class'||!r.batch||!idOK(data.schedule.group))
+      throw failure(400,'Invalid schedule class.');
+    r.schedule={group:data.schedule.group,noClass:data.schedule.noClass===true,reason:text(data.schedule.reason,150),topic:text(data.schedule.topic,260)};
+  }
   return r;
 }
 function assignmentsFor(raw,id){
@@ -101,6 +107,7 @@ function publicView(d,p){
   if(full)return {id:d._id,revision:d.revision,record:r,assignments:d.assignments,canEdit:true};
   const own=d.assignments.filter(a=>p.who.has(a.devotee));
   const summary = Object.fromEntries(['id','kind','type','name','title','cat','date','endDate','start','end','location','status','dept','batch','recurrence','due','need','vols','expected'].map(k=>[k,r[k]]));
+  if(d._id.startsWith('ms_') && r.type==='Class') { summary.responsible=r.responsible; if(r.schedule) summary.schedule=r.schedule; }
   return {id:d._id,revision:d.revision,record:{...summary,desc:'',priority:'Medium',actionItems:[],skills:[],budget:{allocated:0,spent:0}},assignments:own,canEdit:false};
 }
 function listQuery(p){
@@ -151,9 +158,11 @@ router.post('/changes',async(req,res,next)=>{
         }
         const record=recordFor(x.record,x.id,x.kind);
         const assignments=assignmentsFor(x.assignments,x.id);
+        if(old?.record.schedule && !record.schedule && record.type==='Class') record.schedule=old.record.schedule;
         const scope=await readScope(record,session);
+        const scheduleSlot=record.schedule ? x.id.match(/^ms_\d{4}-\d{2}_[1-6]_/)[0]+scope.batch : null;
         const creator=old?.creator||p.userId;
-        let update={...scope,creator,record,assignments,archived:false};
+        let update={...scope,creator,record,assignments,archived:false,scheduleSlot};
         if((old && !p.canManage(old)) || !p.canManage(update)){
           if(!old||x.kind!=='activity'||old.record.kind!=='activity'||old.dept!==scope.dept||old.batch!==scope.batch)
             throw failure(403,'You cannot change this activity.');
