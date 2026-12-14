@@ -20346,17 +20346,21 @@
       }
 
       .btn.sm {
-        min-height: 38px !important;
-        padding: 6px 13px !important;
-        font-size: 13.5px !important;
+        min-height: 40px !important;
+        padding: 7px 14px !important;
+        font-size: 14px !important;
         border-radius: 10px !important;
       }
 
       .btn.xs {
-        min-height: 30px !important;
-        padding: 3px 9px !important;
-        font-size: 12px !important;
+        min-height: 34px !important;
+        padding: 4px 10px !important;
+        font-size: 13px !important;
         border-radius: 8px !important;
+      }
+
+      .tiny {
+        font-size: 12.5px !important;
       }
     }
 
@@ -20941,12 +20945,16 @@
         width: auto !important;
         min-width: 0 !important;
         flex: 0 0 auto !important;
-        padding: 4px 10px !important;
-        font-size: 11.5px !important;
-        min-height: 28px !important;
-        height: 28px !important;
-        border-radius: 8px !important;
+        padding: 6px 13px !important;
+        font-size: 13.5px !important;
+        min-height: 38px !important;
+        height: 38px !important;
+        border-radius: 10px !important;
         white-space: nowrap !important;
+      }
+      .page-head.has-dash-actions.page-head-inline .actions .btn.icon-only {
+        width: 38px !important;
+        padding: 0 !important;
       }
 
       /* Remove empty space above page main title throughout the website */
@@ -40520,28 +40528,35 @@ label {
       }
       return null;
     }
+    function getDayShortFromIso(isoStr) {
+      if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return '—';
+      const [y, m, d] = isoStr.split('-').map(Number);
+      return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d).getDay()];
+    }
     function getMonthlyScheduleMonthData(ym) {
       const store = getMonthlyScheduleStore();
       const weeks = getMonthWeeks(ym);
       const batches = DB.batches || [];
-      if (!store[ym]) {
+      if (!store[ym] || !Array.isArray(store[ym][1])) {
         const initWeeks = {};
         weeks.forEach(w => {
-          initWeeks[w.idx] = {};
+          const arr = [];
           batches.forEach(b => {
             const dt = getBatchDateInWeek(b, w);
             if (dt) {
-              initWeeks[w.idx][b.id] = {
-                selected: true,
+              arr.push({
+                id: `s_${w.idx}_${b.id}`,
+                batchIds: [b.id],
                 noClass: false,
                 reason: 'Festival',
                 date: dt,
                 time: b.time || '7:00 pm',
                 topic: '',
                 speaker: nameOf(b.coordinator) !== 'Unassigned' ? nameOf(b.coordinator) : ''
-              };
+              });
             }
           });
+          initWeeks[w.idx] = arr;
         });
         store[ym] = initWeeks;
       }
@@ -40555,59 +40570,90 @@ label {
       const batches = DB.batches || [];
       const monthData = getMonthlyScheduleMonthData(ym);
       APP.monthlyScheduleDraft = structuredClone(monthData);
-      if (!APP.monthlyScheduleOpenWeek) APP.monthlyScheduleOpenWeek = 1;
+      APP.monthlyScheduleOpenWeek = 0;
+      APP.msEditingSession = null;
 
       const renderModal = () => {
         const draft = APP.monthlyScheduleDraft;
         const openW = APP.monthlyScheduleOpenWeek;
+        const ed = APP.msEditingSession;
+
         const weeksHtml = weeks.map(w => {
-          const wData = draft[w.idx] || (draft[w.idx] = {});
-          const selectedBatches = batches.filter(b => wData[b.id]?.selected);
+          const sessions = draft[w.idx] || (draft[w.idx] = []);
           const isOpen = openW === w.idx;
+          const isEditingThisWeek = ed && ed.w === w.idx;
+
+          const editorHtml = isEditingThisWeek ? `
+            <div style="border:1.5px solid var(--accent);border-radius:12px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:13px;font-weight:800;color:var(--ink)">Select Batches</span>
+                <button type="button" class="chip ${ed.noClass ? 'on' : ''}" data-act="ms-ed-noclass" style="font-size:12.5px;padding:4px 10px;${ed.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${batches.map(b => {
+                  const on = ed.batchIds.includes(b.id);
+                  return `<button type="button" class="chip ${on ? 'on' : ''}" data-act="ms-ed-batch" data-b="${b.id}" style="font-size:12.5px;padding:6px 11px">${on ? '✓ ' : ''}${esc(b.name)}</button>`;
+                }).join('')}
+              </div>
+              ${ed.noClass ? `
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  ${[['Festival', '🪔 Festival'], ['Exams', '📝 Exams'], ['Other', '⏸️ Other']].map(([rk, rl]) => `
+                    <button type="button" class="chip ${ed.reason === rk ? 'on' : ''}" data-act="ms-ed-reason" data-r="${rk}" style="font-size:13px;padding:6px 12px">${rl}</button>
+                  `).join('')}
+                </div>
+              ` : `
+                <div style="display:grid;grid-template-columns:minmax(0,1.25fr) 56px minmax(0,0.9fr);gap:6px;align-items:center">
+                  <input type="date" value="${esc(ed.date)}" data-act="ms-ed-input" data-f="date" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 9px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+                  <div id="ms-ed-day-box" style="text-align:center;padding:8px 4px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;font-weight:800;color:var(--indigo);background:var(--paper-2)">${getDayShortFromIso(ed.date)}</div>
+                  <input type="text" value="${esc(ed.time)}" placeholder="⏰ Time" data-act="ms-ed-input" data-f="time" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 9px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+                </div>
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px">
+                  <input type="text" value="${esc(ed.topic || '')}" placeholder="📖 Topic" data-act="ms-ed-input" data-f="topic" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+                  <input type="text" value="${esc(ed.speaker || '')}" placeholder="🎙️ Speaker" data-act="ms-ed-input" data-f="speaker" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+                </div>
+              `}
+              <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:2px">
+                ${ed.id ? `<button type="button" class="btn sm" data-act="ms-ed-delete" style="color:var(--danger);border-color:var(--danger-soft)">🗑️</button>` : ''}
+                <button type="button" class="btn sm" data-act="ms-ed-cancel">Cancel</button>
+                <button type="button" class="btn pri sm" data-act="ms-ed-apply" style="flex:1;justify-content:center">✓ Apply</button>
+              </div>
+            </div>
+          ` : '';
+
+          const listHtml = sessions.map(s => {
+            const bNames = (s.batchIds || []).map(bid => batch(bid)?.name).filter(Boolean);
+            if (!bNames.length) return '';
+            const isCombined = bNames.length > 1;
+            return `
+              <div data-act="ms-edit-session" data-w="${w.idx}" data-id="${esc(s.id)}" style="border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:var(--paper-2);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px">
+                <div style="min-width:0;flex:1">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <b style="font-size:13.5px;color:var(--ink)">${esc(bNames.join(' + '))}</b>
+                    ${isCombined ? `<span class="badge b-indigo" style="font-size:10.5px;padding:1px 7px">Combined</span>` : ''}
+                  </div>
+                  <div style="font-size:12.5px;color:${s.noClass ? 'var(--danger)' : 'var(--ink-3)'};margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                    ${s.noClass ? `🚫 ${esc(s.reason || 'Off')}` : `📅 ${fmtD(s.date)} (${getDayShortFromIso(s.date)}) · ${esc(s.time || '')}${s.topic ? ' · ' + esc(s.topic) : ''}`}
+                  </div>
+                </div>
+                <span style="font-size:15px;color:var(--ink-3);flex-shrink:0">✏️</span>
+              </div>
+            `;
+          }).join('');
+
           return `
             <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);flex-shrink:0">
-              <div data-act="ms-toggle-week" data-w="${w.idx}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;cursor:pointer;background:var(--surface-2);user-select:none">
-                <span style="font-weight:800;font-size:13px;color:var(--ink)">${esc(w.label)}</span>
-                <div style="display:flex;align-items:center;gap:6px">
-                  <span style="min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${selectedBatches.length}</span>
-                  <span style="font-size:11px;color:var(--ink-3)">${isOpen ? '▴' : '▾'}</span>
+              <div data-act="ms-toggle-week" data-w="${w.idx}" style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;cursor:pointer;background:var(--surface-2);user-select:none">
+                <span style="font-weight:800;font-size:14.5px;color:var(--ink)">${esc(w.label)}</span>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span style="min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${sessions.length}</span>
+                  <span style="font-size:13px;color:var(--ink-3)">${isOpen ? '▴' : '▾'}</span>
                 </div>
               </div>
               ${isOpen ? `
-                <div style="padding:10px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line-2)">
-                  <div style="display:flex;gap:5px;flex-wrap:wrap">
-                    ${batches.map(b => {
-                      const on = !!wData[b.id]?.selected;
-                      return `<button type="button" class="chip ${on ? 'on' : ''}" data-act="ms-toggle-batch" data-w="${w.idx}" data-b="${b.id}" style="font-size:11px;padding:4px 9px">${on ? '✓ ' : ''}${esc(b.name)}</button>`;
-                    }).join('')}
-                  </div>
-                  ${selectedBatches.map(b => {
-                    const row = wData[b.id];
-                    return `
-                      <div style="border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--paper-2);display:flex;flex-direction:column;gap:7px">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                          <b style="font-size:12.5px;color:var(--ink)">${esc(b.name)}</b>
-                          <button type="button" class="chip ${row.noClass ? 'on' : ''}" data-act="ms-toggle-noclass" data-w="${w.idx}" data-b="${b.id}" style="font-size:10.5px;padding:2px 8px;${row.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
-                        </div>
-                        ${row.noClass ? `
-                          <div style="display:flex;gap:6px;flex-wrap:wrap">
-                            ${[['Festival', '🪔 Festival'], ['Exams', '📝 Exams'], ['Other', '⏸️ Other']].map(([rk, rl]) => `
-                              <button type="button" class="chip ${row.reason === rk ? 'on' : ''}" data-act="ms-set-reason" data-w="${w.idx}" data-b="${b.id}" data-r="${rk}" style="font-size:11px;padding:3px 9px">${rl}</button>
-                            `).join('')}
-                          </div>
-                        ` : `
-                          <div style="display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:6px">
-                            <input type="date" value="${esc(row.date)}" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="date" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
-                            <input type="text" value="${esc(row.time)}" placeholder="⏰ Time" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="time" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
-                          </div>
-                          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px">
-                            <input type="text" value="${esc(row.topic || '')}" placeholder="📖 Topic" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="topic" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
-                            <input type="text" value="${esc(row.speaker || '')}" placeholder="🎙️ Speaker" data-act="ms-input" data-w="${w.idx}" data-b="${b.id}" data-f="speaker" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;background:var(--surface)">
-                          </div>
-                        `}
-                      </div>
-                    `;
-                  }).join('')}
+                <div style="padding:12px;display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line-2)">
+                  ${editorHtml}
+                  ${listHtml || (!isEditingThisWeek ? `<div style="text-align:center;padding:10px;color:var(--ink-3);font-size:13px">No sessions</div>` : '')}
+                  ${!isEditingThisWeek ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Add / Combined Session</button>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -40617,18 +40663,18 @@ label {
         APP.modal = 'custom';
         APP.customModalHtml = `
           <div class="modal" data-stop="1" style="max-width:520px;width:95%;max-height:90vh;display:flex;flex-direction:column">
-            <div class="modal-h" style="padding:12px 16px;gap:8px">
-              <h3 style="margin:0;font-size:15.5px;flex:1">📅 Schedule</h3>
-              <select class="sel sm" data-act="ms-change-month" style="font-size:12px;padding:4px 8px;border-radius:8px">
+            <div class="modal-h" style="padding:13px 16px;gap:8px">
+              <h3 style="margin:0;font-size:16.5px;flex:1">📅 Schedule</h3>
+              <select class="sel sm" data-act="ms-change-month" style="font-size:13.5px;padding:6px 10px;border-radius:9px">
                 ${months.map(m => `<option value="${m}" ${ym === m ? 'selected' : ''}>${formatDressingMonthLabel(m)}</option>`).join('')}
               </select>
               <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
             </div>
-            <div class="modal-b" style="padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
+            <div class="modal-b" style="padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
               ${weeksHtml}
             </div>
-            <div class="modal-f" style="padding:10px 14px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--line);flex-shrink:0">
-              ${APP.monthlyScheduleSaved ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:5px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
+            <div class="modal-f" style="padding:12px 14px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--line);flex-shrink:0">
+              ${APP.monthlyScheduleSaved ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
               <button type="button" class="btn pri sm" data-act="ms-save" style="flex:1;justify-content:center">💾 Save</button>
             </div>
           </div>
@@ -40643,23 +40689,23 @@ label {
       const targetYm = ym || APP.monthlyScheduleMonth || getCurrentDressingMonth();
       const weeks = getMonthWeeks(targetYm);
       const data = getMonthlyScheduleMonthData(targetYm);
-      const batches = DB.batches || [];
       const rows = [];
       weeks.forEach(w => {
-        const wData = data[w.idx] || {};
-        batches.forEach(b => {
-          const item = wData[b.id];
-          if (item && item.selected) {
-            rows.push({
-              week: `W${w.idx}`,
-              date: item.noClass ? '—' : fmtD(item.date),
-              time: item.noClass ? '—' : (item.time || ''),
-              batch: b.name,
-              topic: item.noClass ? `🚫 No Class (${item.reason || 'Off'})` : (item.topic || 'Regular Session'),
-              speaker: item.noClass ? '—' : (item.speaker || nameOf(b.coordinator)),
-              noClass: !!item.noClass
-            });
-          }
+        const sessions = Array.isArray(data[w.idx]) ? data[w.idx] : [];
+        sessions.forEach(s => {
+          const bObjs = (s.batchIds || []).map(id => batch(id)).filter(Boolean);
+          if (!bObjs.length) return;
+          const bName = bObjs.map(b => b.name).join(' + ');
+          const defSpeaker = bObjs.length === 1 ? nameOf(bObjs[0].coordinator) : 'Combined';
+          rows.push({
+            week: `W${w.idx}`,
+            date: s.noClass ? '—' : `${fmtD(s.date)} (${getDayShortFromIso(s.date)})`,
+            time: s.noClass ? '—' : (s.time || ''),
+            batch: bName,
+            topic: s.noClass ? `🚫 No Class (${s.reason || 'Off'})` : (s.topic || 'Regular Session'),
+            speaker: s.noClass ? '—' : (s.speaker || defSpeaker),
+            noClass: !!s.noClass
+          });
         });
       });
 
@@ -40841,9 +40887,9 @@ label {
     </a>`;
       }
       return head('📖 BACE Preaching', 'Batch Hub', '',
-        `<div style="display:flex;align-items:center;gap:6px">
+        `<div style="display:flex;align-items:center;gap:8px">
           <button type="button" class="btn sm" data-act="open-monthly-schedule" title="Monthly Schedule">📅 Schedule</button>
-          <button type="button" class="btn pri sm icon-only" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="height:32px;width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+          <button type="button" class="btn pri sm icon-only" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
         </div>`, 'lg-page-head has-dash-actions page-head-inline') +
         `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;padding:0 2px">
     <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.4px;display:flex;align-items:center;gap:6px">
@@ -50479,47 +50525,99 @@ label {
         case 'ms-toggle-week': stop(); {
           const w = Number(t.dataset.w);
           APP.monthlyScheduleOpenWeek = (APP.monthlyScheduleOpenWeek === w) ? 0 : w;
+          APP.msEditingSession = null;
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
-        case 'ms-toggle-batch': stop(); {
-          const w = Number(t.dataset.w), bId = t.dataset.b;
-          const weeks = getMonthWeeks(APP.monthlyScheduleMonth);
-          const wObj = weeks.find(x => x.idx === w);
-          const bObj = batch(bId);
-          const wData = APP.monthlyScheduleDraft[w] || (APP.monthlyScheduleDraft[w] = {});
-          const cur = wData[bId];
-          if (cur && cur.selected) {
-            cur.selected = false;
+        case 'ms-new-session': stop(); {
+          const w = Number(t.dataset.w);
+          const wObj = getMonthWeeks(APP.monthlyScheduleMonth).find(x => x.idx === w);
+          APP.msEditingSession = {
+            w, id: '', batchIds: [], noClass: false, reason: 'Festival',
+            date: wObj?.start || iso(TODAY), time: '7:00 pm', topic: '', speaker: ''
+          };
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          break;
+        }
+        case 'ms-edit-session': stop(); {
+          const w = Number(t.dataset.w), sid = t.dataset.id;
+          const s = (APP.monthlyScheduleDraft?.[w] || []).find(x => x.id === sid);
+          if (s) {
+            APP.msEditingSession = { w, ...structuredClone(s) };
+            if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          }
+          break;
+        }
+        case 'ms-ed-batch': stop(); {
+          const ed = APP.msEditingSession; if (!ed) break;
+          const bId = t.dataset.b;
+          const idx = ed.batchIds.indexOf(bId);
+          if (idx >= 0) {
+            ed.batchIds.splice(idx, 1);
           } else {
-            const dt = (wObj && bObj) ? (getBatchDateInWeek(bObj, wObj) || wObj.start) : iso(TODAY);
-            wData[bId] = {
-              selected: true, noClass: false, reason: 'Festival',
-              date: cur?.date || dt, time: cur?.time || bObj?.time || '7:00 pm',
-              topic: cur?.topic || '', speaker: cur?.speaker || (bObj ? nameOf(bObj.coordinator) : '')
-            };
+            ed.batchIds.push(bId);
+            if (ed.batchIds.length === 1 && !ed.id) {
+              const bObj = batch(bId);
+              const wObj = getMonthWeeks(APP.monthlyScheduleMonth).find(x => x.idx === ed.w);
+              if (bObj && wObj) {
+                ed.date = getBatchDateInWeek(bObj, wObj) || wObj.start;
+                ed.time = bObj.time || ed.time;
+                if (!ed.speaker && nameOf(bObj.coordinator) !== 'Unassigned') ed.speaker = nameOf(bObj.coordinator);
+              }
+            }
           }
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
-        case 'ms-toggle-noclass': stop(); {
-          const w = Number(t.dataset.w), bId = t.dataset.b;
-          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
-          if (row) { row.noClass = !row.noClass; if (!row.reason) row.reason = 'Festival'; }
+        case 'ms-ed-noclass': stop(); {
+          if (APP.msEditingSession) {
+            APP.msEditingSession.noClass = !APP.msEditingSession.noClass;
+            if (!APP.msEditingSession.reason) APP.msEditingSession.reason = 'Festival';
+            if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          }
+          break;
+        }
+        case 'ms-ed-reason': stop(); {
+          if (APP.msEditingSession) {
+            APP.msEditingSession.reason = t.dataset.r || 'Festival';
+            if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          }
+          break;
+        }
+        case 'ms-ed-cancel': stop(); {
+          APP.msEditingSession = null;
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
-        case 'ms-set-reason': stop(); {
-          const w = Number(t.dataset.w), bId = t.dataset.b;
-          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
-          if (row) row.reason = t.dataset.r || 'Festival';
+        case 'ms-ed-delete': stop(); {
+          const ed = APP.msEditingSession; if (!ed || !ed.id) break;
+          APP.monthlyScheduleDraft[ed.w] = (APP.monthlyScheduleDraft[ed.w] || []).filter(x => x.id !== ed.id);
+          APP.msEditingSession = null;
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
-        case 'ms-input': {
-          const w = Number(t.dataset.w), bId = t.dataset.b, f = t.dataset.f;
-          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
-          if (row && f) row[f] = t.value;
+        case 'ms-ed-apply': stop(); {
+          const ed = APP.msEditingSession; if (!ed) break;
+          if (!ed.batchIds.length) { toast('Select at least 1 batch', '⚠️'); break; }
+          const wArr = APP.monthlyScheduleDraft[ed.w] || (APP.monthlyScheduleDraft[ed.w] = []);
+          const cleaned = wArr.map(s => {
+            if (ed.id && s.id === ed.id) return null;
+            const rem = (s.batchIds || []).filter(bid => !ed.batchIds.includes(bid));
+            return rem.length ? { ...s, batchIds: rem } : null;
+          }).filter(Boolean);
+          cleaned.push({
+            id: ed.id || `s_${ed.w}_${Date.now()}`,
+            batchIds: [...ed.batchIds],
+            noClass: !!ed.noClass,
+            reason: ed.reason || 'Festival',
+            date: ed.date,
+            time: ed.time,
+            topic: ed.topic,
+            speaker: ed.speaker
+          });
+          APP.monthlyScheduleDraft[ed.w] = cleaned;
+          APP.msEditingSession = null;
+          if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
         case 'ms-save': stop(); {
@@ -50528,26 +50626,23 @@ label {
           store[ym] = structuredClone(APP.monthlyScheduleDraft || {});
           saveMonthlyScheduleStore(store);
 
-          // Sync active sessions into DB.activities for Calendar & Next Class
           const weeks = getMonthWeeks(ym);
           weeks.forEach(w => {
-            const wData = store[ym][w.idx] || {};
-            Object.entries(wData).forEach(([bId, row]) => {
-              const msId = `ms_${ym}_${w.idx}_${bId}`;
-              const idx = DB.activities.findIndex(a => a.id === msId);
-              if (row && row.selected && !row.noClass && row.date) {
-                const bObj = batch(bId);
-                const actObj = {
-                  id: msId, type: 'Class', batch: bId, date: row.date,
-                  start: row.time || bObj?.time || '7:00 pm', end: '',
-                  name: (row.topic || '').trim() || `${bObj?.name || 'Batch'} Class`,
-                  responsible: row.speaker || (bObj ? nameOf(bObj.coordinator) : ''),
-                  location: 'BACE', status: row.date < iso(TODAY) ? 'Completed' : 'Scheduled'
-                };
-                if (idx >= 0) DB.activities[idx] = { ...DB.activities[idx], ...actObj };
-                else DB.activities.push(actObj);
-              } else if (idx >= 0) {
-                DB.activities.splice(idx, 1);
+            DB.activities = (DB.activities || []).filter(a => !String(a.id || '').startsWith(`ms_${ym}_${w.idx}_`));
+            const sessions = Array.isArray(store[ym][w.idx]) ? store[ym][w.idx] : [];
+            sessions.forEach(s => {
+              if (!s.noClass && s.date) {
+                (s.batchIds || []).forEach(bId => {
+                  const bObj = batch(bId);
+                  DB.activities.push({
+                    id: `ms_${ym}_${w.idx}_${bId}`,
+                    type: 'Class', cat: 'Classes', batch: bId, date: s.date,
+                    start: s.time || bObj?.time || '7:00 pm', end: '',
+                    name: (s.topic || '').trim() || `${bObj?.name || 'Batch'} Class`,
+                    responsible: s.speaker || (bObj ? nameOf(bObj.coordinator) : ''),
+                    location: 'BACE', status: s.date < iso(TODAY) ? 'Completed' : 'Scheduled'
+                  });
+                });
               }
             });
           });
@@ -52474,10 +52569,14 @@ label {
       const a = t.dataset.act;
       const action = () => { switch (a) {
         case 'ms-change-month': { APP.monthlyScheduleSaved = false; openMonthlyScheduleModal(t.value); break }
-        case 'ms-input': {
-          const w = Number(t.dataset.w), bId = t.dataset.b, f = t.dataset.f;
-          const row = APP.monthlyScheduleDraft?.[w]?.[bId];
-          if (row && f) row[f] = t.value;
+        case 'ms-ed-input': {
+          if (APP.msEditingSession && t.dataset.f) {
+            APP.msEditingSession[t.dataset.f] = t.value;
+            if (t.dataset.f === 'date') {
+              const box = document.getElementById('ms-ed-day-box');
+              if (box) box.textContent = getDayShortFromIso(t.value);
+            }
+          }
           break;
         }
         case 'side-filter-batch': { APP.sideDevFilterBatch = t.value; render(); break }
@@ -52663,10 +52762,14 @@ label {
         const k = t.dataset.k, n = t.dataset.n; APP.filters[k] = APP.filters[k] || {}; APP.filters[k][n] = t.value; APP.page[k] = 1;
         render(); refocus(`[data-act="f"][data-k="${k}"][data-n="${n}"]`);
       }
-      else if (a === 'ms-input') {
-        const w = Number(t.dataset.w), bId = t.dataset.b, f = t.dataset.f;
-        const row = APP.monthlyScheduleDraft?.[w]?.[bId];
-        if (row && f) row[f] = t.value;
+      else if (a === 'ms-ed-input') {
+        if (APP.msEditingSession && t.dataset.f) {
+          APP.msEditingSession[t.dataset.f] = t.value;
+          if (t.dataset.f === 'date') {
+            const box = document.getElementById('ms-ed-day-box');
+            if (box) box.textContent = getDayShortFromIso(t.value);
+          }
+        }
       }
       else if (a === 'vol-q') { syncAssign(); assignDraft().q = t.value; renderModalOnly(); }
       else if (a === 'pick-q') { APP.modal.q = t.value; render(); refocus('#pickq') }
