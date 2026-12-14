@@ -45146,16 +45146,13 @@ label {
     function devoteeStatsPhotoModal() {
       const data = APP.devoteeStatsShare || {};
       const urls = data.urls || [];
-      return `<div class="scrim"><div class="modal wide" data-stop="1" style="max-width:480px">
+      return `<div class="scrim"><div class="modal wide" data-stop="1" style="max-width:460px">
         <div class="modal-h">
-          <div><h2 style="font-size:17px">Community Stats Screenshot</h2><div class="tiny">${urls.length > 1 ? '2 HD mobile pages ready to share together' : 'HD mobile view ready to share'}</div></div>
+          <div><h2 style="font-size:17px">Community Analytics Poster</h2><div class="tiny">Single-page HD summary · Ready for WhatsApp</div></div>
           <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
         </div>
-        <div class="modal-b" style="display:flex;flex-direction:column;gap:12px;max-height:66vh;overflow-y:auto;background:var(--paper-2);padding:12px">
-          ${urls.map((u, i) => `<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff">
-            ${urls.length > 1 ? `<div class="tiny" style="padding:5px 10px;background:#f8f6fc;border-bottom:1px solid #e5e0f2;font-weight:700;color:#45218B">Page ${i + 1} of ${urls.length}</div>` : ''}
-            <img src="${u}" alt="Stats Page ${i + 1}" style="width:100%;display:block">
-          </div>`).join('')}
+        <div class="modal-b" style="max-height:68vh;overflow-y:auto;background:var(--paper-2);padding:12px">
+          ${urls[0] ? `<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff"><img src="${urls[0]}" alt="BACE Community Analytics" style="width:100%;display:block"></div>` : ''}
         </div>
         <div class="modal-f">
           <button type="button" class="btn" data-act="download-devotee-stats">${ic('download')} Download</button>
@@ -45164,98 +45161,383 @@ label {
       </div></div>`;
     }
 
-    async function ensureHtml2Canvas() {
-      if (typeof window.html2canvas === 'function') return window.html2canvas;
-      await new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
-        s.onload = resolve;
-        s.onerror = reject;
-        document.head.appendChild(s);
-      });
-      return window.html2canvas;
-    }
-
     async function captureDevoteeStatsScreenshot() {
-      const kpiEl = document.querySelector('.dev-kpi-row');
-      const gridEl = document.querySelector('.dev-dash-grid');
-      if (!kpiEl || !gridEl) { toast('Open Analytics view first', '⚠️'); return; }
-      toast('Generating HD mobile screenshot...', '📷');
-      try {
-        const h2c = await ensureHtml2Canvas();
-        const buildPage = async (contentNodes, pageLabel) => {
-          const host = document.createElement('div');
-          host.setAttribute('data-theme', 'light');
-          host.style.cssText = 'position:fixed;left:-9999px;top:0;width:410px;background:#F3F0FA;color:#21163F;padding:14px;font-family:Manrope,sans-serif;box-sizing:border-box;z-index:-1;';
-          const hdr = document.createElement('div');
-          hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1.5px solid rgba(69,33,139,0.14);';
-          hdr.innerHTML = `<div><div style="font-size:14px;font-weight:800;color:#21163F">ISKCON BACE — Jia Sarai</div><div style="font-size:11px;color:#716A82;font-weight:600">Community Analytics · ${fmtD(iso(TODAY))}${pageLabel ? ' · ' + pageLabel : ''}</div></div><div style="font-size:18px">📊</div>`;
-          host.appendChild(hdr);
-          contentNodes.forEach(n => host.appendChild(n));
-          document.body.appendChild(host);
-          const canvas = await h2c(host, { scale: 3, backgroundColor: '#F3F0FA', useCORS: true, logging: false });
-          document.body.removeChild(host);
-          return canvas;
+      const devotees = (DB.devotees || []).filter(d => !isHiddenFromDirectory(d));
+      if (!devotees.length) { toast('No devotee data to capture', '⚠️'); return; }
+
+      // Aggregate metrics matching viewDevoteeDashboard
+      let r16 = 0, r8 = 0, r4 = 0, r1 = 0, r0 = 0, totR = 0;
+      let locBace = 0, locJia = 0, locSouth = 0, locNcr = 0, locOut = 0;
+      let attHigh = 0, attReg = 0, attMid = 0, attLow = 0, totAtt = 0;
+      let preacherCount = 0, b4 = 0, b3 = 0, b2 = 0, b1 = 0;
+      let dIit = 0, dWork = 0, dCoach = 0, dOther = 0;
+
+      devotees.forEach(d => {
+        const sLog = (DB.sadhana || []).find(s => s.devotee === d.id || s.devotee === d.name);
+        const r = Number(d.sadhana?.rounds ?? (sLog ? sLog.rounds : (d.rounds ?? 0)));
+        totR += r;
+        if (r >= 16) r16++; else if (r >= 8) r8++; else if (r >= 4) r4++; else if (r >= 1) r1++; else r0++;
+
+        const loc = classifyDevoteeLocation(d);
+        if (loc === 'BACE Residents') locBace++;
+        else if (loc === 'Jia Sarai Local') locJia++;
+        else if (loc === 'Nearby South Delhi') locSouth++;
+        else if (loc === 'Wider Delhi NCR') locNcr++;
+        else locOut++;
+
+        const att = getDevoteeRealAttendance(d).overall || 0;
+        totAtt += att;
+        if (att >= 80) attHigh++; else if (att >= 60) attReg++; else if (att >= 40) attMid++; else attLow++;
+
+        const rk = devoteeRoles(d);
+        if (rk.some(x => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor'].includes(x)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator') preacherCount++;
+
+        const bObj = d.batch ? batch(d.batch) : null;
+        const bLvl = bObj ? Number(bObj.level || 1) : Number(d.level || 0);
+        if (bLvl >= 4) b4++; else if (bLvl === 3) b3++; else if (bLvl === 2) b2++; else if (bLvl === 1) b1++;
+
+        const dm = classifyDevoteeDemographics(d);
+        if (dm === 'IIT Delhi') dIit++; else if (dm === 'Working Professionals') dWork++; else if (dm === 'Coaching / Exam Prep') dCoach++; else dOther++;
+      });
+
+      const depts = activeDepts().map(dp => ({ name: dp.name, count: devotees.filter(d => d.dept === dp.id).length })).filter(x => x.count > 0).sort((a, b) => b.count - a.count);
+      const unDept = devotees.filter(d => !d.dept || d.dept === 'none').length;
+      if (unDept > 0) depts.push({ name: 'Unassigned Seva', count: unDept });
+
+      const W = 1080, H = 1480;
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const rRect = (x, y, w, h, rad) => {
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+      };
+
+      // Background
+      ctx.fillStyle = '#F4F1FA';
+      ctx.fillRect(0, 0, W, H);
+
+      // Header Banner
+      const hdrGrad = ctx.createLinearGradient(0, 0, W, 150);
+      hdrGrad.addColorStop(0, '#21163F');
+      hdrGrad.addColorStop(1, '#45218B');
+      ctx.fillStyle = hdrGrad;
+      ctx.fillRect(0, 0, W, 148);
+      ctx.fillStyle = '#E8C34A';
+      ctx.fillRect(0, 144, W, 4);
+
+      // Load logo.png
+      await new Promise(resolve => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(82, 74, 42, 0, Math.PI * 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.clip();
+          ctx.drawImage(img, 40, 32, 84, 84);
+          ctx.restore();
+          ctx.strokeStyle = '#E8C34A';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(82, 74, 42, 0, Math.PI * 2);
+          ctx.stroke();
+          resolve();
         };
+        img.onerror = resolve;
+        img.src = '/logo.png';
+      });
 
-        const cards = Array.from(gridEl.children);
-        const kpiClone = kpiEl.cloneNode(true);
-        kpiClone.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 32px Manrope, sans-serif';
+      ctx.fillText('ISKCON BACE — JIA SARAI', 146, 68);
+      ctx.fillStyle = '#E8C34A';
+      ctx.font = '700 20px Manrope, sans-serif';
+      ctx.fillText('Community Analytics Overview', 146, 102);
 
-        const g1 = document.createElement('div');
-        g1.className = 'dev-dash-grid';
-        g1.style.cssText = 'display:grid;grid-template-columns:1fr;gap:10px;';
-        cards.slice(0, 3).forEach(c => g1.appendChild(c.cloneNode(true)));
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = '600 18px Manrope, sans-serif';
+      ctx.fillText(fmtD(iso(TODAY)), W - 40, 82);
+      ctx.textAlign = 'left';
 
-        const g2 = document.createElement('div');
-        g2.className = 'dev-dash-grid';
-        g2.style.cssText = 'display:grid;grid-template-columns:1fr;gap:10px;';
-        cards.slice(3).forEach(c => g2.appendChild(c.cloneNode(true)));
+      // 4 KPI Cards Row
+      const pad = 32, gap = 16;
+      const kpiW = (W - pad * 2 - gap * 3) / 4;
+      const kpiY = 172, kpiH = 128;
+      const kpis = [
+        { lbl: 'TOTAL DEVOTEES', val: devotees.length, sub: 'Directory', col: '#45218B' },
+        { lbl: '16+ ROUNDS FIXED', val: r16, sub: (devotees.length ? Math.round((r16 / devotees.length) * 100) : 0) + '% fixed', col: '#10B981' },
+        { lbl: 'BACE RESIDENTS', val: locBace, sub: 'Ashram sevaks', col: '#EA580C' },
+        { lbl: 'TOTAL PREACHERS', val: preacherCount, sub: 'Fac & Coords', col: '#8B5CF6' }
+      ];
+      kpis.forEach((k, idx) => {
+        const x = pad + idx * (kpiW + gap);
+        rRect(x, kpiY, kpiW, kpiH, 16);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#E4DFF2';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = k.col;
+        ctx.fillRect(x + 18, kpiY, kpiW - 36, 4);
+        ctx.fillStyle = '#6B6280';
+        ctx.font = '700 13px Manrope, sans-serif';
+        ctx.fillText(k.lbl, x + 18, kpiY + 34);
+        ctx.fillStyle = k.col;
+        ctx.font = '800 42px Manrope, sans-serif';
+        ctx.fillText(String(k.val), x + 18, kpiY + 86);
+        ctx.fillStyle = '#716A82';
+        ctx.font = '600 14px Manrope, sans-serif';
+        ctx.fillText(k.sub, x + 18, kpiY + 110);
+      });
 
-        const c1 = await buildPage([kpiClone, g1], 'Page 1/2');
-        const c2 = await buildPage([g2], 'Page 2/2');
-        const canvases = [c1, c2];
-        APP.devoteeStatsShare = {
-          canvases,
-          urls: canvases.map(c => c.toDataURL('image/png'))
-        };
-        APP.modal = 'devotee-stats-photo';
-        render();
-      } catch (err) {
-        console.error('Stats screenshot error:', err);
-        toast('Could not capture stats screenshot', '⚠️');
-      }
+      const drawCard = (x, y, w, h, title, sub) => {
+        rRect(x, y, w, h, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#E4DFF2';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#21163F';
+        ctx.font = '800 20px Manrope, sans-serif';
+        ctx.fillText(title, x + 22, y + 36);
+        ctx.fillStyle = '#716A82';
+        ctx.font = '600 14px Manrope, sans-serif';
+        ctx.fillText(sub, x + 22, y + 58);
+      };
+
+      const colW = (W - pad * 2 - 20) / 2;
+      const r1Y = 322, r1H = 340;
+
+      // Card 1: Japa Rounds (Donut + Legend)
+      const avgR = devotees.length ? (totR / devotees.length).toFixed(1) : '0';
+      drawCard(pad, r1Y, colW, r1H, '📿 Japa Rounds', `Average: ${avgR} rounds/day`);
+      const slices = [
+        { lbl: '16+ Rounds', val: r16, col: '#10B981' },
+        { lbl: '8–15 Rounds', val: r8, col: '#6366F1' },
+        { lbl: '4–7 Rounds', val: r4, col: '#F59E0B' },
+        { lbl: '1–3 Rounds', val: r1, col: '#06B6D4' },
+        { lbl: '0 / New', val: r0, col: '#94A3B8' }
+      ];
+      const cx = pad + 115, cy = r1Y + 200, rad = 82, innerR = 46;
+      const totSlices = slices.reduce((s, x) => s + x.val, 0) || 1;
+      let ang = -Math.PI / 2;
+      slices.forEach(s => {
+        if (!s.val) return;
+        const sa = (s.val / totSlices) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, ang, ang + sa);
+        ctx.arc(cx, cy, innerR, ang + sa, ang, true);
+        ctx.closePath();
+        ctx.fillStyle = s.col;
+        ctx.fill();
+        ang += sa;
+      });
+      ctx.fillStyle = '#21163F';
+      ctx.textAlign = 'center';
+      ctx.font = '800 26px Manrope, sans-serif';
+      ctx.fillText(String(devotees.length), cx, cy + 5);
+      ctx.fillStyle = '#716A82';
+      ctx.font = '600 12px Manrope, sans-serif';
+      ctx.fillText('TOTAL', cx, cy + 22);
+      ctx.textAlign = 'left';
+
+      slices.forEach((s, i) => {
+        const ly = r1Y + 116 + i * 40;
+        const lx = pad + 228;
+        ctx.fillStyle = s.col;
+        ctx.beginPath();
+        ctx.arc(lx + 7, ly - 5, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#3A2C60';
+        ctx.font = '600 15px Manrope, sans-serif';
+        ctx.fillText(s.lbl, lx + 22, ly);
+        ctx.fillStyle = '#21163F';
+        ctx.font = '800 16px Manrope, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(s.val), pad + colW - 24, ly);
+        ctx.textAlign = 'left';
+      });
+
+      // Card 2: Spiritual Levels (4 Batch Level Categories)
+      const rX = pad + colW + 20;
+      drawCard(rX, r1Y, colW, r1H, '🎓 Spiritual Levels', '4 Batch Level Categories');
+      const lvls = [
+        { tag: 'L4', lbl: 'Discipleship', val: b4, col: '#DC2626' },
+        { tag: 'L3', lbl: 'Advanced', val: b3, col: '#D97706' },
+        { tag: 'L2', lbl: 'Development', val: b2, col: '#059669' },
+        { tag: 'L1', lbl: 'Foundation', val: b1, col: '#4F46E5' }
+      ];
+      const maxL = Math.max(...lvls.map(x => x.val), 1);
+      lvls.forEach((l, i) => {
+        const y = r1Y + 95 + i * 60;
+        rRect(rX + 22, y, 42, 26, 8);
+        ctx.fillStyle = l.col + '1F';
+        ctx.fill();
+        ctx.fillStyle = l.col;
+        ctx.font = '800 13px Manrope, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(l.tag, rX + 43, y + 18);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#21163F';
+        ctx.font = '700 15px Manrope, sans-serif';
+        ctx.fillText(l.lbl, rX + 76, y + 18);
+        ctx.textAlign = 'right';
+        const pct = devotees.length ? Math.round((l.val / devotees.length) * 100) : 0;
+        ctx.fillText(`${l.val} (${pct}%)`, rX + colW - 24, y + 18);
+        ctx.textAlign = 'left';
+
+        rRect(rX + 76, y + 30, colW - 100, 9, 5);
+        ctx.fillStyle = '#ECE7F7';
+        ctx.fill();
+        const fw = Math.max(8, ((colW - 100) * l.val) / maxL);
+        rRect(rX + 76, y + 30, fw, 9, 5);
+        ctx.fillStyle = l.col;
+        ctx.fill();
+      });
+
+      // Row 2: Attendance Tiers & Demographics
+      const r2Y = 682, r2H = 340;
+      const avgA = devotees.length ? Math.round(totAtt / devotees.length) : 0;
+      drawCard(pad, r2Y, colW, r2H, '📈 Attendance Tiers', `Community avg: ${avgA}%`);
+      const atts = [
+        { lbl: 'Regular (≥80%)', val: attHigh, col: '#10B981' },
+        { lbl: 'Moderate (60–79%)', val: attReg, col: '#3B82F6' },
+        { lbl: 'Irregular (40–59%)', val: attMid, col: '#F59E0B' },
+        { lbl: 'Needs Care (<40%)', val: attLow, col: '#EF4444' }
+      ];
+      const maxA = Math.max(...atts.map(x => x.val), 1);
+      atts.forEach((a, i) => {
+        const y = r2Y + 95 + i * 60;
+        ctx.fillStyle = '#21163F';
+        ctx.font = '700 15px Manrope, sans-serif';
+        ctx.fillText(a.lbl, pad + 22, y + 16);
+        ctx.textAlign = 'right';
+        ctx.fillText(String(a.val), pad + colW - 24, y + 16);
+        ctx.textAlign = 'left';
+
+        rRect(pad + 22, y + 28, colW - 46, 10, 5);
+        ctx.fillStyle = '#ECE7F7';
+        ctx.fill();
+        const aw = Math.max(8, ((colW - 46) * a.val) / maxA);
+        rRect(pad + 22, y + 28, aw, 10, 5);
+        ctx.fillStyle = a.col;
+        ctx.fill();
+      });
+
+      drawCard(rX, r2Y, colW, r2H, '🏛️ Demographics', 'Campus, Coaching & Work');
+      const demos = [
+        { lbl: 'IIT Delhi', sub: 'Students', val: dIit, col: '#FF6600', em: '🎓' },
+        { lbl: 'Working Pros', sub: 'Corporate', val: dWork, col: '#10B981', em: '💼' },
+        { lbl: 'Coaching / Prep', sub: 'Exams', val: dCoach, col: '#8B5CF6', em: '📚' },
+        { lbl: 'Other Colleges', sub: 'Campuses', val: dOther, col: '#3B82F6', em: '🏛️' }
+      ];
+      const tileW = (colW - 56) / 2, tileH = 102;
+      demos.forEach((dm, i) => {
+        const colI = i % 2, rowI = Math.floor(i / 2);
+        const tx = rX + 22 + colI * (tileW + 12);
+        const ty = r2Y + 88 + rowI * (tileH + 14);
+        rRect(tx, ty, tileW, tileH, 12);
+        ctx.fillStyle = '#F8F6FC';
+        ctx.fill();
+        ctx.strokeStyle = '#E4DFF2';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = dm.col;
+        ctx.fillRect(tx, ty + 14, 4, tileH - 28);
+        ctx.font = '20px Manrope, sans-serif';
+        ctx.fillText(dm.em, tx + 14, ty + 36);
+        ctx.fillStyle = '#21163F';
+        ctx.font = '800 28px Manrope, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(dm.val), tx + tileW - 14, ty + 40);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#21163F';
+        ctx.font = '700 14px Manrope, sans-serif';
+        ctx.fillText(dm.lbl, tx + 14, ty + 68);
+        ctx.fillStyle = '#716A82';
+        ctx.font = '600 12px Manrope, sans-serif';
+        const pct = devotees.length ? Math.round((dm.val / devotees.length) * 100) : 0;
+        ctx.fillText(`${dm.sub} · ${pct}%`, tx + 14, ty + 88);
+      });
+
+      // Row 3: Residence Clusters & Seva Allocation
+      const r3Y = 1042, r3H = 355;
+      drawCard(pad, r3Y, colW, r3H, '📍 Residence Clusters', 'Ashram, Jia Sarai & NCR');
+      const locs = [
+        { lbl: 'BACE Residents', val: locBace, col: '#FF6600' },
+        { lbl: 'Jia Sarai Local', val: locJia, col: '#10B981' },
+        { lbl: 'Nearby South Delhi', val: locSouth, col: '#3B82F6' },
+        { lbl: 'Wider Delhi NCR', val: locNcr, col: '#8B5CF6' },
+        { lbl: 'Outside Delhi', val: locOut, col: '#64748B' }
+      ];
+      locs.forEach((lc, i) => {
+        const y = r3Y + 95 + i * 50;
+        ctx.fillStyle = lc.col;
+        ctx.beginPath();
+        ctx.arc(pad + 30, y - 5, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#21163F';
+        ctx.font = '600 16px Manrope, sans-serif';
+        ctx.fillText(lc.lbl, pad + 46, y);
+        ctx.font = '800 18px Manrope, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(lc.val), pad + colW - 24, y);
+        ctx.textAlign = 'left';
+      });
+
+      drawCard(rX, r3Y, colW, r3H, '🛕 Seva Allocation', 'Department Distribution');
+      const sevaColors = ['#FF6600', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B'];
+      depts.slice(0, 5).forEach((dp, i) => {
+        const y = r3Y + 95 + i * 50;
+        ctx.fillStyle = sevaColors[i % sevaColors.length];
+        ctx.beginPath();
+        ctx.arc(rX + 30, y - 5, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#21163F';
+        ctx.font = '600 16px Manrope, sans-serif';
+        const nm = dp.name.length > 26 ? dp.name.slice(0, 25) + '…' : dp.name;
+        ctx.fillText(nm, rX + 46, y);
+        ctx.font = '800 18px Manrope, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(dp.count), rX + colW - 24, y);
+        ctx.textAlign = 'left';
+      });
+
+      // Footer
+      ctx.fillStyle = '#716A82';
+      ctx.textAlign = 'center';
+      ctx.font = '600 15px Manrope, sans-serif';
+      ctx.fillText('Hare Krishna · ISKCON BACE Jia Sarai Community Management', W / 2, H - 30);
+      ctx.textAlign = 'left';
+
+      APP.devoteeStatsShare = {
+        canvases: [canvas],
+        urls: [canvas.toDataURL('image/png')]
+      };
+      APP.modal = 'devotee-stats-photo';
+      render();
     }
 
     async function shareDevoteeStatsPages() {
       const canvases = APP.devoteeStatsShare?.canvases || [];
       if (!canvases.length) return;
-      const files = [];
-      for (let i = 0; i < canvases.length; i++) {
-        const blob = await new Promise(r => canvases[i].toBlob(r, 'image/png'));
-        if (blob) files.push(new File([blob], `bace_community_stats_p${i + 1}_${iso(TODAY)}.png`, { type: 'image/png' }));
-      }
-      if (!files.length) return;
-      const title = `ISKCON BACE Community Stats (${fmtD(iso(TODAY))})`;
-      try {
-        if (navigator.canShare && navigator.canShare({ files })) {
-          await navigator.share({ files, title, text: title });
-          return;
-        }
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-      // Desktop fallback: download all pages & open WhatsApp
-      files.forEach((f, idx) => {
-        const a = document.createElement('a');
-        a.download = f.name;
-        a.href = APP.devoteeStatsShare.urls[idx];
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      });
-      toast(`Downloaded ${files.length} HD stats images — attach in WhatsApp`, '📥');
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(title)}`, '_blank');
+      const title = `ISKCON BACE Community Analytics (${fmtD(iso(TODAY))})`;
+      await shareCanvasPhotoToWhatsApp(canvases[0], `bace_community_stats_${iso(TODAY)}.png`, title);
     }
 
     function shareChartChoiceModal() {
