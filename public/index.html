@@ -10636,6 +10636,35 @@
     .swipe-row-wrap.dev-swipe-wrap .dev-mob-card {
       margin-bottom: 0;
     }
+    .swipe-row-wrap.dev-swipe-wrap .swipe-row-action-btn {
+      padding: 0 6px;
+      min-width: 60px;
+      width: 64px;
+      font-size: 10px;
+      gap: 3px;
+    }
+    .swipe-row-wrap.dev-swipe-wrap .swipe-row-action-btn .sa-icon svg {
+      width: 15px;
+      height: 15px;
+    }
+    @media(max-width:1080px) {
+      .swipe-row-wrap.dev-swipe-wrap.revealed .swipe-row-content {
+        transform: translateX(-128px);
+      }
+    }
+    .form-group-sub {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin: 14px 0 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--line);
+    }
+    .form-group-sub:first-child {
+      margin-top: 2px;
+    }
 
     .dev-filter-line {
       display: grid;
@@ -23383,12 +23412,29 @@
     /* Initialise swipe-to-reveal on all .swipe-row-wrap inside a container */
     function initSwipeRows(container) {
       if (!container || window.innerWidth > 1080) return;
+      if (!window.__swipeOutsideResetInit) {
+        window.__swipeOutsideResetInit = true;
+        const resetOutside = (e) => {
+          const openRows = document.querySelectorAll('.swipe-row-wrap.revealed');
+          if (!openRows.length) return;
+          const targetWrap = e.target && e.target.closest ? e.target.closest('.swipe-row-wrap') : null;
+          openRows.forEach(w => {
+            if (w !== targetWrap) {
+              w.classList.remove('revealed');
+              const c = w.querySelector('.swipe-row-content');
+              if (c) c.style.transform = '';
+            }
+          });
+        };
+        document.addEventListener('touchstart', resetOutside, { passive: true });
+        document.addEventListener('click', resetOutside, { passive: true });
+      }
       container.querySelectorAll('.swipe-row-wrap').forEach(wrap => {
         const content = wrap.querySelector('.swipe-row-content');
         const actions = wrap.querySelector('.swipe-row-actions');
         if (!content) return;
-        let startX = 0, startY = 0, diffX = 0, swiping = false, revealed = false;
-        const REVEAL_W = actions ? actions.scrollWidth : 128;
+        let startX = 0, startY = 0, diffX = 0, swiping = false;
+        const REVEAL_W = actions ? (actions.scrollWidth || 128) : 128;
 
         content.addEventListener('touchstart', e => {
           if (e.touches.length !== 1) return;
@@ -23399,6 +23445,7 @@
 
         content.addEventListener('touchmove', e => {
           if (e.touches.length !== 1) return;
+          const revealed = wrap.classList.contains('revealed');
           diffX = startX - e.touches[0].clientX;
           const diffY = Math.abs(startY - e.touches[0].clientY);
           if (!swiping && Math.abs(diffX) > 8 && diffY < 20) swiping = true;
@@ -23411,25 +23458,27 @@
 
         content.addEventListener('touchend', () => {
           if (!swiping) { content.style.transform = ''; return; }
+          const revealed = wrap.classList.contains('revealed');
           content.style.transform = '';
           content.style.transition = '';
           const offset = revealed ? diffX + REVEAL_W : diffX;
           if (offset > REVEAL_W * 0.35) {
             wrap.classList.add('revealed');
-            revealed = true;
             // Close others
             container.querySelectorAll('.swipe-row-wrap.revealed').forEach(w => {
               if (w !== wrap) { w.classList.remove('revealed'); w.querySelector('.swipe-row-content').style.transform = ''; }
             });
           } else {
             wrap.classList.remove('revealed');
-            revealed = false;
           }
         }, { passive: true });
 
-        // Close on scroll or tap of content
+        // Close on tap of content
         content.addEventListener('click', () => {
-          if (revealed) { wrap.classList.remove('revealed'); revealed = false; }
+          if (wrap.classList.contains('revealed')) {
+            wrap.classList.remove('revealed');
+            content.style.transform = '';
+          }
         }, { passive: true });
       });
       // Close all on scroll
@@ -24061,17 +24110,17 @@
    <tbody>${slice.map(r => `<tr class="${onRow ? 'click' : ''}" ${onRow ? `data-act="${onRow}" data-id="${r.id}"` : ''}>${cols.map(c => `<td data-l="${esc(c.label || (typeof c.h === 'string' ? c.h.replace(/<[^>]*>/g, '').trim() : ''))}">${c.c(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
    <div class="tbl-foot"><span>${rows.length} record${rows.length !== 1 ? 's' : ''} · page ${p} of ${pages}</span>
      ${exportName ? `<button class="btn sm" data-act="export-table" data-t="${id}">${ic('download')}CSV</button>` : ''}
-     <div class="pg" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px">
+     <div class="pg" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:100%">
        <div style="display:flex;gap:5px;align-items:center">
          <button class="btn sm" data-act="page" data-t="${id}" data-p="${p - 1}" ${p <= 1 ? 'disabled' : ''}>Previous</button>
          <button class="btn sm" data-act="page" data-t="${id}" data-p="${p + 1}" ${p >= pages ? 'disabled' : ''}>Next</button>
        </div>
-       <div style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px">
+       <div style="display:inline-flex;align-items:center;gap:4px;font-size:11px;flex-wrap:wrap;justify-content:flex-end">
          <span style="color:var(--ink-2);font-weight:500">Show:</span>
          <div style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)">
-           ${[10, 20, 50].map(n => `<button type="button" class="btn sm ${currentPer === n ? 'pri' : ''}" data-act="set-per-page" data-t="${id}" data-n="${n}" style="border:none;border-radius:0;padding:2px 8px;font-size:11px;font-weight:600;${n !== 10 ? 'border-left:1px solid var(--line)' : ''}" title="Show ${n} records per page">${n}</button>`).join('')}
+           ${[10, 20, 50].map(n => `<button type="button" class="btn sm ${currentPer === n ? 'pri' : ''}" data-act="set-per-page" data-t="${id}" data-n="${n}" style="border:none;border-radius:0;padding:2px 7px;font-size:11px;font-weight:600;${n !== 10 ? 'border-left:1px solid var(--line)' : ''}" title="Show ${n} records per page">${n}</button>`).join('')}
          </div>
-         <span style="color:var(--ink-3)">per page</span>
+         <span style="color:var(--ink-3);white-space:nowrap">per page</span>
        </div>
      </div></div></div>`;
     }
@@ -43266,6 +43315,9 @@ label {
       </div>
     </div>`;
       }
+      if (f.t === 'group') {
+        return `<div class="form-group-sub">${esc(f.l)}</div>`;
+      }
       if (f.t === 'devsearch') {
         const curName = v ? (dv(v)?.name || v) : '';
         const listId = 'dl_' + f.n + '_' + Math.random().toString(36).slice(2, 6);
@@ -45150,32 +45202,36 @@ label {
         ['area_leader', '🪷 Area Leader (Strategic leadership & spiritual guidance)']
       ];
       openForm(d ? 'Edit devotee' : 'Add devotee', [
+        FLD('_g1', 'Basic Information', 'group'),
         FLD('name', 'Full name', 'text', { v: d?.name || '', ph: 'e.g. Mukunda Datta Das' }),
         FLD('gender', 'Gender', 'select', { v: d?.gender || 'Male', opts: ['Male', 'Female'], half: 1 }),
+        FLD('status', 'Status', 'select', { v: d?.status || 'Active', opts: ['Active', 'Inactive', 'New', 'Irregular'], half: 1 }),
+        FLD('dob', 'Date of birth', 'date', { v: d?.dob || '' }),
+
+        FLD('_g2', 'Contact & Address', 'group'),
         FLD('phone', 'Phone', 'text', { v: d?.phone || '', half: 1, ph: 'e.g. 9876543210' }),
         FLD('email', 'Email', 'text', { v: d?.email || '', half: 1, ph: 'e.g. devotee@example.com' }),
-        FLD('dob', 'Date of birth', 'date', { v: d?.dob || '', half: 1 }),
-        FLD('joined', 'Joining date', 'date', { v: d?.joined || iso(TODAY), half: 1 }),
-        FLD('batch', 'Batch', 'select', { v: d?.batch || '', opts: [['', 'No batch'], ...DB.batches.map(x => [x.id, x.name])], half: 1 }),
-        FLD('batchRole', 'Batch Role', 'select', { v: d?.batchRole || 'Member', opts: ['Member', 'Coordinator', 'Secretary'], half: 1 }),
         FLD('residence', 'Residence', 'text', { v: d?.residence || d?.address || '', half: 1, ph: 'e.g. Jia Sarai BACE, Nilachal Dham BACE, Flat' }),
-        FLD('attendanceMode', 'Attendance mode', 'select', { v: d?.attendanceMode || d?.mode || 'Offline at BACE', opts: ['Offline at BACE', 'Online', 'Hybrid'], half: 1 }),
-        FLD('level', 'Level', 'select', { v: d?.level !== undefined ? Number(d.level) : 1, opts: [[0, 'Level 0 (Seeker)'], [1, 'Level 1 (Beginner)'], [2, 'Level 2 (Intermediate)'], [3, 'Level 3 (Committed)']], half: 1 }),
-        FLD('status', 'Status', 'select', { v: d?.status || 'Active', opts: ['Active', 'Inactive', 'New', 'Irregular'], half: 1 }),
+        FLD('address', 'Permanent address', 'text', { v: d?.address || '', half: 1, ph: 'e.g. Home town or permanent address' }),
+        FLD('emergency', 'Emergency contact', 'text', { v: d?.emergency || '', ph: 'e.g. +91 9876543210 (Father)' }),
+
+        FLD('_g3', 'BACE & Preaching', 'group'),
+        FLD('batch', 'Batch', 'select', { v: d?.batch || '', opts: [['', 'No batch'], ...DB.batches.map(x => [x.id, x.name])], half: 1 }),
+        FLD('batchRole', 'Batch Role', 'select', { v: d?.batchRole || 'Member', opts: ['Member', 'Volunteer', 'Facilitator', 'Coordinator'], half: 1 }),
+        FLD('dept', 'Department', 'select', { v: d?.dept || '', opts: [['', 'No department'], ...activeDepts().map(x => [x.id, x.name])], half: 1 }),
+        FLD('facilitator', 'Facilitator', 'select', { v: d?.facilitator || '', opts: [['', 'Not assigned'], ...getHierarchyFacilitators().map(x => [x.id, x.name])], half: 1 }),
+        FLD('attendanceMode', 'Attendance mode', 'select', { v: d?.attendanceMode || d?.mode || 'Offline at BACE', opts: ['Offline at BACE', 'Online', 'Hybrid'] }),
+
+        FLD('_g4', 'Education & Work', 'group'),
         FLD('org', 'College / organisation', 'text', { v: d?.org || '', half: 1, ph: 'e.g. IIT Delhi, DTU, NSUT' }),
         FLD('occupation', 'Occupation', 'text', { v: d?.occupation || '', half: 1, ph: 'e.g. Student, Software Engineer' }),
         FLD('highestEducation', 'Higher education', 'text', { v: d?.highestEducation || '', half: 1, ph: 'e.g. B.Tech, M.Tech, PhD' }),
         FLD('presentStudiesOrJob', 'Present studies or job', 'text', { v: d?.presentStudiesOrJob || '', half: 1, ph: 'e.g. IITD Mechanical, Software Developer' }),
-        FLD('dept', 'Department', 'select', { v: d?.dept || '', opts: [['', 'No department'], ...activeDepts().map(x => [x.id, x.name])], half: 1 }),
-        (canAssignRole() ? FLD('role', 'Hierarchy Role', 'select', { v: curRole, opts: roleOpts, half: 1 }) : null),
-        FLD('facilitator', 'Facilitator', 'select', { v: d?.facilitator || '', opts: [['', 'Not assigned'], ...getHierarchyFacilitators().map(x => [x.id, x.name])], half: 1 }),
+
+        FLD('_g5', 'Sadhana & Skills', 'group'),
         FLD('sadhanaRounds', 'Sadhana rounds', 'number', { v: d?.sadhana?.rounds !== undefined ? d.sadhana.rounds : 16, half: 1, ph: '16' }),
         FLD('morningStandardTime', 'Morning standard time', 'text', { v: d?.morningStandardTime || '04:30', half: 1, ph: 'e.g. 04:30, 05:00' }),
-        FLD('skills', 'Skills (comma-separated)', 'text', { v: Array.isArray(d?.skills) ? d.skills.join(', ') : (d?.skills || ''), half: 1, ph: 'e.g. Teaching, Kirtan, Cooking' }),
-        FLD('address', 'Permanent address', 'text', { v: d?.address || '', half: 1, ph: 'e.g. Home town or permanent address' }),
-        FLD('emergency', 'Emergency contact', 'text', { v: d?.emergency || '', half: 1, ph: 'e.g. +91 9876543210 (Father)' }),
-        FLD('availability', 'Availability', 'select', { v: d?.availability || 'Weekends', opts: ['Weekday mornings', 'Weekday evenings', 'Weekends', 'Anytime'], half: 1 }),
-        FLD('source', 'How they were first contacted', 'select', { v: d?.source || 'Book distribution', opts: SOURCES, half: 1 })
+        FLD('skills', 'Skills (comma-separated)', 'text', { v: Array.isArray(d?.skills) ? d.skills.join(', ') : (d?.skills || ''), ph: 'e.g. Teaching, Kirtan, Cooking' })
       ], 'save-devotee', { id }, 'One record — every pillar links to it rather than copying it.');
     }
     function openContactForm(defaultBatch = '') {
@@ -47436,7 +47492,7 @@ label {
           const roleObj = ROLES[roleKey] || ROLES.devotee;
           const parsedSkills = v.skills ? (Array.isArray(v.skills) ? v.skills : String(v.skills).split(',').map(s => s.trim()).filter(Boolean)) : ['Preaching'];
           const rounds = v.sadhanaRounds !== undefined && v.sadhanaRounds !== '' ? Number(v.sadhanaRounds) : 16;
-          const devLevel = v.level !== undefined && v.level !== '' ? Number(v.level) : 1;
+          const devLevel = v.level !== undefined && v.level !== '' ? Number(v.level) : (ctx.id ? (dv(ctx.id)?.level ?? 1) : 1);
           const mStd = (v.morningStandardTime || '').trim() || '04:30';
 
           if (ctx.id) {
@@ -47451,7 +47507,7 @@ label {
               phone: v.phone.trim(),
               email: v.email.trim(),
               dob: v.dob,
-              joined: v.joined,
+              joined: v.joined || d.joined || iso(TODAY),
               org: v.org.trim(),
               occupation: v.occupation.trim(),
               highestEducation: v.highestEducation ? v.highestEducation.trim() : (d.highestEducation || ''),
@@ -47466,9 +47522,9 @@ label {
               batch: v.batch || null,
               careGroup: v.careGroup || null,
               facilitator: v.facilitator || null,
-              availability: v.availability,
+              availability: v.availability || d.availability || 'Weekends',
               status: v.status,
-              source: v.source,
+              source: v.source || d.source || 'Book distribution',
               skills: parsedSkills,
               appointment: roleObj.name,
               morningStandardTime: mStd,
