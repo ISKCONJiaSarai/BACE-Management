@@ -1007,7 +1007,25 @@
       }
 
       .header-controls {
-        margin-left: auto
+        margin-left: auto;
+        gap: 6px;
+      }
+
+      .app-header .header-controls .searchbox,
+      .app-header .header-controls .theme-toggle,
+      .app-header .header-controls [data-act="notifications"],
+      .app-header .header-controls [data-act="account"] {
+        display: none !important;
+      }
+
+      .app-header .header-controls button.hide-desktop,
+      .app-header .header-controls .icon-btn.hide-desktop {
+        display: grid !important;
+        place-items: center !important;
+        width: 36px !important;
+        height: 36px !important;
+        padding: 0 !important;
+        border-radius: 9px !important;
       }
     }
 
@@ -21192,15 +21210,23 @@
           display: none !important;
         }
         .app-header .header-controls {
-          gap: 5px !important;
+          gap: 6px !important;
           margin-left: auto !important;
         }
-        .app-header .header-controls .searchbox {
+        .app-header .header-controls .searchbox,
+        .app-header .header-controls .theme-toggle,
+        .app-header .header-controls [data-act="notifications"],
+        .app-header .header-controls [data-act="account"] {
           display: none !important;
         }
         .app-header button.hide-desktop,
         .app-header .icon-btn.hide-desktop {
-          display: inline-flex !important;
+          display: grid !important;
+          place-items: center !important;
+          width: 36px !important;
+          height: 36px !important;
+          padding: 0 !important;
+          border-radius: 9px !important;
         }
 
         /* Hamburger menu dropdown constrained to the centered 500px column */
@@ -24345,56 +24371,30 @@
 
     function mobileNavDropdown() {
       const route = APP.route.replace(/^#\/?/, '').split('/')[0];
-      const quickRoutes = ['attendance', 'dept'];
-      const sections = [
-        {
-          id: 'quick', title: 'Quick Actions', em: '⚡', hasActive: quickRoutes.includes(route), items: [
-            { t: 'Mark Attendance', em: '✅', r: '#/attendance' },
-            { t: 'Deity Seva Chart', em: '🛕', r: '#/dept/dp1' },
-            { t: 'Cleaning Seva Chart', em: '🧹', r: '#/dept/dp2' },
-          ]
-        }
-      ];
-      const bottomItems = [
+      const unread = (DB.notifications || []).filter(n => !n.read).length;
+      const myDev = dv(APP.user.devotee);
+      const myDevId = myDev ? (myDev.id || myDev._id || APP.user.devotee) : (APP.user.devotee || '');
+      const menuItems = [
+        { t: 'Notifications', em: '🔔', r: '#/notifications', on: route === 'notifications', badge: unread },
         { t: 'Administration', em: '⚙️', r: '#/admin', on: route === 'admin', m: 'admin' },
       ];
-      const chevronSvg = `<svg class="mnav-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
 
       return `<div class="mobile-nav-dropdown" id="mobileNavDropdown" role="dialog" aria-label="Navigation Menu">
-    ${sections.map(s => {
-        const validItems = s.items.filter(i => !i.m || can(i.m));
-        if (!validItems.length) return '';
-        const isOpen = APP.mobileNavExpanded === s.id;
-        return `<div class="mnav-section mnav-accordion-header ${isOpen ? 'open' : ''} ${s.hasActive ? 'has-active' : ''}" data-act="toggle-mnav-section" data-sec="${s.id}" role="button" aria-expanded="${isOpen}" tabindex="0">
-        <div class="mnav-sec-left">
-          <span style="font-size:14px;line-height:1;width:22px;text-align:center">${s.em}</span>
-          <span>${s.title}</span>
-        </div>
-        <div class="mnav-sec-right">
-          ${s.hasActive ? `<span class="mnav-active-dot" title="Active section"></span>` : ''}
-          ${chevronSvg}
-        </div>
-      </div>
-      <div class="mnav-sub mnav-sub-collapsible ${isOpen ? 'open' : ''}" data-sec="${s.id}" aria-hidden="${!isOpen}">
-        <div class="mnav-sub-inner">
-          ${validItems.map(i => {
-          const isChildOn = (APP.route === i.r) || (i.r !== '#/' && APP.route.startsWith(i.r + '/'));
-          return `<a href="${i.r}" class="${isChildOn ? 'on' : ''}" data-act="mobile-nav-go" data-r="${i.r}"><span style="font-size:14px;line-height:1;width:22px;text-align:center;flex-shrink:0">${i.em}</span><span>${i.t}</span></a>`;
-        }).join('')}
-        </div>
-      </div>`;
-      }).join('')}
-    <div class="mnav-divider" style="margin-top:8px"></div>
-    <div style="padding:4px 2px 0">
-      ${bottomItems.filter(i => !i.m || can(i.m)).map(i => `<a href="${i.r}" class="${i.on ? 'on' : ''}" data-act="mobile-nav-go" data-r="${i.r}"><span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${i.em}</span><span>${i.t}</span></a>`).join('')}
+    <div style="padding:6px 2px 4px">
+      <button type="button" data-act="toggle-theme" style="width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border:none;background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;border-radius:10px;cursor:pointer;text-align:left">
+        <span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${APP.theme === 'dark' ? '☀️' : '🌙'}</span>
+        <span>${APP.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+      </button>
+      ${menuItems.filter(i => !i.m || can(i.m)).map(i => `<a href="${i.r}" class="${i.on ? 'on' : ''}" data-act="mobile-nav-go" data-r="${i.r}"><span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${i.em}</span><span style="flex:1">${i.t}</span>${i.badge ? `<span class="cnt hot" style="margin-left:auto">${i.badge}</span>` : ''}</a>`).join('')}
     </div>
-    <div class="mnav-divider" style="margin-top:8px"></div>
-    <div class="mnav-user-footer" style="padding:10px 14px 12px;display:flex;align-items:center;gap:10px">
+    <div class="mnav-divider" style="margin-top:6px"></div>
+    <div class="mnav-user-footer" style="padding:10px 14px 12px;display:flex;align-items:center;gap:8px">
       <button class="icon-btn" data-act="account" style="border:none;flex-shrink:0">${av(nameOf(APP.user.devotee), 's')}</button>
       <div style="flex:1;min-width:0">
         <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(devoteeDisplayName(APP.user.devotee))}</div>
         <div style="font-size:11px;color:var(--ink-3);margin-top:1px">${esc(devoteePositionTitle(APP.user.devotee, APP.user.role))}</div>
       </div>
+      ${myDevId ? `<a href="#/devotee/${esc(myDevId)}" class="btn sm" data-act="mobile-nav-go" data-r="#/devotee/${esc(myDevId)}" style="flex-shrink:0">👤 Profile</a>` : ''}
       <button class="btn sm danger" data-act="logout" style="flex-shrink:0">${ic('logout')} Sign out</button>
     </div>
     <div class="mnav-swipe-bar" id="mnavSwipeBar" role="button" aria-label="Swipe up or tap to close menu" title="Swipe up to close">
