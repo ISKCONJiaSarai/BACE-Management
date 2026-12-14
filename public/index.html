@@ -30640,8 +30640,8 @@
       align-items: center;
     }
     .logo-3d-plate {
-      width: 62px;
-      height: 62px;
+      width: 82px;
+      height: 82px;
       border-radius: 14px;
       background: linear-gradient(145deg, #0f172a 0%, #1e293b 60%, #0f172a 100%);
       display: flex;
@@ -34444,9 +34444,9 @@ label {
       ctx.fillRect(x, y + h - 4, w, 4);
 
       const cy = y + h / 2;
-      const logoPadX = Math.max(54, Math.min(82, h * 0.65));
+      const logoPadX = Math.max(58, Math.min(86, h * 0.68));
       if (window._baceLogoImg && window._baceLogoImg.width) {
-        const box = h * 0.62;
+        const box = h * 0.86;
         const sc = Math.min(box / window._baceLogoImg.width, box / window._baceLogoImg.height);
         const dw = window._baceLogoImg.width * sc, dh = window._baceLogoImg.height * sc;
         ctx.drawImage(window._baceLogoImg, x + logoPadX - dw / 2, cy - dh / 2, dw, dh);
@@ -34466,6 +34466,28 @@ label {
         ctx.fillText(subtitle, x + w / 2, cy + h * 0.17, Math.max(1,w-2*(logoPadX+h/2+12)));
       }
       ctx.textAlign = 'left';
+    }
+
+    function wrapCanvasLines(ctx, text, maxWidth, maxLines = 2) {
+      const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+      if (!words.length) return [''];
+      const lines = [];
+      let cur = words[0];
+      for (let i = 1; i < words.length; i++) {
+        const test = cur + ' ' + words[i];
+        if (ctx.measureText(test).width <= maxWidth) {
+          cur = test;
+        } else {
+          lines.push(cur);
+          cur = words[i];
+          if (lines.length >= maxLines - 1) {
+            if (i + 1 < words.length) cur += ' ' + words.slice(i + 1).join(' ');
+            break;
+          }
+        }
+      }
+      lines.push(cur);
+      return lines.slice(0, maxLines);
     }
 
     function generateRosterCanvas(deptKey) {
@@ -34488,9 +34510,9 @@ label {
       const tableW = col0W + col1W + col2W; // 860px
       const totalW = tableW + (pad * 2);    // 900px
 
-      const headerH = 148;      // Temple brand + date badges
-      const tableHeaderH = 58;  // Column titles
-      const rowH = 98;          // Tall mobile-readable row height
+      const headerH = 152;      // Temple brand + date badges
+      const tableHeaderH = 62;  // Column titles
+      const rowH = 110;         // Tall mobile-readable row height with wrapping
       const footerH = 58;       // Watermark bar
       const tableH = tableHeaderH + (services.length * rowH);
       const cardH = headerH + tableH + footerH;
@@ -34520,19 +34542,19 @@ label {
       const dateStripY = cardY + 94;
       const datePillW = (tableW - 48 - 18) / 2;
       // Today date pill
-      drawCanvasRoundRect(ctx, cardX + 24, dateStripY, datePillW, 40, 9, '#ECFDF5', '#6EE7B7', 1.3);
-      ctx.font = 'bold 16.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      drawCanvasRoundRect(ctx, cardX + 24, dateStripY, datePillW, 42, 9, '#ECFDF5', '#6EE7B7', 1.3);
+      ctx.font = 'bold 18px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
       ctx.fillStyle = '#047857';
       ctx.textAlign = 'left';
-      ctx.fillText(`📅 Today: ${fullDayName(todayStr)}, ${fmtD(todayStr)}`, cardX + 40, dateStripY + 20);
+      ctx.fillText(`📅 Today: ${fullDayName(todayStr)}, ${fmtD(todayStr)}`, cardX + 38, dateStripY + 21);
 
       // Tomorrow date pill
       const tmStripX = cardX + 24 + datePillW + 18;
-      drawCanvasRoundRect(ctx, tmStripX, dateStripY, datePillW, 40, 9, '#FFFBEB', '#FCD34D', 1.3);
-      ctx.font = 'bold 16.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
+      drawCanvasRoundRect(ctx, tmStripX, dateStripY, datePillW, 42, 9, '#FFFBEB', '#FCD34D', 1.3);
+      ctx.font = 'bold 18px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
       ctx.fillStyle = '#B45309';
       ctx.textAlign = 'left';
-      ctx.fillText(`🌅 Tomorrow: ${fullDayName(tomorrowStr)}, ${fmtD(tomorrowStr)}`, tmStripX + 16, dateStripY + 20);
+      ctx.fillText(`🌅 Tomorrow: ${fullDayName(tomorrowStr)}, ${fmtD(tomorrowStr)}`, tmStripX + 14, dateStripY + 21);
 
       // 4. Table Header Row
       const tblY = cardY + headerH;
@@ -34553,19 +34575,19 @@ label {
       ctx.textBaseline = 'middle';
       // Col 0: Service
       ctx.textAlign = 'left';
-      ctx.font = 'bold 15.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = '#475569';
       ctx.fillText('SERVICE / SEVA', cardX + 24, tblY + (tableHeaderH / 2));
 
       // Col 1: Today Report
       ctx.textAlign = 'center';
-      ctx.font = 'bold 15.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = '#047857';
       ctx.fillText("TODAY'S SEVA REPORT", cardX + col0W + (col1W / 2), tblY + (tableHeaderH / 2));
 
       // Col 2: Tomorrow Chart
       ctx.textAlign = 'center';
-      ctx.font = 'bold 15.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = '#B45309';
       ctx.fillText("TOMORROW'S SCHEDULE", cardX + col0W + col1W + (col2W / 2), tblY + (tableHeaderH / 2));
 
@@ -34601,25 +34623,42 @@ label {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         if (isSub) {
-          ctx.font = 'bold 18.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.font = 'bold 20.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
           ctx.fillStyle = '#EA580C';
-          ctx.fillText('↳', cardX + 20, rowY + (rowH / 2) - 12);
+          ctx.fillText('↳', cardX + 18, rowY + (rowH / 2) - 14);
           ctx.fillStyle = '#0F172A';
-          ctx.fillText(s.name, cardX + 42, rowY + (rowH / 2) - 12);
-
-          ctx.font = '600 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          ctx.fillStyle = '#64748B';
-          ctx.fillText('Deity Worship Sub-category', cardX + 42, rowY + (rowH / 2) + 15);
-        } else {
-          ctx.font = 'bold 20px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          ctx.fillStyle = '#0F172A';
-          if (s.time) {
-            ctx.fillText(s.name, cardX + 24, rowY + (rowH / 2) - 13);
-            ctx.font = 'bold 16px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", monospace';
-            ctx.fillStyle = '#D97706';
-            ctx.fillText(`🕒 ${s.time}`, cardX + 24, rowY + (rowH / 2) + 15);
+          const sLines = wrapCanvasLines(ctx, s.name, col0W - 56, 2);
+          if (sLines.length > 1) {
+            ctx.fillText(sLines[0], cardX + 40, rowY + (rowH / 2) - 24);
+            ctx.fillText(sLines[1], cardX + 40, rowY + (rowH / 2) - 2);
+            ctx.font = '600 15.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            ctx.fillStyle = '#64748B';
+            ctx.fillText('Deity Worship Sub-category', cardX + 40, rowY + (rowH / 2) + 22);
           } else {
-            ctx.fillText(s.name, cardX + 24, rowY + (rowH / 2));
+            ctx.fillText(sLines[0], cardX + 40, rowY + (rowH / 2) - 14);
+            ctx.font = '600 15.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+            ctx.fillStyle = '#64748B';
+            ctx.fillText('Deity Worship Sub-category', cardX + 40, rowY + (rowH / 2) + 16);
+          }
+        } else {
+          ctx.font = 'bold 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.fillStyle = '#0F172A';
+          const sLines = wrapCanvasLines(ctx, s.name, col0W - 40, 2);
+          if (s.time) {
+            if (sLines.length > 1) {
+              ctx.fillText(sLines[0], cardX + 22, rowY + (rowH / 2) - 25);
+              ctx.fillText(sLines[1], cardX + 22, rowY + (rowH / 2) - 2);
+              ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", monospace';
+              ctx.fillStyle = '#D97706';
+              ctx.fillText(`🕒 ${s.time}`, cardX + 22, rowY + (rowH / 2) + 23);
+            } else {
+              ctx.fillText(sLines[0], cardX + 22, rowY + (rowH / 2) - 14);
+              ctx.font = 'bold 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", monospace';
+              ctx.fillStyle = '#D97706';
+              ctx.fillText(`🕒 ${s.time}`, cardX + 22, rowY + (rowH / 2) + 17);
+            }
+          } else {
+            ctx.fillText(sLines[0], cardX + 22, rowY + (rowH / 2));
           }
         }
 
@@ -34661,32 +34700,54 @@ label {
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 20px "Inter", "Segoe UI Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.font = 'bold 22px "Inter", "Segoe UI Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.fillStyle = nameColor;
 
+        const drawPillWrapped = (textStr, pillX, pillY, pillW, pillH, baseSz = 22) => {
+          ctx.font = `bold ${baseSz}px "Inter", "Segoe UI Emoji", sans-serif`;
+          const lines = wrapCanvasLines(ctx, textStr, pillW - 20, 2);
+          if (lines.length === 1) {
+            let sz = baseSz;
+            while (sz > 16 && ctx.measureText(lines[0]).width > pillW - 20) {
+              sz -= 1;
+              ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
+            }
+            ctx.fillText(lines[0], pillX + (pillW / 2), pillY + (pillH / 2));
+          } else {
+            let sz = Math.min(baseSz - 2, 20);
+            ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
+            while (sz > 15.5 && (ctx.measureText(lines[0]).width > pillW - 20 || ctx.measureText(lines[1]).width > pillW - 20)) {
+              sz -= 1;
+              ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
+            }
+            ctx.fillText(lines[0], pillX + (pillW / 2), pillY + (pillH / 2) - 14);
+            ctx.fillText(lines[1], pillX + (pillW / 2), pillY + (pillH / 2) + 14);
+          }
+        };
+
         if (isSub) {
-          ctx.fillText(hasDev ? tDevs.replace(/❌/g, '&') : 'Unassigned', tPillX + (tPillW / 2), tPillY + (tPillH / 2));
+          drawPillWrapped(hasDev ? tDevs.replace(/❌/g, '&') : 'Unassigned', tPillX, tPillY, tPillW, tPillH, 22);
         } else if (tDevs.includes('❌')) {
           const parts = tDevs.split('❌');
           const orig = parts[0].trim() + ' ❌';
           let sub = (parts[1] || '').trim();
           if (sub && !sub.includes('✅') && !sub.includes('❌')) sub += ' ✅';
-          ctx.font = 'bold 17.5px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.font = 'bold 19.5px "Inter", "Segoe UI Emoji", sans-serif';
           ctx.fillStyle = '#DC2626';
-          ctx.fillText(orig, tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 13);
+          ctx.fillText(orig, tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 14, tPillW - 18);
           ctx.fillStyle = '#059669';
-          ctx.fillText(sub, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 14);
+          ctx.fillText(sub, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 15, tPillW - 18);
         } else if (tDevs.includes('&')) {
           const parts = tDevs.split('&');
-          ctx.font = 'bold 18.5px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillText(parts[0].trim() + ' &', tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 13);
-          ctx.fillText(parts[1].trim() + (isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳')), tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 14);
+          ctx.font = 'bold 20px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.fillText(parts[0].trim() + ' &', tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 14, tPillW - 18);
+          ctx.fillText(parts[1].trim() + (isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳')), tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 15, tPillW - 18);
         } else {
           let disp = hasDev ? tDevs : 'Unassigned';
           if (hasDev) {
             disp += isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳');
           }
-          ctx.fillText(disp, tPillX + (tPillW / 2), tPillY + (tPillH / 2));
+          drawPillWrapped(disp, tPillX, tPillY, tPillW, tPillH, 22);
         }
 
         // --- Col 2: Tomorrow Slot ---
@@ -34704,16 +34765,16 @@ label {
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 20px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.font = 'bold 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.fillStyle = tmHasDev ? '#1E293B' : '#64748B';
 
         if (tmDevs.includes('&')) {
           const parts = tmDevs.split('&');
-          ctx.font = 'bold 18.5px "Inter", sans-serif';
-          ctx.fillText(parts[0].trim() + ' &', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) - 13);
-          ctx.fillText(parts[1].trim(), tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) + 14);
+          ctx.font = 'bold 20px "Inter", sans-serif';
+          ctx.fillText(parts[0].trim() + ' &', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) - 14, tmPillW - 18);
+          ctx.fillText(parts[1].trim(), tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) + 15, tmPillW - 18);
         } else {
-          ctx.fillText(tmHasDev ? tmDevs : 'Unassigned', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2));
+          drawPillWrapped(tmHasDev ? tmDevs : 'Unassigned', tmPillX, tmPillY, tmPillW, tmPillH, 22);
         }
       });
 
@@ -34919,7 +34980,7 @@ label {
           const drawFitted = (text, cyPos, baseSize) => {
             let sz = baseSize;
             ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
-            while (sz > 13 && ctx.measureText(text).width > pW - 12) {
+            while (sz > 15.5 && ctx.measureText(text).width > pW - 12) {
               sz -= 1;
               ctx.font = `bold ${sz}px "Inter", "Segoe UI Emoji", sans-serif`;
             }
@@ -34928,15 +34989,17 @@ label {
 
           if (devs.includes('&')) {
             const parts = devs.split('&');
-            drawFitted(parts[0].trim() + ' &', pY + (pH / 2) - 14, 19);
-            drawFitted((parts[1] || '').trim(), pY + (pH / 2) + 15, 19);
-          } else if (devs.length > 11 && devs.includes(' ')) {
-            const parts = devs.split(' ');
-            const mid = Math.ceil(parts.length / 2);
-            drawFitted(parts.slice(0, mid).join(' '), pY + (pH / 2) - 14, 19);
-            drawFitted(parts.slice(mid).join(' '), pY + (pH / 2) + 15, 19);
+            drawFitted(parts[0].trim() + ' &', pY + (pH / 2) - 14, 20.5);
+            drawFitted((parts[1] || '').trim(), pY + (pH / 2) + 15, 20.5);
           } else {
-            drawFitted(hasDev ? devs : '—', pY + (pH / 2), 20.5);
+            ctx.font = 'bold 21.5px "Inter", "Segoe UI Emoji", sans-serif';
+            const lines = hasDev ? wrapCanvasLines(ctx, devs, pW - 12, 2) : ['—'];
+            if (lines.length > 1) {
+              drawFitted(lines[0], pY + (pH / 2) - 14, 20.5);
+              drawFitted(lines[1], pY + (pH / 2) + 15, 20.5);
+            } else {
+              drawFitted(lines[0], pY + (pH / 2), 21.5);
+            }
           }
         });
       });
@@ -36223,7 +36286,7 @@ label {
           ctx.fillStyle = '#C2410C';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = 'bold 17px "Inter", sans-serif';
+          ctx.font = 'bold 18.5px "Inter", sans-serif';
           ctx.fillText(fmtD(item.date), pad + 110, curY + rowH / 2);
 
           // Devotee name on right
@@ -36231,9 +36294,15 @@ label {
             ? item.devotees
             : 'Unassigned';
           ctx.textAlign = 'right';
-          ctx.font = 'bold 19px "Inter", sans-serif';
+          ctx.font = 'bold 21px "Inter", sans-serif';
           ctx.fillStyle = devName === 'Unassigned' ? '#94A3B8' : '#0F172A';
-          ctx.fillText(devName, pad + innerW - 24, curY + rowH / 2);
+          const dLines = wrapCanvasLines(ctx, devName, innerW - 240, 2);
+          if (dLines.length > 1) {
+            ctx.fillText(dLines[0], pad + innerW - 24, curY + rowH / 2 - 12);
+            ctx.fillText(dLines[1], pad + innerW - 24, curY + rowH / 2 + 13);
+          } else {
+            ctx.fillText(dLines[0], pad + innerW - 24, curY + rowH / 2);
+          }
 
           // Row divider
           ctx.strokeStyle = '#E2E8F0';
@@ -36330,7 +36399,8 @@ label {
       const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity' : 'Cleaning';
-      const services = (roster && roster.services) || [];
+      const rawServices = (roster && roster.services) || [];
+      const services = isDeity ? rawServices.filter(s => !isDeitySingingService('deity', s)) : rawServices;
       const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
 
       let totalAssigned = 0, totalDone = 0, totalMissed = 0, totalSubs = 0;
@@ -46802,7 +46872,7 @@ label {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => {
-            const box = 92;
+            const box = 124;
             const sc = Math.min(box / (img.width || box), box / (img.height || box));
             const dw = img.width * sc, dh = img.height * sc;
             ctx.drawImage(img, 82 - dw / 2, 74 - dh / 2, dw, dh);
