@@ -40575,40 +40575,34 @@ label {
     function getMonthlyScheduleMonthData(ym) {
       const store = getMonthlyScheduleStore();
       const weeks = getMonthWeeks(ym);
-      const coreBatches = getScheduleCoreBatches();
-      const coreIds = new Set(coreBatches.map(b => b.id));
-      if (!store[ym] || !Array.isArray(store[ym][1]) || store[ym]._monSunV !== 2) {
-        const initWeeks = { _monSunV: 2 };
-        weeks.forEach(w => {
-          const arr = [];
-          coreBatches.forEach(b => {
-            const dt = getBatchDateInWeek(b, w);
-            if (dt) {
-              arr.push({
-                id: `s_${w.idx}_${b.id}`,
-                batchIds: [b.id],
+      if (!store[ym] || store[ym]._emptyV !== 3) {
+        const initWeeks = { _emptyV: 3 };
+        weeks.forEach(w => { initWeeks[w.idx] = []; });
+        store[ym] = initWeeks;
+      }
+      // Merge any saved ms_ activities from MongoDB (DB.activities) into the week view
+      weeks.forEach(w => {
+        if (!Array.isArray(store[ym][w.idx])) store[ym][w.idx] = [];
+        const prefix = `ms_${ym}_${w.idx}_`;
+        (DB.activities || []).forEach(a => {
+          if (String(a.id || '').startsWith(prefix) && a.batch) {
+            const exists = store[ym][w.idx].some(s => (s.batchIds || []).includes(a.batch));
+            if (!exists) {
+              store[ym][w.idx].push({
+                id: `s_${w.idx}_${a.batch}`,
+                batchIds: [a.batch],
+                saved: true,
                 noClass: false,
                 reason: 'Festival',
-                date: dt,
-                time: b.time || '7:00 pm',
-                topic: '',
-                speaker: nameOf(b.coordinator) !== 'Unassigned' ? nameOf(b.coordinator) : ''
+                date: a.date,
+                time: a.start || '',
+                topic: (a.name || '').endsWith(' Class') ? '' : (a.name || ''),
+                speaker: a.responsible || ''
               });
             }
-          });
-          arr.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-          initWeeks[w.idx] = arr;
+          }
         });
-        store[ym] = initWeeks;
-      } else {
-        // Filter out non-core single-batch defaults if previously initialized with all 8
-        weeks.forEach(w => {
-          const arr = Array.isArray(store[ym][w.idx]) ? store[ym][w.idx] : [];
-          store[ym][w.idx] = arr
-            .filter(s => (s.batchIds || []).length > 1 || (s.batchIds || []).some(id => coreIds.has(id)))
-            .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-        });
-      }
+      });
       return store[ym];
     }
     function openMonthlyScheduleModal(targetYm) {
@@ -40617,6 +40611,7 @@ label {
       const months = getComingDressingMonths(4);
       const weeks = getMonthWeeks(ym);
       const allBatches = DB.batches || [];
+      const coreBatches = getScheduleCoreBatches();
       const monthData = getMonthlyScheduleMonthData(ym);
       APP.monthlyScheduleDraft = structuredClone(monthData);
       APP.monthlyScheduleOpenWeek = 0;
@@ -40626,10 +40621,10 @@ label {
         const draft = APP.monthlyScheduleDraft;
         const openW = APP.monthlyScheduleOpenWeek;
         const ed = APP.msEditingSession;
-
         const canEditMs = canManageMonthlySchedule();
+
         const weeksHtml = weeks.map(w => {
-          const sessions = (draft[w.idx] || (draft[w.idx] = [])).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+          const savedSessions = (draft[w.idx] || (draft[w.idx] = [])).filter(s => s && (s.saved || (s.batchIds || []).length > 1 || s.noClass));
           const isOpen = openW === w.idx;
           const isEditingThisWeek = canEditMs && ed && ed.w === w.idx;
 
@@ -40690,15 +40685,38 @@ label {
             </div>
           ` : '';
 
-          const listHtml = sessions.map(s => {
+          // Build rows: saved sessions + unscheduled core batch placeholders (only if batch day falls in week)
+          const coveredIds = new Set();
+          savedSessions.forEach(s => (s.batchIds || []).forEach(id => coveredIds.add(id)));
+          const displayRows = [...savedSessions];
+          coreBatches.forEach(b => {
+            if (!coveredIds.has(b.id) && getBatchDateInWeek(b, w)) {
+              displayRows.push({ id: '', batchIds: [b.id], saved: false, date: getBatchDateInWeek(b, w) });
+            }
+          });
+          displayRows.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+          const listHtml = displayRows.map(s => {
             const bObjs = (s.batchIds || []).map(bid => batch(bid)).filter(Boolean);
             if (!bObjs.length) return '';
             const bNames = bObjs.map(b => b.name).join(' + ');
             const isCombined = bObjs.length > 1;
             const col = s.noClass ? '#DC2626' : getBatchAccentColor(bObjs[0]);
+
+            if (!s.saved && !s.noClass) {
+              return `
+                <div ${canEditMs ? `data-act="ms-edit-core" data-w="${w.idx}" data-b="${bObjs[0].id}"` : ''} style="border:1px solid var(--line);border-radius:11px;overflow:hidden;box-shadow:inset 4px 0 0 ${col};background:var(--surface);${canEditMs ? 'cursor:pointer' : ''}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 10px 14px">
+                    <b style="font-size:13.5px;color:var(--ink)">${esc(bNames)}</b>
+                    <span style="font-size:12px;color:var(--ink-3)">—</span>
+                  </div>
+                </div>
+              `;
+            }
+
             const dayShort = getDayShortFromIso(s.date);
             const datePill = s.noClass ? `🚫 ${esc(s.reason || 'Off')}` : `${dayShort} · ${fmtD(s.date).replace(/ \d{4}$/, '')}`;
-            const speakerTxt = s.speaker || (bObjs.length === 1 ? nameOf(bObjs[0].coordinator) : 'Combined');
+            const speakerTxt = (s.speaker || '').trim();
             return `
               <div ${canEditMs ? `data-act="ms-edit-session" data-w="${w.idx}" data-id="${esc(s.id)}"` : ''} style="border:1px solid ${col}33;border-radius:11px;overflow:hidden;box-shadow:inset 4px 0 0 ${col};background:var(--surface);${canEditMs ? 'cursor:pointer' : ''}">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px 8px 14px;background:${col}14;border-bottom:1px solid ${col}20">
@@ -40711,7 +40729,7 @@ label {
                 ${s.noClass ? '' : `
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px 7px 14px;font-size:12px;color:var(--ink-2)">
                     <span style="font-weight:600;white-space:nowrap">⏰ ${esc(s.time || '—')}</span>
-                    <span style="font-weight:600;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎙️ ${esc(speakerTxt)}</span>
+                    ${speakerTxt ? `<span style="font-weight:600;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎙️ ${esc(speakerTxt)}</span>` : ''}
                   </div>
                 `}
               </div>
@@ -40723,7 +40741,7 @@ label {
               <div data-act="ms-toggle-week" data-w="${w.idx}" style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;cursor:pointer;background:var(--surface-2);user-select:none">
                 <span style="font-weight:800;font-size:14.5px;color:var(--ink)">${esc(w.label)}</span>
                 <div style="display:flex;align-items:center;gap:8px">
-                  <span style="min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${sessions.length}</span>
+                  <span style="min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${savedSessions.length}</span>
                   <span style="font-size:13px;color:var(--ink-3)">${isOpen ? '▴' : '▾'}</span>
                 </div>
               </div>
@@ -40771,7 +40789,9 @@ label {
       const coreBatches = getScheduleCoreBatches();
       const extraIds = new Set();
       weeks.forEach(w => {
-        (data[w.idx] || []).forEach(s => (s.batchIds || []).forEach(id => extraIds.add(id)));
+        (data[w.idx] || []).forEach(s => {
+          if (s && (s.saved || s.noClass)) (s.batchIds || []).forEach(id => extraIds.add(id));
+        });
       });
       const colBatches = [...coreBatches];
       extraIds.forEach(id => {
@@ -40789,8 +40809,58 @@ label {
       const totalW = innerW + pad * 2;
       const headerH = 84;
       const colHdrH = 44;
-      const rowH = 90;
-      const cardH = headerH + colHdrH + weeks.length * rowH;
+
+      // Measure text wrapping dynamically so every cell expands cleanly
+      const mCanvas = document.createElement('canvas');
+      const mCtx = mCanvas.getContext('2d');
+      function wrapLines(ctxRef, text, fontStr, maxW, maxLines) {
+        if (!text) return [];
+        ctxRef.font = fontStr;
+        const words = String(text).split(/\s+/).filter(Boolean);
+        let line = '', lines = [];
+        for (let i = 0; i < words.length; i++) {
+          const test = line ? line + ' ' + words[i] : words[i];
+          if (ctxRef.measureText(test).width > maxW && line) {
+            lines.push(line);
+            line = words[i];
+            if (lines.length >= maxLines) break;
+          } else {
+            line = test;
+          }
+        }
+        if (line && lines.length < maxLines) lines.push(line);
+        return lines;
+      }
+
+      const cellMaxW = batchColW - 18;
+      const preparedWeeks = weeks.map(w => {
+        const sessions = Array.isArray(data[w.idx]) ? data[w.idx] : [];
+        let maxCellH = 78;
+        const cells = colBatches.map(b => {
+          const s = sessions.find(x => (x.batchIds || []).includes(b.id) && (x.saved || x.noClass));
+          if (!s) return { empty: true };
+          if (s.noClass) {
+            const rLines = wrapLines(mCtx, s.reason || 'Off', 'bold 13px "Inter", sans-serif', cellMaxW - 12, 2);
+            maxCellH = Math.max(maxCellH, 48 + rLines.length * 16);
+            return { noClass: true, reasonLines: rLines };
+          }
+          const isComb = (s.batchIds || []).length > 1;
+          const dateTxt = `${fmtD(s.date).replace(/ \d{4}$/, '')} (${getDayShortFromIso(s.date)})`;
+          const timeTxt = (s.time || '').replace(/\s+/g, '');
+          const dtLines = wrapLines(mCtx, `${dateTxt} · ${timeTxt}`, 'bold 13.5px "Inter", sans-serif', cellMaxW, 2);
+          const spkTxt = (s.speaker || '').trim();
+          const spkLines = spkTxt ? wrapLines(mCtx, `🎙️ ${spkTxt}`, 'bold 13px "Inter", "Segoe UI Emoji", sans-serif', cellMaxW, 3) : [];
+          const topTxt = (s.topic || '').trim();
+          const topLines = topTxt ? wrapLines(mCtx, topTxt, '600 12.5px "Inter", sans-serif', cellMaxW, 3) : [];
+          const h = 14 + dtLines.length * 17 + (spkLines.length ? 4 + spkLines.length * 17 : 0) + (topLines.length ? 4 + topLines.length * 16 : 0) + (isComb && !topLines.length ? 18 : 0) + 12;
+          maxCellH = Math.max(maxCellH, h);
+          return { s, b, isComb, dtLines, spkLines, topLines };
+        });
+        return { w, rowH: maxCellH, cells };
+      });
+
+      const totalRowsH = preparedWeeks.reduce((sum, pw) => sum + pw.rowH, 0);
+      const cardH = headerH + colHdrH + totalRowsH;
       const totalH = cardH + pad * 2;
 
       const canvas = document.createElement('canvas');
@@ -40805,22 +40875,6 @@ label {
         ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
         ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
         ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
-      }
-      function wrapText(text, x, y, maxW, lineH, maxLines) {
-        const words = String(text || '').split(/\s+/).filter(Boolean);
-        let line = '', lines = [];
-        for (let i = 0; i < words.length; i++) {
-          const test = line ? line + ' ' + words[i] : words[i];
-          if (ctx.measureText(test).width > maxW && line) {
-            lines.push(line);
-            line = words[i];
-            if (lines.length >= maxLines) break;
-          } else {
-            line = test;
-          }
-        }
-        if (line && lines.length < maxLines) lines.push(line);
-        lines.forEach((ln, idx) => ctx.fillText(ln, x, y + idx * lineH));
       }
 
       ctx.fillStyle = '#F4F6FA';
@@ -40844,12 +40898,13 @@ label {
       ctx.fillStyle = '#312E81';
       ctx.font = 'bold 13.5px "Inter", sans-serif';
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillText('WEEK', pad + wkColW / 2, subY + colHdrH / 2);
 
       colBatches.forEach((b, ci) => {
         const cx = pad + wkColW + ci * batchColW;
         ctx.strokeStyle = '#E2E8F0';
-        ctx.beginPath(); ctx.moveTo(cx, subY); ctx.lineTo(cx, subY + colHdrH + weeks.length * rowH); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, subY); ctx.lineTo(cx, subY + colHdrH + totalRowsH); ctx.stroke();
         const col = getBatchAccentColor(b);
         ctx.fillStyle = col;
         ctx.fillRect(cx + 1, subY, batchColW - 2, 4);
@@ -40860,7 +40915,8 @@ label {
       });
 
       let curY = subY + colHdrH;
-      weeks.forEach((w, wi) => {
+      preparedWeeks.forEach((pw, wi) => {
+        const { w, rowH, cells } = pw;
         if (wi % 2 === 1) {
           ctx.fillStyle = '#FAFBFD';
           ctx.fillRect(pad + 1, curY, innerW - 2, rowH);
@@ -40877,20 +40933,17 @@ label {
         ctx.font = 'bold 12.5px "Inter", sans-serif';
         ctx.fillText(wParts[1] || '', pad + wkColW / 2, curY + rowH / 2 + 11);
 
-        const sessions = Array.isArray(data[w.idx]) ? data[w.idx] : [];
-        colBatches.forEach((b, ci) => {
+        cells.forEach((cell, ci) => {
           const cx = pad + wkColW + ci * batchColW;
-          const s = sessions.find(x => (x.batchIds || []).includes(b.id));
-          if (!s) {
+          if (cell.empty) {
             ctx.textAlign = 'center';
             ctx.fillStyle = '#CBD5E1';
             ctx.font = 'bold 16px "Inter", sans-serif';
             ctx.fillText('—', cx + batchColW / 2, curY + rowH / 2);
             return;
           }
-
-          if (s.noClass) {
-            rr(cx + 8, curY + 12, batchColW - 16, rowH - 24, 10);
+          if (cell.noClass) {
+            rr(cx + 8, curY + 10, batchColW - 16, rowH - 20, 10);
             ctx.fillStyle = '#FEF2F2';
             ctx.fill();
             ctx.strokeStyle = '#FECACA';
@@ -40898,36 +40951,36 @@ label {
             ctx.textAlign = 'center';
             ctx.fillStyle = '#DC2626';
             ctx.font = 'bold 14px "Inter", "Segoe UI Emoji", sans-serif';
-            ctx.fillText('🚫 No Class', cx + batchColW / 2, curY + rowH / 2 - 9);
+            ctx.fillText('🚫 No Class', cx + batchColW / 2, curY + 28);
             ctx.font = 'bold 13px "Inter", sans-serif';
-            ctx.fillText(s.reason || 'Off', cx + batchColW / 2, curY + rowH / 2 + 12);
+            cell.reasonLines.forEach((ln, li) => ctx.fillText(ln, cx + batchColW / 2, curY + 48 + li * 16));
             return;
           }
 
-          const col = getBatchAccentColor(b);
-          const isComb = (s.batchIds || []).length > 1;
-          const dateTxt = `${fmtD(s.date).replace(/ \d{4}$/, '')} (${getDayShortFromIso(s.date)})`;
-          const timeTxt = (s.time || '').replace(/\s+/g, '');
-          const topicTxt = (s.topic || '').trim();
-          const spkTxt = s.speaker || (isComb ? 'Combined' : nameOf(b.coordinator));
-
+          const col = getBatchAccentColor(cell.b);
+          let yOff = curY + 18;
           ctx.textAlign = 'left';
           ctx.fillStyle = col;
           ctx.font = 'bold 13.5px "Inter", sans-serif';
-          ctx.fillText(`${dateTxt} · ${timeTxt}`, cx + 9, curY + 21);
+          cell.dtLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 17; });
 
-          ctx.fillStyle = '#0F172A';
-          ctx.font = 'bold 13px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillText(`🎙️ ${spkTxt}`.slice(0, 21), cx + 9, curY + 44);
+          if (cell.spkLines.length) {
+            yOff += 3;
+            ctx.fillStyle = '#0F172A';
+            ctx.font = 'bold 13px "Inter", "Segoe UI Emoji", sans-serif';
+            cell.spkLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 17; });
+          }
 
-          if (topicTxt) {
+          if (cell.topLines.length) {
+            yOff += 3;
             ctx.fillStyle = '#334155';
             ctx.font = '600 12.5px "Inter", sans-serif';
-            wrapText(topicTxt, cx + 9, curY + 67, batchColW - 18, 15, 1);
-          } else if (isComb) {
+            cell.topLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 16; });
+          } else if (cell.isComb) {
+            yOff += 2;
             ctx.fillStyle = '#4F46E5';
             ctx.font = 'bold 11.5px "Inter", sans-serif';
-            ctx.fillText('★ COMBINED', cx + 9, curY + 67);
+            ctx.fillText('★ COMBINED', cx + 9, yOff);
           }
         });
 
@@ -50649,6 +50702,22 @@ label {
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
+        case 'ms-edit-core': stop(); {
+          if (!canManageMonthlySchedule()) break;
+          const w = Number(t.dataset.w), bId = t.dataset.b;
+          const bObj = batch(bId);
+          const wObj = getMonthWeeks(APP.monthlyScheduleMonth).find(x => x.idx === w);
+          if (bObj && wObj) {
+            APP.msEditingSession = {
+              w, id: `s_${w}_${bId}`, isCombined: false, ddOpen: false,
+              batchIds: [bId], noClass: false, reason: 'Festival',
+              date: getBatchDateInWeek(bObj, wObj) || wObj.start,
+              time: bObj.time || '7:00 pm', topic: '', speaker: ''
+            };
+            if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
+          }
+          break;
+        }
         case 'ms-edit-session': stop(); {
           if (!canManageMonthlySchedule()) break;
           const w = Number(t.dataset.w), sid = t.dataset.id;
@@ -50734,6 +50803,7 @@ label {
           cleaned.push({
             id: ed.id || `${ed.isCombined ? 'comb' : 's'}_${ed.w}_${Date.now()}`,
             batchIds: [...ed.batchIds],
+            saved: true,
             noClass: !!ed.noClass,
             reason: ed.reason || 'Festival',
             date: ed.date,
@@ -50752,9 +50822,37 @@ label {
           const store = getMonthlyScheduleStore();
           store[ym] = structuredClone(APP.monthlyScheduleDraft || {});
           saveMonthlyScheduleStore(store);
+
+          // Sync to local DB.activities immediately & persist to MongoDB via /api/programmes/changes
+          const prevMs = new Map((DB.activities || []).filter(a => String(a.id || '').startsWith(`ms_${ym}_`)).map(a => [a.id, a]));
           syncMonthlyScheduleToActivities();
+          const nextMs = new Map((DB.activities || []).filter(a => String(a.id || '').startsWith(`ms_${ym}_`)).map(a => [a.id, a]));
+          const changes = [];
+          for (const [id, rec] of nextMs) {
+            changes.push({
+              id, kind: 'activity', revision: programmeVersions.get(id) || 0,
+              record: { ...rec, kind: 'activity', batch: batch(rec.batch)?._id || rec.batch },
+              assignments: []
+            });
+          }
+          for (const [id] of prevMs) {
+            if (!nextMs.has(id) && programmeVersions.has(id)) {
+              changes.push({ id, kind: 'activity', remove: true, revision: programmeVersions.get(id) || 0 });
+            }
+          }
+          const token = prepareProgrammeSession();
+          if (token && changes.length) {
+            fetch('/api/programmes/changes', {
+              method: 'POST', cache: 'no-store',
+              headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ changes })
+            }).then(r => r.json().catch(() => null)).then(d => {
+              if (d && programmePayloadValid(d)) { installProgrammeEntries(d.entries, false); render(); }
+            }).catch(() => {});
+          }
+
           APP.monthlyScheduleSaved = true;
-          toast('Monthly schedule saved', '📅');
+          toast('Monthly schedule saved to Calendar & MongoDB', '📅');
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           break;
         }
