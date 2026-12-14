@@ -28362,14 +28362,27 @@
           <circle cx="21" cy="21" r="${r}" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 21 21)"/>
         </svg>`;
       };
-      const sadhanaPct = Math.min(100, Math.round(((Number(sRounds) || 0) / 16) * 100));
-      const sevaCompleted = (attSummary.deity?.completed || 0) + (attSummary.cleaning?.completed || 0);
-      const sevaTotal = (attSummary.deity?.total || 0) + (attSummary.cleaning?.total || 0);
-      const sevaRate = sevaTotal ? Math.round((sevaCompleted / sevaTotal) * 100) : dRate;
-      const rawDeptName = d.dept && dept(d.dept) ? dept(d.dept).name : '';
-      const sevaSub = sevaTotal > 0
-        ? `${sevaCompleted}/${sevaTotal} sevas completed`
-        : (d.service || (rawDeptName && rawDeptName !== 'Morning Program' ? rawDeptName : 'Deity & Cleaning'));
+      const curMonthPrefix = (typeof TODAY !== 'undefined' ? iso(TODAY) : new Date().toISOString().slice(0, 10)).slice(0, 7);
+      let mMonthTotal = 0, mMonthPresent = 0;
+      if (typeof APP !== 'undefined' && APP.morningData && APP.morningData.byDateRows) {
+        const monthDates = (APP.morningData.availableDates || Object.keys(APP.morningData.byDateRows)).filter(dt => String(dt).startsWith(curMonthPrefix));
+        mMonthTotal = monthDates.length;
+        monthDates.forEach(dt => {
+          const dayRows = APP.morningData.byDateRows[dt] || [];
+          const hit = dayRows.some(r => (r.devoteeId === d.id || (d.name && r.name && matchDevoteeFirstName(r.name, d.name))) && r.status !== 'Absent');
+          if (hit) mMonthPresent++;
+        });
+      }
+      const mMonthRate = mMonthTotal > 0 ? Math.round((mMonthPresent / mMonthTotal) * 100) : mRate;
+      const mDisplayPresent = mMonthTotal > 0 ? mMonthPresent : (attSummary.morning?.present || 0);
+      const mDisplayTotal = mMonthTotal > 0 ? mMonthTotal : (attSummary.morning?.total || 0);
+
+      const assignTot = mine.length;
+      const assignDone = mine.filter(o => o.a.status === 'Completed' || o.a.status === 'Done').length;
+      const sevaCompleted = (attSummary.deity?.completed || 0) + (attSummary.cleaning?.completed || 0) + assignDone;
+      const sevaTotal = (attSummary.deity?.total || 0) + (attSummary.cleaning?.total || 0) + assignTot;
+      const sevaRate = sevaTotal > 0 ? Math.round((sevaCompleted / sevaTotal) * 100) : 0;
+
       const bentoVitals = `
     <div class="dev-bento-vitals">
       <div class="dev-bento-card" style="--bento-accent:#f59e0b">
@@ -28379,10 +28392,10 @@
         </div>
         <div class="dev-bento-ring-row">
           <div>
-            <div class="dev-bento-val">${mRate}%</div>
-            <div class="dev-bento-sub">${attSummary.morning?.present || 0}/${attSummary.morning?.total || 0} · ${esc(d.morningStandardTime || '04:30')}</div>
+            <div class="dev-bento-val">${mMonthRate}%</div>
+            <div class="dev-bento-sub">${mDisplayPresent}/${mDisplayTotal} this month</div>
           </div>
-          ${svgRing(mRate, '#f59e0b')}
+          ${svgRing(mMonthRate, '#f59e0b')}
         </div>
       </div>
       <div class="dev-bento-card" style="--bento-accent:#10b981">
@@ -28390,13 +28403,7 @@
           <span class="dev-bento-icon">📿</span>
           <span class="dev-bento-label">Daily Sadhana</span>
         </div>
-        <div class="dev-bento-ring-row">
-          <div>
-            <div class="dev-bento-val">${sRounds} <small style="font-size:12px;font-weight:600;color:var(--ink-2)">rounds</small></div>
-            <div class="dev-bento-sub">${d.sadhana?.morningProgram ? d.sadhana.morningProgram + '% sadhana card' : 'Daily chanting'}</div>
-          </div>
-          ${svgRing(sadhanaPct, '#10b981')}
-        </div>
+        <div class="dev-bento-val" style="margin-top:6px">${sRounds} <small style="font-size:13px;font-weight:600;color:var(--ink-2)">rounds</small></div>
       </div>
       <div class="dev-bento-card" style="--bento-accent:#ea580c">
         <div class="dev-bento-header">
@@ -28406,7 +28413,7 @@
         <div class="dev-bento-ring-row">
           <div>
             <div class="dev-bento-val">${sevaRate}%</div>
-            <div class="dev-bento-sub">${esc(sevaSub)}</div>
+            <div class="dev-bento-sub">${sevaCompleted}/${sevaTotal} services</div>
           </div>
           ${svgRing(sevaRate, '#ea580c')}
         </div>
