@@ -40455,39 +40455,20 @@ label {
       // Batch tile - sleek, compact, 3 columns strictly preserved on mobile
       function batchTile(b) {
         const members = batchMemberCount(b.id);
-        const m = batchMetrics(b.id);
-        const attPct = m.attendance || 0;
-        const attColor = attPct >= 75 ? 'var(--green)' : attPct >= 50 ? 'var(--amber)' : 'var(--danger)';
         const lvlInfo = levels.find(l => l.num === (b.level || 1)) || levels[0];
-        const coordDev = b.coordinator ? (DB.devotees || []).find(d => d.id === b.coordinator) : null;
-        const coordPhone = coordDev ? (coordDev.phone || '').replace(/[^0-9]/g, '') : '';
-        const waCoord = coordPhone.length === 10 ? '91' + coordPhone : coordPhone;
         const coord = b.coordinator ? nameOf(b.coordinator) : (b.incharge ? nameOf(b.incharge) : 'Surya Narayana Das');
-        return `<a href="#/batch/${b.id}" class="card batch-tile-card" style="text-decoration:none;color:inherit;display:block;border-left:3.5px solid ${lvlInfo.color};transition:all .18s ease">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px">
+        const sched = b.day ? `${esc(b.day)}${b.time ? ' · ' + esc(b.time) : ''}` : (b.schedule ? esc(b.schedule) : 'Weekly');
+        return `<a href="#/batch/${b.id}" class="card batch-tile-card" style="text-decoration:none;color:inherit;display:block;padding:11px 14px;border-left:3.5px solid ${lvlInfo.color};transition:all .18s ease">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
         <div style="min-width:0;flex:1">
-          <div style="font-weight:800;font-size:14px;font-family:var(--f-head);color:var(--ink);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Coordinator: <span style="color:var(--ink-2);font-weight:600">${esc(coord)}</span></div>
+          <div style="font-weight:800;font-size:14.5px;font-family:var(--f-head);color:var(--ink);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</div>
+          <div style="font-size:11.5px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Coordinator: <span style="color:var(--ink-2);font-weight:600">${esc(coord)}</span></div>
         </div>
-        <span class="badge ${lvlInfo.badge}" style="font-size:10px;padding:2px 7px;flex-shrink:0;font-weight:700">Level ${b.level || 1}</span>
+        <span style="font-size:18px;color:var(--ink-3);opacity:0.65;line-height:1;flex-shrink:0" aria-hidden="true">›</span>
       </div>
-      <div class="batch-stats-row" style="margin:7px 0 6px">
-        <div style="background:var(--paper-2);border-radius:8px;padding:5px 4px;border:1px solid var(--line-2);text-align:center">
-          <div style="font-size:15px;font-weight:800;font-family:var(--f-head);color:var(--ink);line-height:1.2">${members}</div>
-          <div style="font-size:9.5px;color:var(--ink-3);font-weight:600;letter-spacing:0.2px">Members</div>
-        </div>
-        <div style="background:var(--paper-2);border-radius:8px;padding:5px 4px;border:1px solid var(--line-2);text-align:center">
-          <div style="font-size:15px;font-weight:800;font-family:var(--f-head);color:${attColor};line-height:1.2">${attPct}%</div>
-          <div style="font-size:9.5px;color:var(--ink-3);font-weight:600;letter-spacing:0.2px">Attendance</div>
-        </div>
-        <div style="background:var(--paper-2);border-radius:8px;padding:5px 4px;border:1px solid var(--line-2);text-align:center">
-          <div style="font-size:15px;font-weight:800;font-family:var(--f-head);color:var(--ink);line-height:1.2">${m.classes.length || 0}</div>
-          <div style="font-size:9.5px;color:var(--ink-3);font-weight:600;letter-spacing:0.2px">Classes</div>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;color:var(--ink-3);padding-top:2px">
-        <span>${b.day ? `📅 ${esc(b.day)}${b.time ? ' · ' + esc(b.time) : ''}` : (b.schedule ? `📅 ${esc(b.schedule)}` : '📅 Weekly')}</span>
-        <span style="color:var(--indigo);font-weight:700;font-size:11.5px;display:flex;align-items:center;gap:2px">View →</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line-2);font-size:11.5px;color:var(--ink-3)">
+        <span>📅 ${sched}</span>
+        <span style="background:var(--paper-2);border:1px solid var(--line-2);color:var(--ink-2);font-weight:700;font-size:11px;padding:2px 8px;border-radius:999px">${members} ${members === 1 ? 'member' : 'members'}</span>
       </div>
     </a>`;
       }
