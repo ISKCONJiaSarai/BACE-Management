@@ -101,22 +101,21 @@ router.put('/:id', async (req, res) => {
 });
 
 // @route   DELETE /api/departments/:id
-// @desc    Archive or remove department
+// @desc    Delete department from MongoDB
 router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const filter = mongooseIdValid(id) ? { _id: id } : { customId: id };
 
-    // Mark as Archived to preserve audit & historical reports
-    const doc = await Department.findOneAndUpdate(filter, { $set: { status: 'Archived' } }, { new: true });
+    let doc = await Department.findOneAndDelete(filter);
     if (!doc) {
-      // Try fallback by name
-      await Department.findOneAndUpdate({ name: id }, { $set: { status: 'Archived' } });
+      doc = await Department.findOneAndDelete({ name: id });
     }
 
     res.json({
       success: true,
-      message: 'Department marked as Archived in database'
+      deleted: !!doc,
+      message: 'Department deleted from database'
     });
   } catch (err) {
     console.error('Error archiving department:', err);

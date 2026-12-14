@@ -40904,10 +40904,10 @@ label {
       } catch (e) { console.warn('loadAssignmentsFromStorage error:', e) }
     }
 
-    function saveBatchesToStorage() {
+    function saveBatchesToStorage(bToSync) {
       try {
         const data = (DB.batches || []).map(b => ({
-          id: b.id, name: b.name, level: b.level, desc: b.desc, freq: b.freq,
+          id: b.id, _id: b._id, name: b.name, level: b.level, desc: b.desc, freq: b.freq,
           day: b.day, time: b.time, start: b.start, status: b.status,
           incharge: b.incharge, coordinator: b.coordinator,
           facilitators: b.facilitators || [], volunteers: b.volunteers || [],
@@ -40915,6 +40915,37 @@ label {
         }));
         localStorage.setItem('bace_batches_store', JSON.stringify(data));
       } catch (e) { console.warn('saveBatchesToStorage error:', e) }
+      if (bToSync) {
+        const targetId = bToSync._id || bToSync.id || bToSync.customId || bToSync.name;
+        fetch('/api/batches/' + encodeURIComponent(targetId), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bToSync)
+        }).then(r => {
+          if (r.status === 404) {
+            return fetch('/api/batches', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bToSync)
+            });
+          }
+        }).catch(() => {});
+      }
+    }
+    async function loadBatchesFromBackend() {
+      try {
+        const res = await fetch('/api/batches');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && json.success && Array.isArray(json.batches) && json.batches.length > 0) {
+          DB.batches = json.batches.map(b => ({
+            ...b,
+            id: b.customId || b._id || b.id
+          }));
+          saveBatchesToStorage();
+          if (typeof render === 'function') render();
+        }
+      } catch (e) { }
     }
 
     function loadBatchesFromStorage() {
@@ -42665,7 +42696,9 @@ label {
     function viewAdmin() {
       fetchServerPendingApprovals();
       const pendingDevs = DB.devotees.filter(d => d.status === 'Pending Approval');
-      const tab = APP.tab.admin || (pendingDevs.length > 0 ? 'Approvals' : 'Users');
+      let savedAdminTab = '';
+      try { savedAdminTab = localStorage.getItem('bace_admin_tab') || ''; } catch (e) {}
+      const tab = APP.tab.admin || savedAdminTab || (pendingDevs.length > 0 ? 'Approvals' : 'Users');
       const modules = ['directory', 'management', 'manage_departments', 'assign', 'preaching', 'manage_batches', 'inventory', 'reports', 'admin'];
       const body = {
         Approvals: section('Devotee applications awaiting approval', pendingDevs.length ? `
@@ -42739,7 +42772,7 @@ label {
       <td data-l="Coordinator">${esc(nameOf(b.coordinator))}</td><td data-l="Schedule">${esc(b.day || '—')} · ${esc(b.time || '')}</td>
       <td data-l="Members">${batchMembers(b.id).length}</td>
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
-      <td><button class="btn sm" data-act="edit-batch" data-id="${b.id}">${ic('edit')}</button></td></tr>`).join('')}</tbody></table></div>`,
+      <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-batch" data-id="${b.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-batch" data-id="${b.id}" title="Delete">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
         Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Incharge</th><th>Reporting</th><th>Status</th><th></th></tr></thead><tbody>
      ${DB.departments.filter(d => d.category !== 'Preaching').map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td>
@@ -46252,7 +46285,7 @@ label {
           break;
         }
         case 'restricted-dept': stop(); toast('This department is currently restricted to Surya Narayana Das.', '🔒'); break;
-        case 'tab': APP.tab[t.dataset.k] = t.dataset.v; render(); break;
+        case 'tab': APP.tab[t.dataset.k] = t.dataset.v; if (t.dataset.k === 'admin') { try { localStorage.setItem('bace_admin_tab', t.dataset.v); } catch (e) {} } render(); break;
         case 'page': APP.page[t.dataset.t] = +t.dataset.p; render(); break;
         case 'fab': APP.fabOpen = !APP.fabOpen; render(); break;
         case 'close-fab': APP.fabOpen = false; render(); break;
@@ -47044,11 +47077,13 @@ label {
         case 'remove-dept': stop(); {
           const d = dept(id);
           if (!d) break;
-          if (!confirm(`Are you sure you want to remove the "${d.name}" department from Dept Hub?`)) break;
-          d.status = 'Archived';
-          logAudit('Department removed', d.name);
-          saveDepartments(d);
-          toast(`${d.name} removed from Dept Hub`, '🗑️');
+          if (!confirm(`Delete "${d.name}" department?`)) break;
+          const targetId = d._id || d.id || d.customId || d.name;
+          DB.departments = (DB.departments || []).filter(x => x.id !== d.id && (!d._id || x._id !== d._id));
+          try { localStorage.setItem('bace_departments_store', JSON.stringify(DB.departments)); } catch (e) { }
+          fetch('/api/departments/' + encodeURIComponent(targetId), { method: 'DELETE' }).catch(() => {});
+          logAudit('Department deleted', d.name);
+          toast(`${d.name} deleted`, '🗑️');
           render();
           break;
         }
@@ -47081,7 +47116,7 @@ label {
             if (v.facilitators !== undefined) {
               b.facilitators = Array.isArray(v.facilitators) ? v.facilitators : (v.facilitators ? [v.facilitators] : []);
             }
-            saveBatchesToStorage(); logAudit('Batch updated', b.name); toast('Batch updated')
+            saveBatchesToStorage(b); logAudit('Batch updated', b.name); toast('Batch updated')
           }
           else {
             const facList = v.facilitators ? (Array.isArray(v.facilitators) ? v.facilitators : [v.facilitators]) : [];
@@ -47091,9 +47126,22 @@ label {
             };
             DB.batches.push(b);
             DB.threads.push({ id: uid('th'), type: 'batch', name: b.name + ' chat', members: [b.coordinator], ref: b.id, messages: [], pinnedNote: null });
-            saveBatchesToStorage(); logAudit('Batch created', v.name); toast('Batch created with its own group chat')
+            saveBatchesToStorage(b); logAudit('Batch created', v.name); toast('Batch created with its own group chat')
           }
           APP.modal = ''; render(); break
+        }
+        case 'remove-batch': stop(); {
+          const b = batch(id);
+          if (!b) break;
+          if (!confirm(`Delete "${b.name}" batch?`)) break;
+          const targetId = b._id || b.id || b.customId || b.name;
+          DB.batches = (DB.batches || []).filter(x => x.id !== b.id && (!b._id || x._id !== b._id));
+          saveBatchesToStorage();
+          fetch('/api/batches/' + encodeURIComponent(targetId), { method: 'DELETE' }).catch(() => {});
+          logAudit('Batch deleted', b.name);
+          toast(`${b.name} deleted`, '🗑️');
+          render();
+          break;
         }
         case 'edit-batch-facilitators': stop(); {
           const b = batch(id);
@@ -51155,6 +51203,7 @@ label {
     loadCampsFromBackend();
     loadOutingsFromBackend();
     loadDepartmentsFromBackend();
+    loadBatchesFromBackend();
     loadRostersFromBackend();
     loadNotificationsFromBackend();
     loadNoticesFromBackend();
