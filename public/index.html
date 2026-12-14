@@ -42741,12 +42741,13 @@ label {
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
       <td><button class="btn sm" data-act="edit-batch" data-id="${b.id}">${ic('edit')}</button></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
-        Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Reporting</th><th>Module</th><th>Status</th><th></th></tr></thead><tbody>
+        Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Incharge</th><th>Reporting</th><th>Status</th><th></th></tr></thead><tbody>
      ${DB.departments.filter(d => d.category !== 'Preaching').map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td>
-      <td data-l="Head">${esc(nameOf(d.head))}</td><td data-l="Reporting">${esc(d.reportFreq)}</td>
-      <td data-l="Module">${d.module ? badge(d.module, 'teal') : '<span class="tiny">Standard</span>'}</td>
+      <td data-l="Head">${esc(nameOf(d.head))}</td>
+      <td data-l="Incharge">${d.incharge ? esc(nameOf(d.incharge)) : '<span class="tiny">—</span>'}</td>
+      <td data-l="Reporting">${esc(d.reportFreq)}</td>
       <td data-l="Status">${sbadge(d.status)}</td>
-      <td><button class="btn sm" data-act="edit-dept" data-id="${d.id}">${ic('edit')}</button></td></tr>`).join('')}</tbody></table></div>`,
+      <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-dept" data-id="${d.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-dept" data-id="${d.id}" title="Remove">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-dept">${ic('plus')}Create department</button>`),
         Noticeboard: section('Home Noticeboard & Posters', `
           ${(DB.notices && DB.notices.length) ? `<div class="list" style="border:1px solid var(--line);border-radius:14px">${DB.notices.map(n => `
@@ -45275,7 +45276,8 @@ label {
       const app = document.getElementById('app');
       if (!APP.user) { app.innerHTML = viewLogin(); initGoogleAuth(); return }
 
-      // Preserve drawer, modal, and horizontal tab bar scroll positions if open
+      // Preserve page, drawer, modal, and horizontal tab bar scroll positions if open
+      const prevPageScrollY = window.scrollY || document.documentElement.scrollTop || 0;
       const drawerBody = document.querySelector('.drawer .modal-b');
       const prevDrawerScroll = drawerBody ? drawerBody.scrollTop : 0;
       const prevModalB = document.querySelector('.modal-b');
@@ -45390,8 +45392,9 @@ label {
       if (APP.mobileNavOpen) {
         initMobileNavGestures();
       }
-      // Close any stale detail sheets on navigation
+      // Close any stale detail sheets on navigation, or preserve scroll on same-route re-render
       if (isRouteChange) closeDetailSheet();
+      else if (prevPageScrollY > 0) window.scrollTo({ top: prevPageScrollY, behavior: 'auto' });
     }
 
     function renderModalOnly() {
