@@ -40732,7 +40732,7 @@ label {
         const data=await response.json().catch(()=>null);
         if(programmeToken!==token||localStorage.getItem('bace_token')!==token)return;
         if(!response.ok||!programmePayloadValid(data)){
-          toast(response.status===409?'Another device changed this schedule. Reopen Schedule to load the latest version.':
+          toast(response.status===401?'Your sign-in expired. Please sign in again before saving.':response.status===409?'Another device changed this schedule. Reopen Schedule to load the latest version.':
             (data?.message||'Save not confirmed. Your changes are still in this popup.'));return;
         }
         installProgrammeEntries(data.entries,false);
@@ -40767,6 +40767,10 @@ label {
         const ed = APP.msEditingSession;
         const canEditMs = APP.scheduleReady && !programmeBusy && canManageMonthlySchedule();
         const recoverable = canEditMs && !ed && !APP.scheduleDirty ? scheduleRecovery(ym).length : 0;
+        const scheduleLoadHint = APP.scheduleReady ? '' : !programmeToken || programmeLoadError===401
+          ? '<p>Please sign in again to load the shared schedule. Classes saved on this device will stay here.</p><button type="button" class="btn sm pri" data-act="logout">Sign in again</button>'
+          : programmeLoadError===403 ? '<p>This account does not have access to the shared schedule.</p>'
+          : programmeLoadError!==null ? '<p>Couldn’t load the schedule yet. It will retry automatically.</p>' : '<p>Loading schedule…</p>';
 
         const weeksHtml = weeks.map(w => {
           const savedSessions = (draft[w.idx] || (draft[w.idx] = [])).filter(s => s && (s.saved || (s.batchIds || []).length > 1 || s.noClass));
@@ -40913,7 +40917,8 @@ label {
             </div>
             <div class="modal-b" style="padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
               ${recoverable ? '<button type="button" class="btn sm" data-act="ms-recover-local">Review '+recoverable+' unsynced class(es) from this device</button>' : ''}
-              ${APP.scheduleReady || Object.values(draft).some(rows=>rows.length) ? weeksHtml : ''}
+              ${scheduleLoadHint}
+              ${APP.scheduleReady || (programmeLoadError!==401 && Object.values(draft).some(rows=>rows.length)) ? weeksHtml : ''}
             </div>
             <div class="modal-f" style="padding:12px 14px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--line);flex-shrink:0">
               ${(APP.scheduleReady && !APP.scheduleDirty && !programmeBusy) ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:6px;${!canEditMs ? 'flex:1;justify-content:center' : ''}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
@@ -40926,6 +40931,7 @@ label {
       APP._renderMonthlyScheduleModal = renderModal;
       APP.scheduleModalActive=()=>APP.modal==='custom' && APP.customModalHtml?.includes('data-act="ms-change-month"') &&
         APP._renderMonthlyScheduleModal===renderModal;
+      APP.scheduleLoadFailed=()=>{ if(!APP.scheduleDirty && !APP.msEditingSession){APP.scheduleReady=false;renderModal();} };
       APP.refreshScheduleModal=()=>{
         if(!APP.scheduleModalActive()||APP.scheduleDirty||APP.msEditingSession||programmeBusy)return;
         captureSchedule(ym);APP.scheduleReady=true;renderModal();
@@ -42123,7 +42129,7 @@ label {
     /* ---------- LocalStorage Persistence Layer for Batches, Reports & Filters ---------- */
     // Programmes, recurring templates and linked assignments are committed together.
     let programmeToken = null, programmeState = 'idle', programmeRead = null, programmeBusy = false, programmeCapture = null;
-    let programmeVersions = new Map(), programmeTouched = 0;
+    let programmeVersions = new Map(), programmeTouched = 0, programmeLoadError = null;
     const scheduleCancelled=new Map(),scheduleEditable=new Map();
     const programmeActions = new Set(['save-calendar-program','save-assign','complete-self','save-performer',
       'accept-assign','decline-assign','unassign','assign-one','assign-custom-devotee','assign-from-sel',
@@ -42134,7 +42140,7 @@ label {
     function prepareProgrammeSession() {
       const token = APP.user ? localStorage.getItem('bace_token') : null;
       if (token !== programmeToken) {
-        programmeToken = token; programmeState = 'idle'; programmeRead = null; programmeTouched = 0;
+        programmeToken = token; programmeState = 'idle'; programmeRead = null; programmeTouched = 0; programmeLoadError = null;
         programmeVersions = new Map(); scheduleCancelled.clear(); scheduleEditable.clear(); APP.scheduleReady=false;
         DB.activities = []; DB.assignments = []; DB.templates = [];
       }
@@ -42174,17 +42180,20 @@ label {
         let redraw=false;
         try {
           const res=await fetch('/api/programmes',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
-          if(!res.ok)throw Error('Unavailable');
+          if(!res.ok)throw Object.assign(Error('Unavailable'),{status:res.status});
           const data=await res.json();
           if(!programmePayloadValid(data))throw Error('Invalid list');
           if(programmeToken!==token || localStorage.getItem('bace_token')!==token || programmeBusy)return false;
           redraw=programmeState!=='ready'||data.entries.length!==programmeVersions.size||data.entries.some(e=>programmeVersions.get(e.id)!==e.revision);
           if(redraw)installProgrammeEntries(data.entries,true);
-          programmeState='ready';programmeTouched=Date.now();
+          programmeState='ready';programmeTouched=Date.now();programmeLoadError=null;
           if(APP.scheduleModalActive?.() && (redraw || !APP.scheduleReady)) APP.refreshScheduleModal?.();
           return true;
-        } catch {
-          if(programmeToken===token){redraw=programmeState!=='error';programmeState='error';}
+        } catch(error) {
+          if(programmeToken===token && localStorage.getItem('bace_token')===token){
+            redraw=programmeState!=='error';programmeState='error';programmeLoadError=error.status || 0;
+            if(APP.scheduleModalActive?.())APP.scheduleLoadFailed?.();
+          }
           return false;
         } finally {
           if(programmeRead===task)programmeRead=null;
