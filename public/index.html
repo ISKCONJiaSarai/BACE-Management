@@ -40049,7 +40049,7 @@ label {
     ${stat('Submitted', rows.filter(r => r.status === 'Submitted').length, 'awaiting approval', { em: '📤', r: '#/dept-reports' })}
     ${stat('Approved', rows.filter(r => r.status === 'Approved').length, 'signed off', { em: '✅', r: '#/dept-reports' })}
     ${stat('Average attendance', avg + '%', 'reported across departments', { em: '📊', r: '#/attendance' })}</div>
-   ${dataTable({
+   ${reportNotice() || dataTable({
           id: 'rep', exportName: 'department-reports', cols: [
             { h: 'Department', c: r => `<b>${esc(dept(r.dept)?.name || '—')}</b><div class="tiny">${esc(r.period)}</div>` },
             { h: 'Submitted by', c: r => esc(nameOf(r.by)) },
@@ -40058,8 +40058,8 @@ label {
             { h: 'Challenges', c: r => `<span class="tiny">${esc(r.challenges)}</span>` },
             { h: 'Status', c: r => sbadge(r.status) },
             {
-              h: '', c: r => r.status === 'Submitted' ? `<button class="btn sm pri" data-act="approve-report" data-id="${r.id}">Approve</button>`
-                : `<button class="btn sm" data-act="open-report" data-id="${r.id}">Open</button>`
+              h: '', c: r => (r.status === 'Submitted' ? '<button class="btn sm" data-act="edit-shared-report" data-id="'+esc(r.id)+'">Edit</button> ' : '') + (reportRole('department') && r.status === 'Submitted' ? `<button class="btn sm pri" data-act="approve-report" data-id="${r.id}">Approve</button>`
+                : `<button class="btn sm" data-act="open-report" data-id="${r.id}">Open</button>`)
             }], rows
         })}`;
     }
@@ -40792,7 +40792,7 @@ label {
       <button class="btn" data-act="go-batch-attendance" data-b="${b.id}">✅ Attendance</button>
       <button class="btn" data-act="open-schedule" data-batch="${b.id}" data-type="Event">✨ Create event</button>
       <button class="btn pri" data-act="open-schedule" data-batch="${b.id}" data-type="Class">${ic('plus')}Schedule class</button>` : null) +
-        batchDashboardBody(b);
+        batchDashboardBody(b) + (ownsBatch(b.id) ? batchSharedReportActions(b.id) : '');
     }
 
     /* ---------------- contacts & pipeline ---------------- */
@@ -41135,28 +41135,96 @@ label {
       } catch (e) { console.warn('loadBatchesFromStorage error:', e) }
     }
 
-    function saveReportsToStorage() {
-      try {
-        localStorage.setItem('bace_reports_store', JSON.stringify(DB.reports || []));
-      } catch (e) { console.warn('saveReportsToStorage error:', e) }
+    /* Reports have one authoritative copy per department/batch, type and period. */
+    let reportSyncToken = null, reportSyncState = 'idle', reportSyncRequest = null, reportSyncWrite = false;
+    const reportRoutes = () => /^#\/(?:dept-reports|reports|preaching-reports|batch\/[^/?]+)(?:\?|$)/.test(APP.route || '');
+    const reportToken = () => localStorage.getItem('bace_token');
+    const reportMonth = () => String(APP.range?.to || iso(TODAY)).slice(0,7);
+    function reportWeek() {
+      const d = new Date(Date.now() + 19800000);
+      d.setUTCDate(d.getUTCDate() + (7 - d.getUTCDay()) % 7);
+      return d.toISOString().slice(0,10);
     }
-
-    function loadReportsFromStorage() {
-      try {
-        const raw = localStorage.getItem('bace_reports_store');
-        if (!raw) return;
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          list.forEach(saved => {
-            const idx = (DB.reports || []).findIndex(r => (saved.id && r.id === saved.id) || (saved.batch && r.batch === saved.batch));
-            if (idx >= 0) {
-              Object.assign(DB.reports[idx], saved);
-            } else {
-              DB.reports.push(saved);
-            }
-          });
+    const reportRole = kind => ['admin','area_leader','counsellor',kind === 'department'?'internal_manager':'preaching_manager'].includes(APP.user?.role);
+    function reportNotice() {
+      if (reportSyncState === 'ready') return '';
+      if (reportSyncState === 'error') return '<div class="note" role="status">Could not load shared reports. <button class="btn sm" data-act="retry-shared-reports">Retry</button></div>';
+      return '<div class="note" role="status">Loading shared reports...</div>';
+    }
+    function prepareReportSession() {
+      const token = APP.user ? reportToken() : null;
+      if (reportSyncToken !== token) {
+        reportSyncToken = token; reportSyncState = 'idle'; reportSyncRequest = null; DB.reports = [];
+      }
+      return token;
+    }
+    function loadSharedReports() {
+      const token = prepareReportSession();
+      if (!token || reportSyncWrite) return Promise.resolve(false);
+      if (reportSyncRequest) return reportSyncRequest;
+      if (reportSyncState !== 'ready') reportSyncState = 'loading';
+      const request = (async () => {
+        let changed = false;
+        try {
+          const res = await fetch('/api/reports', { cache:'no-store', headers:{Authorization:'Bearer '+token}, signal:AbortSignal.timeout(12000) });
+          if (!res.ok) throw Error('Could not load shared reports');
+          const data = await res.json();
+          if (!data.success || !Array.isArray(data.reports) || data.reports.some(r => !r?.id || !r.revision)) throw Error('Invalid report list');
+          if (token !== reportToken() || token !== reportSyncToken) return false;
+          changed = reportSyncState !== 'ready' || JSON.stringify(DB.reports) !== JSON.stringify(data.reports);
+          DB.reports = data.reports;
+          reportSyncState = 'ready';
+          return true;
+        } catch {
+          if (reportSyncToken === token) { changed = reportSyncState !== 'error'; reportSyncState = 'error'; }
+          return false;
+        } finally {
+          if (reportSyncToken === token && reportSyncRequest === request) reportSyncRequest = null;
+          if (changed && token === reportToken() && APP.user && !APP.modal && reportRoutes() &&
+            !document.querySelector('[data-report-editor][data-dirty="1"]')) render();
         }
-      } catch (e) { console.warn('loadReportsFromStorage error:', e) }
+      })();
+      reportSyncRequest = request;
+      return request;
+    }
+    async function writeSharedReport(path, method, body) {
+      const token = prepareReportSession();
+      if (!token || reportSyncWrite || reportSyncState !== 'ready') {
+        toast('Load the shared reports before saving.'); return null;
+      }
+      reportSyncWrite = true;
+      try {
+        if (reportSyncRequest) await reportSyncRequest;
+        const res = await fetch('/api/reports/' + path, { method, cache:'no-store',
+          headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify(body),
+          signal:AbortSignal.timeout(12000) });
+        if (token !== reportToken()) return null;
+        if (res.status === 409) {
+          toast('Changed on another device. Copy any unsaved text, then reopen the report.');
+          return null;
+        }
+        if (res.status === 403) { toast('You do not have permission to change this report.'); return null; }
+        if (res.status === 400) { toast('Check the report fields. Attendance must be 0–100%.'); return null; }
+        const data = res.ok ? await res.json() : null;
+        if (!data?.success || !data.report?.id) throw Error('Unconfirmed');
+        DB.reports = [data.report, ...DB.reports.filter(r => r.id !== data.report.id)]
+          .sort((a,b) => b.periodKey.localeCompare(a.periodKey) || a.id.localeCompare(b.id));
+        return data.report;
+      } catch { toast('Save not confirmed. Keep this form open and retry.'); return null; }
+      finally { reportSyncWrite = false; }
+    }
+    function findSharedReport(kind, ref, period) {
+      return DB.reports.find(r => r.reportType === kind && (r.dept || r.batch) === ref && r.periodKey === period);
+    }
+    function batchSharedReportActions(id) {
+      const items = DB.reports.filter(r => r.batch === id);
+      return section('Shared reports', reportNotice() ||
+        '<div class="card-b"><div class="list">' + items.slice(0,12).map(r =>
+          '<div class="li"><button class="btn sm" data-act="open-report" data-id="' + esc(r.id) + '">' + esc(r.period) +
+          '</button><span class="tiny">' + esc(r.status) + '</span>' + (r.reportType === 'preaching' && r.status === 'Submitted' ? '<button class="btn sm" data-act="edit-shared-report" data-id="' + esc(r.id) + '">Edit</button>' : '') + '</div>').join('') +
+        '</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button class="btn sm" data-act="add-report" data-kind="preaching" data-id="' + esc(id) + '">Submit weekly report</button>' +
+        '<button class="btn sm" data-act="edit-batch-narrative" data-id="' + esc(id) + '">Monthly notes</button></div></div>');
     }
 
     function saveDevoteesToStorage() {
@@ -42005,12 +42073,12 @@ label {
     </div>
   </div>
 
-  ${(DB.reports && (DB.reports.find(r => r.batch === bid) || {}).story || (DB.reports.find(r => r.batch === bid) || {}).challenges || (DB.reports.find(r => r.batch === bid) || {}).next) ? `
+  ${(DB.reports && (findSharedReport('narrative',bid,reportMonth()) || {}).story || (findSharedReport('narrative',bid,reportMonth()) || {}).challenges || (findSharedReport('narrative',bid,reportMonth()) || {}).next) ? `
   <div class="section-title">📝 Monthly Preaching Narrative</div>
   <div class="narrative-box">
-    ${(DB.reports.find(r => r.batch === bid) || {}).story ? `<p style="margin:3px 0"><b>Successes:</b> ${esc((DB.reports.find(r => r.batch === bid) || {}).story)}</p>` : ''}
-    ${(DB.reports.find(r => r.batch === bid) || {}).challenges ? `<p style="margin:3px 0"><b>Challenges:</b> ${esc((DB.reports.find(r => r.batch === bid) || {}).challenges)}</p>` : ''}
-    ${(DB.reports.find(r => r.batch === bid) || {}).next ? `<p style="margin:3px 0"><b>Next Month Plan:</b> ${esc((DB.reports.find(r => r.batch === bid) || {}).next)}</p>` : ''}
+    ${(findSharedReport('narrative',bid,reportMonth()) || {}).story ? `<p style="margin:3px 0"><b>Successes:</b> ${esc((findSharedReport('narrative',bid,reportMonth()) || {}).story)}</p>` : ''}
+    ${(findSharedReport('narrative',bid,reportMonth()) || {}).challenges ? `<p style="margin:3px 0"><b>Challenges:</b> ${esc((findSharedReport('narrative',bid,reportMonth()) || {}).challenges)}</p>` : ''}
+    ${(findSharedReport('narrative',bid,reportMonth()) || {}).next ? `<p style="margin:3px 0"><b>Next Month Plan:</b> ${esc((findSharedReport('narrative',bid,reportMonth()) || {}).next)}</p>` : ''}
   </div>` : ''}
 
   <div class="section-title">🧾 Budget &amp; Accounts (Collection &amp; Expenses)</div>
@@ -42262,9 +42330,9 @@ label {
         ${stat('Total', m.fus.total, '', { r: '#/followups' })}${stat('Completed', m.fus.done, '', { r: '#/followups' })}
         ${stat('Pending', m.fus.pending, '', { r: '#/followups' })}${stat('Overdue', m.fus.overdue, '', { tint: m.fus.overdue > 0, r: '#/followups' })}</div>`)}
       ${section('📝 Narrative', `<div class="card-b">
-        <div class="field"><label>Challenges</label><textarea name="ch">${esc((DB.reports.find(r => r.batch === bid) || {}).challenges || '')}</textarea></div>
-        <div class="field"><label>Successes</label><textarea name="su">${esc((DB.reports.find(r => r.batch === bid) || {}).story || '')}</textarea></div>
-        <div class="field"><label>Next month plan</label><textarea name="np">${esc((DB.reports.find(r => r.batch === bid) || {}).next || '')}</textarea></div>
+        <div class="field"><label>Challenges</label><textarea name="ch">${esc((findSharedReport('narrative',bid,reportMonth()) || {}).challenges || '')}</textarea></div>
+        <div class="field"><label>Successes</label><textarea name="su">${esc((findSharedReport('narrative',bid,reportMonth()) || {}).story || '')}</textarea></div>
+        <div class="field"><label>Next month plan</label><textarea name="np">${esc((findSharedReport('narrative',bid,reportMonth()) || {}).next || '')}</textarea></div>
         <button class="btn pri block" data-act="save-batch-narrative" data-id="${bid}">${ic('check')}Save report narrative</button></div>`)}
     </div></div>`;
     }
@@ -42937,13 +43005,52 @@ label {
       }
       return result;
     }
+    function compareRecoveryRows(key, a, b) {
+      const norm = v => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ?
+        Object.fromEntries(Object.keys(v).sort().map(k=>[k,norm(v[k])])) : v;
+      const same = (x,y) => JSON.stringify(norm(x)) === JSON.stringify(norm(y));
+      if (!Array.isArray(a) || !Array.isArray(b)) return same(a,b) ? 'same saved copy' : 'saved copies differ';
+      function index(rows) {
+        const map=new Map(),dup=new Set();let unkeyed=0;
+        for(const r of rows){
+          let id=typeof r==='string'?r:r?.customId||r?.id||r?._id;
+          if(key==='bace_reports_store' && r?.kind && (r.batch||r.dept) && r.period)
+            id=JSON.stringify([r.kind,r.batch||r.dept,r.period,String(r.submitted||'').slice(0,4)]);
+          if(!id){unkeyed++;continue;}
+          if(map.has(String(id)))dup.add(String(id));else map.set(String(id),r);
+        }
+        return {map,dup,unkeyed};
+      }
+      const x=index(a),y=index(b);let here=0,there=0,match=0,conflict=0,manual=x.unkeyed+y.unkeyed;
+      for(const id of new Set([...x.map.keys(),...y.map.keys()])){
+        if(x.dup.has(id)||y.dup.has(id))manual++;
+        else if(!x.map.has(id))there++;
+        else if(!y.map.has(id))here++;
+        else if(same(x.map.get(id),y.map.get(id)))match++;
+        else conflict++;
+      }
+      return here+' only here · '+there+' only in file · '+match+' match · '+conflict+' conflict'+(manual?' · '+manual+' need manual review':'');
+    }
+    async function compareContinuityFile(input) {
+      const file=input.files?.[0], out=document.getElementById('bace-recovery-comparison');
+      if(!file || !out || !can('admin'))return;
+      try {
+        if(file.size>15000000)throw Error();
+        const other=JSON.parse(await file.text()), own=localContinuityBackup();
+        if(other.version!==1 || !other.records || typeof other.records!=='object' || Array.isArray(other.records))throw Error();
+        const keys=Object.keys(baceContinuityKeys).filter(k=>Object.hasOwn(own,k)||Object.hasOwn(other.records,k));
+        out.innerHTML='<p class="tiny">Nothing was uploaded or changed.</p><ul>'+keys.map(k=>'<li><b>'+esc(baceContinuityKeys[k])+':</b> '+
+          esc(compareRecoveryRows(k,own[k]??[],other.records[k]??[]))+'</li>').join('')+'</ul>';
+      } catch { out.textContent='Choose a BACE device backup JSON under 15 MB.'; }
+      finally { input.value=''; }
+    }
     function continuityBackupPanel() {
       const records = localContinuityBackup();
       const items = Object.entries(records).map(([key, data]) => '<li>' + baceContinuityKeys[key] + ": " + (Array.isArray(data) ? data.length : "saved copy") + "</li>").join("");
       return section("Device-only recovery copies",
         '<p class="tiny">This lists saved copies in this browser. Download only for a private comparison; nothing is uploaded.</p>' +
         (items ? "<ul>" + items + "</ul>" : '<p class="tiny">None found on this device.</p>'),
-        items ? '<button type="button" class="btn sm" data-act="download-device-recovery">Download private backup</button>' : "");
+        (items ? '<button type="button" class="btn sm" data-act="download-device-recovery">Download private backup</button>' : "") + '<p class="tiny"><label>Compare another device’s backup <input type="file" accept=".json,application/json" data-act="compare-device-recovery"></label></p><div id="bace-recovery-comparison" role="status"></div>');
     }
     function viewAdmin() {
       fetchServerPendingApprovals();
@@ -45958,22 +46065,25 @@ label {
         FLD('notes', 'Notes', 'textarea', { v: f.notes || '', ph: 'Context or background notes for the conversation' })
       ], 'save-edited-fu', { id: f.id }, 'Edit follow-up details, assignee or status');
     }
-    function openReportForm(deptId, kind) {
+    function openReportForm(ref, kind, existing = null) {
+      if (reportSyncState !== 'ready') { toast('Load shared reports before submitting.'); void loadSharedReports(); return; }
+      if (kind !== 'preaching' && !existing && !activeDepts().length) { toast('No active departments available.'); return; }
+      const r = existing || {};
+      const showText = (k,label) => FLD(k,label,'textarea',{v:r[k] || ''});
+      const showNumber = (k,label,fallback=0) => FLD(k,label,'number',{v:r[k] ?? fallback,half:1});
       if (kind === 'preaching') {
-        return openForm('Submit preaching weekly report', [
-          FLD('batch', 'Batch', 'select', { opts: DB.batches.map(b => [b.id, b.name]) }),
-          FLD('newContacts', 'New contacts', 'number', { v: 0, half: 1 }), FLD('followups', 'Follow-ups done', 'number', { v: 0, half: 1 }),
-          FLD('classes', 'Classes held', 'number', { v: 1, half: 1 }), FLD('attendance', 'Average attendance %', 'number', { v: 80, half: 1 }),
-          FLD('story', 'A story from this week', 'textarea'), FLD('challenges', 'Challenges', 'textarea'), FLD('next', 'Next week plan', 'textarea')
-        ], 'save-report', { kind: 'preaching' });
+        return openForm(existing ? 'Edit weekly batch report' : 'Submit weekly batch report', [
+          ...(!existing ? [FLD('batch','Batch','select',{v:ref || undefined,opts:DB.batches.map(b=>[b.id,b.name])})] : []),
+          showNumber('newContacts','New contacts'),showNumber('followups','Follow-ups done'),
+          showNumber('classes','Classes held'),showNumber('attendance','Attendance %'),
+          showText('story','Successes'),showText('challenges','Challenges'),showText('next','Next week plan')
+        ],'save-report',{kind:'preaching',existing});
       }
-      openForm('Submit department weekly report', [
-        FLD('dept', 'Department', 'select', { v: deptId || APP.user.dept || activeDepts()[0].id, opts: activeDepts().map(d => [d.id, d.name]) }),
-        FLD('activities', 'Activities this week', 'textarea', { v: 'Daily services ran as scheduled.' }),
-        FLD('attendance', 'Attendance %', 'number', { v: 85, half: 1 }), FLD('volunteers', 'Volunteers engaged', 'number', { v: 5, half: 1 }),
-        FLD('pending', 'Pending items', 'number', { v: 0, half: 1 }),
-        FLD('challenges', 'Challenges', 'textarea'), FLD('needs', 'What the department needs', 'textarea'), FLD('next', 'Next week plan', 'textarea')
-      ], 'save-report', { kind: 'dept' });
+      return openForm(existing ? 'Edit weekly department report' : 'Submit weekly department report', [
+        ...(!existing ? [FLD('dept','Department','select',{v:ref || APP.user.dept || activeDepts()[0].id,opts:activeDepts().map(d=>[d.id,d.name])})] : []),
+        showText('activities','Activities this week'),showNumber('attendance','Attendance %'),showNumber('volunteers','Volunteers engaged'),
+        showNumber('pending','Pending items'),showText('challenges','Challenges'),showText('needs','Department needs'),showText('next','Next week plan')
+      ],'save-report',{kind:'department',existing});
     }
     function openBudgetForm(kind, id) {
       const isBatch = kind === 'batch';
@@ -46073,6 +46183,8 @@ label {
     function render() {
       DB.devotees.forEach(normalizeDevotee);
       const app = document.getElementById('app');
+      prepareReportSession();
+      if (reportRoutes() && reportSyncState === 'idle' && APP.user && reportToken()) void loadSharedReports();
       if (!APP.user) { app.innerHTML = viewLogin(); initGoogleAuth(); return }
 
       // Preserve page, drawer, modal, and horizontal tab bar scroll positions if open
@@ -46262,6 +46374,7 @@ label {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
       if (r === '#/sops') void loadSharedSops();
+      if (reportRoutes()) void loadSharedReports();
     }
     async function syncDevoteeToBackend(d, roleKey) {
       const token = localStorage.getItem('bace_token');
@@ -48073,14 +48186,27 @@ label {
         }
         case 'batch-report': stop(); go('#/reports'); render(); break;
         case 'rep-batch': break;
-        case 'save-batch-narrative': {
-          const b = batch(id);
-          const ch = document.querySelector('[name=ch]')?.value, su = document.querySelector('[name=su]')?.value, np = document.querySelector('[name=np]')?.value;
-          let r = DB.reports.find(x => x.batch === id);
-          if (!r) { r = { id: uid('rp'), kind: 'Preaching weekly', batch: id, dept: null, period: 'Month of ' + MONTHS[TODAY.getMonth()], status: 'Submitted', by: APP.user.devotee }; DB.reports.push(r) }
-          r.challenges = ch; r.story = su; r.next = np; r.submitted = iso(TODAY);
-          saveReportsToStorage();
-          logAudit('Batch report saved', b.name); toast('Report narrative saved'); render(); break
+        case 'edit-batch-narrative': stop(); {
+          if (reportSyncState !== 'ready') { void loadSharedReports(); break; }
+          const period = reportMonth(), r = findSharedReport('narrative',id,period);
+          if (r?.status === 'Approved') { toast('Approved notes are locked.'); break; }
+          openForm('Report notes for ' + period, [
+            FLD('ch','Challenges','textarea',{v:r?.challenges || ''}),
+            FLD('su','Successes','textarea',{v:r?.story || ''}),
+            FLD('np','Next month plan','textarea',{v:r?.next || ''})
+          ], 'save-batch-narrative', {id,period,revision:r?.revision || 0});
+          break;
+        }
+        case 'save-batch-narrative': stop(); {
+          const form = APP.modal, v = collect(), ctx = form?.ctx;
+          if (!ctx?.period) break;
+          void writeSharedReport(['narrative',ctx.id,ctx.period].map(encodeURIComponent).join('/'),'PUT',
+            {revision:ctx.revision,record:{challenges:v.ch,story:v.su,next:v.np}}).then(r=>{
+              if (!r) return;
+              if (APP.modal === form) APP.modal = '';
+              toast('Report notes saved to BACE.'); render();
+            });
+          break;
         }
         /* ---- devotees ---- */
         case 'add-devotee': openDevoteeForm(null); break;
@@ -50521,38 +50647,35 @@ label {
         }
         case 'wish': stop(); toast('Birthday wishes sent to ' + nameOf(id), '🎂'); logAudit('Birthday wishes sent', nameOf(id)); break;
         /* ---- reports ---- */
+        case 'edit-shared-report': stop(); {
+          const r = DB.reports.find(x => x.id === id);
+          if(r && r.status === 'Submitted') openReportForm(r.dept || r.batch, r.reportType, r);
+          break;
+        }
+        case 'retry-shared-reports': stop(); void loadSharedReports(); break;
         case 'add-report': stop(); APP.fabOpen = false; openReportForm(id, t.dataset.kind); break;
-        case 'save-report': {
-          const v = collect(), kind = APP.modal.ctx.kind;
-          if (kind === 'preaching') {
-            const r = DB.reports.find(x => x.batch === v.batch && x.kind === 'Preaching weekly');
-            const data = {
-              newContacts: +v.newContacts, followups: +v.followups, classes: +v.classes, attendance: +v.attendance,
-              story: v.story, challenges: v.challenges, next: v.next, status: 'Submitted', submitted: iso(TODAY), by: APP.user.devotee
-            };
-            if (r) Object.assign(r, data); else DB.reports.push({
-              id: uid('rp'), kind: 'Preaching weekly', batch: v.batch, dept: null,
-              period: 'Week ending ' + fmtD(iso(TODAY)), ...data
-            });
-            logAudit('Preaching report submitted', batch(v.batch).name);
-          } else {
-            const r = DB.reports.find(x => x.dept === v.dept && x.status === 'Pending');
-            const data = {
-              activities: v.activities, attendance: +v.attendance, volunteers: +v.volunteers, pending: +v.pending,
-              challenges: v.challenges, needs: v.needs, next: v.next, status: 'Submitted', submitted: iso(TODAY), by: APP.user.devotee
-            };
-            if (r) Object.assign(r, data); else DB.reports.push({
-              id: uid('rp'), kind: 'Department weekly', dept: v.dept, batch: null,
-              period: 'Week ending ' + fmtD(iso(TODAY)), ...data
-            });
-            logAudit('Department report submitted', dept(v.dept).name);
-          }
-          toast('Report submitted for approval', '📄'); APP.modal = ''; render(); break
+        case 'save-report': stop(); {
+          const form = APP.modal, v = collect(), kind = form.ctx.kind === 'preaching' ? 'preaching' : 'department';
+          const ref = form.ctx.existing ? (form.ctx.existing.batch || form.ctx.existing.dept) : (kind === 'preaching' ? v.batch : v.dept);
+          if (!ref) { toast('Select a department or batch.'); break; }
+          const fields = kind === 'preaching' ? ['newContacts','followups','classes','attendance'] : ['attendance','volunteers','pending'];
+          const record = kind === 'preaching' ? {story:v.story,challenges:v.challenges,next:v.next} :
+            {activities:v.activities,challenges:v.challenges,needs:v.needs,next:v.next};
+          fields.forEach(k => record[k] = Number(v[k] || 0));
+          void writeSharedReport([kind,ref,form.ctx.existing?.periodKey || reportWeek()].map(encodeURIComponent).join('/'),'PUT',{revision:form.ctx.existing?.revision || 0,record}).then(r=>{
+            if (!r) return;
+            if (APP.modal === form) APP.modal = '';
+            toast('Report submitted to BACE.'); render();
+          });
+          break;
         }
         case 'approve-report': stop(); {
-          const r = DB.reports.find(x => x.id === id); r.status = 'Approved';
-          DB.notifications.unshift({ id: uid('n'), em: '👍', title: 'Report approved', body: (dept(r.dept)?.name || batch(r.batch)?.name) + ' report approved', date: iso(TODAY), read: false, cat: 'Management' });
-          logAudit('Report approved', dept(r.dept)?.name || batch(r.batch)?.name); toast('Report approved'); render(); break
+          const r = DB.reports.find(x => x.id === id);
+          if (!r) break;
+          void writeSharedReport(encodeURIComponent(id)+'/approve','POST',{revision:r.revision}).then(saved=>{
+            if (saved) { toast('Report approved.'); render(); }
+          });
+          break;
         }
         case 'dept-report-range': stop(); {
           const dId = t.dataset.id;
@@ -51375,6 +51498,7 @@ label {
     }
     /* change events: selects and checkboxes that carry data-act */
     document.addEventListener('change', e => {
+      if(e.target?.dataset?.act === 'compare-device-recovery'){void compareContinuityFile(e.target);return;}
       if (e.target && e.target.name === 'kind' && e.target.closest('#modalform')) {
         const sel = document.querySelector('#modalform select[name="subject"]');
         if (sel && typeof getFollowupSubjectOptions === 'function') {
@@ -51627,6 +51751,7 @@ label {
     });
     window.addEventListener('hashchange', () => {
       APP.route = location.hash || '#/';
+      if (reportRoutes()) void loadSharedReports();
       if (!APP.keepModalOnNextRoute) { APP.modal = ''; }
       APP.keepModalOnNextRoute = false;
       APP.mobileDrawerOpen = false;
@@ -51785,7 +51910,6 @@ label {
     loadSopsFromStorage();
     loadActivitiesFromStorage();
     loadAssignmentsFromStorage();
-    loadReportsFromStorage();
     loadDevoteesFromStorage();
     loadPreachingFilters();
     loadAttendanceFromStorage();
@@ -52035,9 +52159,11 @@ label {
     loadOutingsFromBackend();
     void loadDepartmentsFromBackend(true);
     if (APP.route === '#/sops') void loadSharedSops();
+    if (reportRoutes()) void loadSharedReports();
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend(true);
       if (!document.hidden && APP.route === '#/sops') void loadSharedSops();
+      if (!document.hidden && !APP.modal && reportRoutes()) void loadSharedReports();
     });
     setInterval(() => {
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();

@@ -90,6 +90,7 @@ app.use('/api/notices', require('./routes/noticeRoutes'));
 app.use('/api/departments', require('./routes/departmentRoutes'));
 app.use('/api/rosters', require('./routes/rosterRoutes'));
 app.use('/api/sops', require('./routes/sopRoutes'));
+app.use('/api/reports', require('./routes/reportRoutes'));
 
 
 // Error handling middleware
