@@ -22835,6 +22835,17 @@
       return /^#\/(?:mgmt|depts|dept(?:\/[^?]+)?|admin|sops)?(?:\?|$)/.test(APP.route || "#/");
     }
 
+    function loadDepartmentsFromStorage() {
+      try {
+        const raw = localStorage.getItem('bace_departments_store');
+        if (!raw) return;
+        const list = JSON.parse(raw);
+        if (Array.isArray(list) && list.length > 0 && (!DB.departments || !DB.departments.length)) {
+          DB.departments = list;
+        }
+      } catch (e) {}
+    }
+
     function loadDepartmentsFromBackend(force = false) {
       if (departmentRequest) return departmentRequest;
       if (!force && departmentSyncState === "ready" && Date.now() - departmentLastChecked < 10000) return Promise.resolve(true);
@@ -22860,6 +22871,7 @@
           });
           redraw = departmentSyncState !== "ready" || JSON.stringify(DB.departments) !== JSON.stringify(snapshot);
           DB.departments = snapshot;
+          try { localStorage.setItem('bace_departments_store', JSON.stringify(snapshot)); } catch (e) {}
           departmentSyncState = "ready";
           departmentLastChecked = Date.now();
           return true;
@@ -29022,7 +29034,7 @@
         `<a class="btn" href="#/sops">📘 SOPs</a>`, 'lg-page-head has-dash-actions page-head-inline') +
         section('Active departments', departmentSyncNotice() || (activeList.length
           ? `<div class="list">${deptRows}</div>`
-          : emptyState('No active departments', 'No departments available.', ''))) +
+          : (departmentSyncState === 'ready' ? emptyState('No active departments', 'No departments available.', '') : ''))) +
         inactiveDropdown +
         (pendReports > 0 ? section('Needs attention', `<div class="list">
           ${attnRow('var(--amber)', pendReports, 'weekly report approvals pending', '#/dept-reports')}
@@ -43027,7 +43039,7 @@ label {
       <div class="chips" style="margin-top:12px">${badge(s.version || 'v1.0', 'teal')}${badge('Updated ' + fmtD(s.updated), 'grey')}</div>
       ${totCnt ? `<div style="margin-top:11px">${prog(pct(doneCnt, totCnt), 'var(--teal)')}
         <div class="tiny" style="margin-top:5px">${doneCnt} of ${totCnt} standard checks verified</div></div>` : ''}</div></button>`;
-      }).join('')}</div>` : emptyState('No SOP standards yet', 'Create an SOP for Morning Program, Deity Department, or Cleaning to set clear operational standards.', can('admin') || can('management') ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '')}`;
+      }).join('')}</div>` : (sopSyncState === 'ready' ? emptyState('No SOP standards yet', 'Create an SOP for Morning Program, Deity Department, or Cleaning to set clear operational standards.', can('admin') || can('management') ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') : '')}`;
     }
 
     function sopFormModal() {
@@ -44487,7 +44499,7 @@ label {
     }
 
     function importCsvModal() {
-      const targetB = APP.importTargetBatch ? batch(APP.importTargetBatch) : null;
+      const targetB = (APP.importBatchLocked && APP.importTargetBatch) ? batch(APP.importTargetBatch) : null;
       const pData = APP.parsedImportData;
       const curUser = APP.user || {};
       const isSuper = curUser.role === 'admin' || curUser.role === 'counsellor' || curUser.role === 'area_leader' || isBaceAdminEmail(curUser.email) || isSuryaEmail(curUser.email) || isCounsellorEmail(curUser.email);
@@ -44602,7 +44614,7 @@ label {
         const csvPending = pData && pData.partialMatches ? pData.partialMatches.filter(m => !m.decision).length : 0;
         const disabled = !pData || pData.validCount === 0 || csvPending > 0;
         return `<button class="btn pri" data-act="confirm-import-csv" ${disabled ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''}>
-          ${csvPending > 0 ? `Resolve ${csvPending} match(es) above` : `${ic('upload')} Confirm & Upload to Database`}
+          ${csvPending > 0 ? `Resolve ${csvPending} match(es)` : `${ic('upload')} Upload`}
         </button>`;
       })()}
     </div>
@@ -47716,6 +47728,7 @@ label {
             break;
           }
           APP.modal = 'import-csv';
+          APP.importBatchLocked = !!batchId;
           APP.importTargetBatch = batchId;
           APP.parsedImportData = null;
           render();
@@ -52138,6 +52151,7 @@ label {
         }
       }
     });
+    loadDepartmentsFromStorage();
     loadBatchesFromStorage();
     loadSopsFromStorage();
     loadDevoteesFromStorage();
