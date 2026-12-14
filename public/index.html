@@ -22373,17 +22373,55 @@
       return r === 'coordinator' || r === 'internal_manager' || r === 'preaching_manager';
     };
     const canAssignRole = () => isTopLeader();
+    const isSelfDevotee = (devId) => {
+      if (!APP || !APP.user || !devId) return false;
+      const d = typeof devId === 'object' ? devId : dv(devId);
+      if (!d) return false;
+      const uDevId = APP.user.devotee ? String(APP.user.devotee) : '';
+      const uEmail = (APP.user.email || '').toLowerCase().trim();
+      return (uDevId && (String(d.id) === uDevId || String(d.customId || '') === uDevId || String(d._id || '') === uDevId)) ||
+        (uEmail && d.email && d.email.toLowerCase().trim() === uEmail);
+    };
+    const getUserRoleSet = () => {
+      const s = new Set([APP?.user?.role, ...(APP?.user?.roles || [])].filter(Boolean));
+      const uDev = (typeof dv === 'function' && APP?.user?.devotee) ? dv(APP.user.devotee) : null;
+      if (typeof devoteeRoles === 'function' && uDev) devoteeRoles(uDev).forEach(r => s.add(r));
+      return s;
+    };
     const canEditDevotee = (devId) => {
       if (!APP || !APP.user) return false;
       if (isTopLeader()) return true;
-      const curUser = APP.user;
-      const r = curUser.role || '';
-      if (r === 'coordinator' || r === 'internal_manager' || r === 'preaching_manager') return true;
+      const roles = getUserRoleSet();
+      if (roles.has('coordinator') || roles.has('internal_manager') || roles.has('preaching_manager')) return true;
       const d = typeof devId === 'object' ? devId : dv(devId);
       if (!d) return false;
-      if (d.batch && typeof ownsBatch === 'function' && ownsBatch(d.batch)) return true;
-      if (d.dept && typeof ownsDept === 'function' && ownsDept(d.dept)) return true;
+      const me = APP.user.devotee ? dv(APP.user.devotee) : null;
+      if (roles.has('preaching_coord') && d.batch && (ownsBatch(d.batch) || (me?.batch && d.batch === me.batch))) return true;
+      if (roles.has('dept_head') && d.dept && (ownsDept(d.dept) || (me?.dept && d.dept === me.dept))) return true;
+      if (roles.has('facilitator') && me) {
+        const myIds = new Set([me.id, me.customId, me._id].filter(Boolean).map(String));
+        if ((d.facilitator && myIds.has(String(d.facilitator))) || (me.careGroup && d.careGroup === me.careGroup)) return true;
+      }
       return false;
+    };
+    const canViewInDirectory = (devId) => {
+      if (!APP || !APP.user) return false;
+      if (isTopLeader()) return true;
+      const roles = getUserRoleSet();
+      if (roles.has('coordinator') || roles.has('internal_manager') || roles.has('preaching_manager')) return true;
+      const d = typeof devId === 'object' ? devId : dv(devId);
+      if (!d) return false;
+      if (isSelfDevotee(d)) return true;
+      if (canEditDevotee(d)) return true;
+      const me = APP.user.devotee ? dv(APP.user.devotee) : null;
+      if (me && me.batch && d.batch === me.batch) return true;
+      return false;
+    };
+    const canViewFullProfile = (devId) => {
+      const d = typeof devId === 'object' ? devId : dv(devId);
+      if (!d) return false;
+      if (isSelfDevotee(d)) return true;
+      return canEditDevotee(d);
     };
 
     /* ---------------- reference data ---------------- */
@@ -23718,11 +23756,12 @@
     </dl>
   `;
 
-      const footerBtns = [
-        { act: 'open-devotee-profile-from-sheet', id: d.id, label: 'View Full Profile →', pri: true }
-      ];
+      const footerBtns = [];
       if (canEditDevotee(d)) {
-        footerBtns.unshift({ act: 'edit-devotee', id: d.id, label: 'Edit Profile' });
+        footerBtns.push({ act: 'edit-devotee', id: d.id, label: 'Edit Profile' });
+      }
+      if (canViewFullProfile(d)) {
+        footerBtns.push({ act: 'open-devotee-profile-from-sheet', id: d.id, label: 'View Full Profile →', pri: true });
       }
 
       openDetailSheet({
@@ -27418,6 +27457,7 @@
 
       let rows = DB.devotees.filter(d => {
         if (isHiddenFromDirectory(d)) return false;
+        if (!canViewInDirectory(d)) return false;
         if (f.q) {
           const query = f.q.toLowerCase().trim();
           const searchable = [
@@ -27801,6 +27841,9 @@
       const d = dv(id);
       if (!d || isBaceAdminEmail(d.email) || d.appointment === 'BACE Administrator' || d.appointment === 'System Administrator' || d.name === 'ISKCON BACE Admin') {
         return emptyState('Profile not found', 'This devotee record does not exist.', '<a class="btn" href="#/devotees">Back to directory</a>');
+      }
+      if (!canViewFullProfile(d)) {
+        return emptyState('Access restricted', 'You can only view your own full profile.', '<a class="btn" href="#/devotees">Back to directory</a>');
       }
       APP.crumbLeaf = d.name;
       const rawTab = APP.tab.devotee || 'Overview';
@@ -28326,7 +28369,7 @@
         <div class="dev-bento-ring-row">
           <div>
             <div class="dev-bento-val">${mRate}%</div>
-            <div class="dev-bento-sub">${attData.morning?.present || 0}/${attData.morning?.total || 0} sessions</div>
+            <div class="dev-bento-sub">${attSummary.morning?.present || 0}/${attSummary.morning?.total || 0} sessions</div>
           </div>
           ${svgRing(mRate, '#f59e0b')}
         </div>
@@ -28374,9 +28417,9 @@
   `;
 
       return `<div class="card dev-hero-card dev-hero-centered">
-    <div class="dev-hero-av-wrap" data-act="pick-devotee-photo" data-id="${d.id}" title="Add or change photo">
+    ${(isSelfDevotee(d) || canEditDevotee(d)) ? `<div class="dev-hero-av-wrap" data-act="pick-devotee-photo" data-id="${d.id}" title="Add or change photo">` : `<div class="dev-hero-av-wrap" style="cursor:default">`}
       ${d.photoUrl ? `<img class="dev-hero-av-img" src="${esc(d.photoUrl)}" alt="${esc(d.name)}">` : av(d.name, 'l')}
-      <span class="dev-hero-cam-badge" aria-hidden="true">📷</span>
+      ${(isSelfDevotee(d) || canEditDevotee(d)) ? `<span class="dev-hero-cam-badge" aria-hidden="true">📷</span>` : ''}
     </div>
     <h1 class="dev-hero-name">${esc(d.name)}</h1>
     ${(d.occupation || d.org) ? `<div class="dev-hero-meta">
@@ -46673,7 +46716,8 @@ label {
         }
         case 'open-devotee-row': stop(); {
           const dId = t.dataset.id || id || '';
-          if (window.innerWidth <= 768 && dId && !t.closest('.detail-sheet')) {
+          const targetDev = dv(dId);
+          if ((window.innerWidth <= 768 || (targetDev && !canViewFullProfile(targetDev))) && dId && !t.closest('.detail-sheet')) {
             openDevoteeDetailSheet(dId);
           } else {
             go('#/devotee/' + dId);
@@ -46814,7 +46858,12 @@ label {
         }
         case 'pick-devotee-photo': {
           stop();
-          APP.modal = { kind: 'devotee-photo-picker', id: t.dataset.id || id };
+          const targetId = t.dataset.id || id;
+          if (!isSelfDevotee(targetId) && !canEditDevotee(targetId)) {
+            toast('You can only update your own photo', '⚠️');
+            break;
+          }
+          APP.modal = { kind: 'devotee-photo-picker', id: targetId };
           render();
           break;
         }
