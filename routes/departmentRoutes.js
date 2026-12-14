@@ -2,6 +2,24 @@ const express = require('express');
 const router = express.Router();
 const { Department } = require('../models');
 
+const { protect } = require('../middleware/auth');
+const departmentWriters = new Set(['admin', 'area_leader', 'counsellor']);
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+router.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  if (req.method === 'POST' && req.path.replace(/\/$/, '') === '/sync') {
+    return res.status(410).json({ success: false, message: 'Bulk browser sync is retired. Reload the app.' });
+  }
+  if (!process.env.JWT_SECRET) return res.status(503).json({ success: false });
+  return protect(req, res, () => {
+    if (req.user.active === false || req.user.approvalStatus !== 'approved' ||
+        !departmentWriters.has(req.user.role)) return res.status(403).json({ success: false });
+    next();
+  });
+});
 // @route   GET /api/departments
 // @desc    Get all departments from MongoDB
 router.get('/', async (req, res) => {
@@ -41,18 +59,16 @@ router.post('/', async (req, res) => {
       budget: d.budget || { allocated: 0, spent: 0 }
     };
 
-    const doc = await Department.findOneAndUpdate(
-      { $or: [{ customId: cid }, { name: d.name }] },
-      { $set: updateData },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-
+    const match = await Department.exists({ $or: [{ customId: cid }, { name: d.name }] });
+    if (match) return res.status(409).json({ success: false, message: 'Department already exists. Reload the shared list before editing.' });
+    const doc = await Department.create(updateData);
     res.status(201).json({
       success: true,
       department: doc
     });
   } catch (err) {
-    console.error('Error creating/updating department:', err);
+    if (err.code === 11000) return res.status(409).json({ success: false, message: 'Department already exists.' });
+    console.error('Error creating department:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -80,10 +96,10 @@ router.put('/:id', async (req, res) => {
     if (d.perf !== undefined) updateFields.perf = d.perf;
     if (d.budget !== undefined) updateFields.budget = d.budget;
 
-    const doc = await Department.findOneAndUpdate(filter, { $set: updateFields }, { new: true });
+    const doc = await Department.findOneAndUpdate(filter, { $set: updateFields }, { new: true, runValidators: true });
     if (!doc) {
       // Try fallback by name
-      const fallbackDoc = await Department.findOneAndUpdate({ name: d.name || id }, { $set: updateFields }, { new: true });
+      const fallbackDoc = await Department.findOneAndUpdate({ name: d.name || id }, { $set: updateFields }, { new: true, runValidators: true });
       if (!fallbackDoc) {
         return res.status(404).json({ success: false, message: 'Department not found' });
       }
@@ -119,59 +135,6 @@ router.delete('/:id', async (req, res) => {
     });
   } catch (err) {
     console.error('Error archiving department:', err);
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// @route   POST /api/departments/sync
-// @desc    Bulk sync departments from client to MongoDB
-router.post('/sync', async (req, res) => {
-  try {
-    const { departments } = req.body;
-    if (!Array.isArray(departments)) {
-      return res.status(400).json({ success: false, message: 'Departments array required' });
-    }
-
-    const bulkOps = departments.map(d => {
-      const cid = d.id || d.customId || `dp_${Date.now().toString(36)}`;
-      return {
-        updateOne: {
-          filter: { $or: [{ customId: cid }, { name: d.name }] },
-          update: {
-            $set: {
-              customId: cid,
-              name: d.name,
-              desc: d.desc || '',
-              icon: d.icon || '🏛️',
-              color: d.color || '#C9601B',
-              category: d.category || 'Facilities',
-              reportFreq: d.reportFreq || 'Weekly',
-              module: d.module || null,
-              head: d.head || null,
-              incharge: d.incharge || '',
-              assistants: d.assistants || [],
-              status: d.status || 'Active',
-              perf: typeof d.perf === 'number' ? d.perf : 80,
-              budget: d.budget || { allocated: 0, spent: 0 }
-            }
-          },
-          upsert: true
-        }
-      };
-    });
-
-    if (bulkOps.length > 0) {
-      await Department.bulkWrite(bulkOps);
-    }
-
-    const saved = await Department.find();
-    res.json({
-      success: true,
-      count: saved.length,
-      departments: saved
-    });
-  } catch (err) {
-    console.error('Error syncing departments:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

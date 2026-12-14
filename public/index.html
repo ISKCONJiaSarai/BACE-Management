@@ -22543,57 +22543,19 @@
       try {
         const RESET_KEY = 'bace_reset_v2026_12_14_v6';
         if (!localStorage.getItem(RESET_KEY)) {
+          // Preserve the only copies of browser-only records for a later, reviewed migration.
           const keysToRemove = [
-            'bace_morning_text',
-            'bace_morning_date',
-            'bace_morning_remarks',
-            'bace_morning_hidden_devotees',
             'bace_morning_pdf_batch_filter',
-            'bace_bio_name_aliases',
-            'bace_roster_deity',
-            'bace_roster_cleaning',
-            'bace_devotees_store',
-            'bace_departments_store',
-            'bace_activities_store',
-            'bace_assignments_store',
-            'bace_reports_store',
-            'bace_followups_store',
-            'bace_deleted_activities_store',
-            'bace_deleted_followups_store',
-            'bace_sops_store'
           ];
           keysToRemove.forEach(k => localStorage.removeItem(k));
-          for (let i = localStorage.length - 1; i >= 0; i--) {
-            const k = localStorage.key(i);
-            if (k && k.startsWith('bace_morning_remark_')) localStorage.removeItem(k);
-          }
           localStorage.setItem(RESET_KEY, '1');
         }
       } catch (e) { }
     })();
 
     (function seed() {
-      /* departments: 20 Official BACE Departments initialized clean, persisted in localStorage & MongoDB */
-      let loadedDepts = false;
-      try {
-        const cachedDepts = localStorage.getItem('bace_departments_store');
-        if (cachedDepts) {
-          const parsed = JSON.parse(cachedDepts);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            DB.departments = parsed;
-            loadedDepts = true;
-          }
-        }
-      } catch (e) {
-        console.warn('Notice reading bace_departments_store from localStorage:', e);
-      }
-      if (!loadedDepts) {
-        DEPT_SEED.forEach(([name, desc, icon, color, category, freq, module], i) => DB.departments.push({
-          id: 'dp' + (i + 1), name, desc, icon, color, category, reportFreq: freq, module: module || null,
-          head: 'd1', assistants: [], status: 'Active', perf: 0,
-          budget: { allocated: 0, spent: 0 }, created: iso(dayOff(-200))
-        }));
-      }
+      // Shared department records load from the server; never infer status from a device cache.
+      DB.departments = [];
 
       /* batches: Official BACE Batches initialized clean */
       BATCH_SEED.forEach(([name, level, desc, day, time, budget, bid]) => DB.batches.push({
@@ -22769,82 +22731,93 @@
       return d ? d.name : id;
     }
 
-    function saveDepartments(dToSync) {
-      try {
-        localStorage.setItem('bace_departments_store', JSON.stringify(DB.departments));
-      } catch (e) {
-        console.warn('Could not save bace_departments_store to localStorage:', e);
-      }
-      if (dToSync) {
-        if (dToSync.status === 'Archived') {
-          const targetId = dToSync.id || dToSync.customId || dToSync.name;
-          fetch('/api/departments/' + encodeURIComponent(targetId), {
-            method: 'DELETE'
-          }).catch(err => console.warn('DELETE /api/departments notice:', err));
-        } else {
-          fetch('/api/departments', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dToSync)
-          }).catch(err => console.warn('POST /api/departments notice:', err));
-        }
-      } else {
-        fetch('/api/departments/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ departments: DB.departments })
-        }).catch(err => console.warn('POST /api/departments/sync notice:', err));
-      }
+    let departmentSyncState = "idle";
+    let departmentRequest = null;
+    let departmentWrite = null;
+    let departmentLastChecked = 0;
+    const departmentStatuses = ["Active", "Inactive", "Archived"];
+    const managementDepartments = () => (departmentSyncState === "ready" ? DB.departments.filter(d => d.category !== "Preaching") : []);
+
+    function departmentSyncNotice() {
+      if (departmentSyncState === "ready") return "";
+      if (departmentSyncState === "error") return '<div class="note" role="status">Could not load shared departments. <button type="button" class="btn sm" data-act="retry-departments">Retry</button></div>';
+      return '<div class="note" role="status">Loading shared departments...</div>';
     }
 
-    async function loadDepartmentsFromBackend() {
-      try {
-        const res = await fetch('/api/departments');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.success && Array.isArray(data.departments) && data.departments.length > 0) {
-          data.departments.forEach(sd => {
-            const cid = sd.customId || sd.id || sd._id;
-            const existing = (DB.departments || []).find(d => d.id === cid || d.customId === cid || d.name === sd.name);
-            if (existing) {
-              existing.status = sd.status || existing.status;
-              existing.name = sd.name || existing.name;
-              existing.desc = sd.desc || existing.desc;
-              existing.icon = sd.icon || existing.icon;
-              existing.color = sd.color || existing.color;
-              existing.category = sd.category || existing.category;
-              existing.reportFreq = sd.reportFreq || existing.reportFreq;
-              existing.head = sd.head || existing.head;
-              existing.incharge = sd.incharge || existing.incharge;
-              existing.budget = sd.budget || existing.budget;
-            } else {
-              DB.departments.push({
-                id: cid,
-                name: sd.name,
-                desc: sd.desc || '',
-                icon: sd.icon || '🏛️',
-                color: sd.color || '#C9601B',
-                category: sd.category || 'Facilities',
-                reportFreq: sd.reportFreq || 'Weekly',
-                module: sd.module || null,
-                head: sd.head || null,
-                incharge: sd.incharge || '',
-                assistants: sd.assistants || [],
-                status: sd.status || 'Active',
-                perf: sd.perf || 80,
-                budget: sd.budget || { allocated: 0, spent: 0 },
-                created: sd.createdAt || iso(TODAY)
-              });
-            }
+    function onDepartmentScreen() {
+      return /^#\/(?:mgmt|depts|dept(?:\/[^?]+)?|admin|sops)?(?:\?|$)/.test(APP.route || "#/");
+    }
+
+    function loadDepartmentsFromBackend(force = false) {
+      if (departmentRequest) return departmentRequest;
+      if (!force && departmentSyncState === "ready" && Date.now() - departmentLastChecked < 10000) return Promise.resolve(true);
+      if (departmentSyncState !== "ready") departmentSyncState = "loading";
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(), 12000);
+      departmentRequest = (async () => {
+        let redraw = false;
+        try {
+          const res = await fetch("/api/departments", { cache: "no-store", signal: timeout.signal });
+          if (!res.ok) throw new Error("Department fetch failed");
+          const json = await res.json();
+          if (!json?.success || !Array.isArray(json.departments) ||
+              (Number.isInteger(json.count) && json.count !== json.departments.length)) throw new Error("Incomplete department response");
+          const ids = new Set();
+          const snapshot = json.departments.map(d => {
+            const id = String(d?.customId || d?._id || d?.id || "").trim();
+            if (!id || !d?.name || ids.has(id) || !departmentStatuses.includes(d.status)) throw new Error("Invalid department record");
+            ids.add(id);
+            const seed = DEPT_SEED.find(row => String(row[0]).toLowerCase() === String(d.name).toLowerCase());
+            return { ...d, id, desc: d.desc || "", assistants: d.assistants || [],
+              module: d.module || seed?.[6] || null, budget: d.budget || { allocated: 0, spent: 0 } };
           });
-          try {
-            localStorage.setItem('bace_departments_store', JSON.stringify(DB.departments));
-          } catch (e) {}
-          if (APP.route === 'mgmt' || APP.route === 'home' || APP.route === 'sops') render();
+          redraw = departmentSyncState !== "ready" || JSON.stringify(DB.departments) !== JSON.stringify(snapshot);
+          DB.departments = snapshot;
+          departmentSyncState = "ready";
+          departmentLastChecked = Date.now();
+          return true;
+        } catch {
+          redraw = departmentSyncState !== "error";
+          departmentSyncState = "error";
+          return false;
+        } finally {
+          clearTimeout(timer);
+          departmentRequest = null;
+          if (redraw && APP.user && !APP.modal && onDepartmentScreen()) render();
         }
-      } catch (err) {
-        console.warn('Notice: /api/departments offline or unreachable:', err.message);
-      }
+      })();
+      return departmentRequest;
+    }
+
+    async function saveDepartments(d, options = {}) {
+      // Wait for an in-flight read and serialize edits within this tab.
+      const previous = departmentWrite || Promise.resolve();
+      const next = previous.catch(() => {}).then(async () => {
+        if (departmentRequest) await departmentRequest;
+        const id = d._id || d.id || d.customId;
+        const method = options.remove ? "DELETE" : (options.create ? "POST" : "PUT");
+        const url = options.create ? "/api/departments" : "/api/departments/" + encodeURIComponent(id);
+        const session = localStorage.getItem("bace_token");
+        const headers = { "Content-Type": "application/json" };
+        if (session) headers.Authorization = "Bearer " + session;
+        const init = { method, headers };
+        if (!options.remove) init.body = JSON.stringify(options.fields || d);
+        try {
+          const res = await fetch(url, init);
+          const result = res.ok ? await res.json() : null;
+          if (!result?.success || (options.remove && result.deleted !== true)) throw new Error("Department change not confirmed");
+        } catch {
+          toast("Department change was not confirmed. Check the shared list and try again.");
+          await loadDepartmentsFromBackend(true);
+          return false;
+        }
+        if (departmentRequest) await departmentRequest;
+        const synced = await loadDepartmentsFromBackend(true);
+        if (!synced) toast("Saved on the server. The shared list could not reload yet.");
+        return true;
+      });
+      departmentWrite = next;
+      try { return await next; } finally { if (departmentWrite === next) departmentWrite = null; }
     }
     function devoteeDisplayName(id) {
       const d = dv(id);
@@ -23324,7 +23297,7 @@
         return false;
       });
     }
-    const activeDepts = () => DB.departments.filter(d => d.status === 'Active');
+    const activeDepts = () => managementDepartments().filter(d => d.status === 'Active');
     const activeBatches = () => DB.batches.filter(b => b.status === 'Active');
     const deptActs = id => DB.activities.filter(a => a.dept === id);
     const batchActs = id => DB.activities.filter(a => a.batch === id);
@@ -25192,6 +25165,7 @@
 
         logAudit('Google Login', `${data.user.name} logged in`);
         syncDevoteesFromServer();
+        void loadDepartmentsFromBackend(true);
 
         if (APP.user.approvalStatus === 'pending_profile') {
           toast('Hare Krishna! Please complete your devotee profile 🙏', '📝');
@@ -26607,16 +26581,16 @@
       const allDepts = typeof activeDepts === 'function' ? activeDepts() : (DB.departments || []).filter(d => d.status === 'Active');
 
       const findDept = (moduleKey, nameFrag) => {
-        return (DB.departments || []).find(d =>
+        return allDepts.find(d =>
           (moduleKey && d.module === moduleKey) ||
           (nameFrag && (d.name || '').toLowerCase().includes(nameFrag.toLowerCase()))
         );
       };
 
-      const morningDept = findDept('morning', 'Morning Program') || { id: 'dp1', name: 'Morning Program', module: 'morning' };
-      const deityDept = findDept('deity', 'Deity Department') || findDept('deity', 'Deity') || { id: 'dp3', name: 'Deity Department', module: 'deity' };
-      const cleanDept = findDept('cleaning', 'Cleaning') || { id: 'dp8', name: 'Cleaning Department', module: 'cleaning' };
-      const acctsDept = findDept(null, 'Accounts') || { id: 'dp9', name: 'Accounts' };
+      const morningDept = findDept('morning', 'Morning Program');
+      const deityDept = findDept('deity', 'Deity Department');
+      const cleanDept = findDept('cleaning', 'Cleaning');
+      const acctsDept = findDept(null, 'Accounts');
 
       const getDeptData = (d) => {
         const m = (d && d.id && typeof deptMetrics === 'function') ? deptMetrics(d.id) : { volunteers: 0, completion: 0 };
@@ -26682,11 +26656,11 @@
         }
       ];
 
-      const deptButtonsHtml = deptConfigs.map(c => {
+      const deptButtonsHtml = departmentSyncNotice() || deptConfigs.filter(c => c.dept).map(c => {
         const data = getDeptData(c.dept);
         const faded = isFadedDept(c.dept) || c.name === 'Accounts';
-        const canOpen = !faded || isSuryaUser();
-        const extraCls = faded ? (canOpen ? ' dept-dash-faded' : ' dept-dash-restricted') : '';
+        const canOpen = !faded || isSuryaUser() || isBaceAdminEmail(APP.user?.email) || APP.user?.role === 'admin';
+        const extraCls = canOpen ? '' : ' dept-dash-restricted';
         if (!canOpen) {
           return `<div class="dash-level-btn${extraCls}" role="button" tabindex="0" data-act="restricted-dept" title="Restricted to Surya Narayana Das" style="--badge-tint:${c.badgeTint};--badge-color:${c.badgeColor}">
       <div style="display:flex;align-items:center;gap:9px">
@@ -28625,8 +28599,9 @@
         if (nm.includes('kitchen')) return 7;
         return 99;
       };
-      const activeList = (DB.departments || []).filter(d => d.status === 'Active').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
-      const inactiveList = (DB.departments || []).filter(d => d.status === 'Inactive').slice().sort((a, b) => deptOrder(a) - deptOrder(b));
+      const byDept = (a, b) => deptOrder(a) - deptOrder(b) || a.name.localeCompare(b.name);
+      const activeList = activeDepts().sort(byDept);
+      const inactiveList = managementDepartments().filter(d => d.status === 'Inactive').sort(byDept);
       const tot = activeList.reduce((o, d) => { const m = deptMetrics(d.id); o.done += m.done; o.missed += m.missed; o.pend += m.pending; o.vol += m.volunteers; return o }, { done: 0, missed: 0, pend: 0, vol: 0 });
       const pendReports = DB.reports.filter(r => r.kind === 'Department weekly' && r.status === 'Pending').length;
       const completionPct = pct(tot.done, tot.done + tot.missed);
@@ -28860,7 +28835,7 @@
         ], 'dept-swipe-wrap');
       }
 
-      const canOpenFaded = isSuryaUser();
+      const canOpenFaded = isSuryaUser() || isBaceAdminEmail(APP.user?.email) || APP.user?.role === 'admin';
       const deptRows = activeList.map(d => {
         const mod = (d.module || '').toLowerCase();
         const nm = (d.name || '').toLowerCase();
@@ -28881,7 +28856,7 @@
           <span style="width:28px;height:28px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-3);font-size:12px;flex-shrink:0">🔒</span>
         </div>`;
         }
-        return `<a class="li click${faded ? ' dept-row-faded' : ''}" href="${route}" style="padding:11px 14px;align-items:center;gap:12px">
+        return `<a class="li click" href="${route}" style="padding:11px 14px;align-items:center;gap:12px">
           <span class="av m dept-list-icon">${d.icon || fallbackIcon}</span>
           <span class="grow" style="min-width:0">
             <span class="t" style="font-size:14.5px;font-weight:700">${esc(d.name)}</span>
@@ -28931,9 +28906,9 @@
 
       return head('🛕 BACE Management', 'Management', '',
         `<a class="btn" href="#/sops">📘 SOPs</a>`) +
-        section('Active departments', activeList.length
+        section('Active departments', departmentSyncNotice() || (activeList.length
           ? `<div class="list">${deptRows}</div>`
-          : emptyState('No active departments', 'No departments available.', '')) +
+          : emptyState('No active departments', 'No departments available.', ''))) +
         inactiveDropdown +
         (pendReports > 0 ? section('Needs attention', `<div class="list">
           ${attnRow('var(--amber)', pendReports, 'weekly report approvals pending', '#/dept-reports')}
@@ -28941,6 +28916,7 @@
     }
 
     function viewDepts() {
+      if (departmentSyncState !== 'ready') return departmentSyncNotice();
       const f = APP.filters.dept || (APP.filters.dept = { q: '', status: 'Active', cat: '' });
       const rows = DB.departments.filter(d => (!f.q || d.name.toLowerCase().includes(f.q.toLowerCase()))
         && (!f.status || d.status === f.status) && (!f.cat || d.category === f.cat));
@@ -29185,6 +29161,7 @@
   </div>`;
     }
     function viewDept(id) {
+      if (departmentSyncState !== 'ready') return departmentSyncNotice();
       const dp = dept(id); if (!dp) return emptyState('Department not found', '', '<a class="btn" href="#/mgmt">Back to departments</a>');
       const isMeOrAdmin = isSuryaUser() || isBaceAdminEmail(APP?.user?.email) || APP?.user?.role === 'admin';
       if ((dp.status === 'Inactive' || dp.status === 'Archived' || isFadedDept(dp)) && !isMeOrAdmin) {
@@ -32386,10 +32363,7 @@ label {
             else APP.cleaningRoster = merged;
             initDepartmentRosters();
             saveStoredRoster(key, key === 'deity' ? APP.deityRoster : APP.cleaningRoster, true);
-          } else if (localRoster) {
-            // Seed MongoDB if no roster document exists yet
-            saveStoredRoster(key, localRoster, false);
-          }
+          } // A read must never upload device-local defaults over a missing shared roster.
         });
 
         if (typeof render === 'function') render();
@@ -42651,20 +42625,83 @@ label {
     };
     const SOP_DEPTS = Object.keys(SOP_DEPT_STANDARDS);
 
-    function saveSopsToStorage() {
-      try { localStorage.setItem('bace_sops_store', JSON.stringify(DB.sops || [])); } catch (e) {}
-    }
+    let sopSyncState = "idle";
+    let sopSync = null;
+    let sopWrite = false;
+    let sharedSopToken = null;
+    let sharedSops = [];
+    let localSops = [];
     function loadSopsFromStorage() {
       try {
-        const raw = localStorage.getItem('bace_sops_store');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) DB.sops = parsed;
-        }
-      } catch (e) {}
+        const records = JSON.parse(localStorage.getItem("bace_sops_store") || "[]");
+        if (Array.isArray(records)) localSops = records.filter(s => s && s.id && typeof s.name === "string");
+      } catch {}
+      showSopSnapshot();
     }
-
+    function showSopSnapshot() {
+      const ids = new Set(sharedSops.map(s => s.id));
+      DB.sops = [...sharedSops, ...(canManageSOPs() ? localSops.filter(s => !ids.has(s.id)).map(s => ({ ...s, sharedRevision: 0, localOnly: true })) : [])];
+    }
+    function sopSession() {
+      return APP.user ? localStorage.getItem("bace_token") : null;
+    }
+    async function loadSharedSops() {
+      const token = sopSession();
+      if (!token) return false;
+      if (sharedSopToken !== token) { sharedSopToken = token; sharedSops = []; sopSyncState = 'idle'; showSopSnapshot(); }
+      if (sopSync) return sopSync;
+      if (sopSyncState !== "ready") sopSyncState = "loading";
+      sopSync = (async () => {
+        let changed = false;
+        try {
+          const res = await fetch("/api/sops", { cache: "no-store", headers: { Authorization: "Bearer " + token } });
+          const d = res.ok ? await res.json() : null;
+          if (!d?.success || !Array.isArray(d.sops)) throw new Error("No shared SOP response");
+          if (sopSession() !== token) return false;
+          changed = sopSyncState !== "ready" || JSON.stringify(sharedSops) !== JSON.stringify(d.sops);
+          sharedSops = d.sops; sopSyncState = "ready"; showSopSnapshot();
+          return true;
+        } catch {
+          if (sopSession() === token) { changed = sopSyncState !== "error"; sopSyncState = "error"; }
+          return false;
+        } finally {
+          sopSync = null;
+          if (changed && APP.route === "#/sops" && !APP.modal && !sopWrite) render();
+        }
+      })();
+      return sopSync;
+    }
+    async function writeSharedSop(s, prior, index) {
+      const token = sopSession();
+      if (!token || sopWrite) return false;
+      const checking = Number.isInteger(index);
+      if ((!checking && !canManageSOPs()) || (checking && !s.sharedRevision)) return false;
+      sopWrite = true;
+      try {
+        if (sopSync) await sopSync;
+        if (sopSession() !== token) return false;
+        const url = "/api/sops/" + encodeURIComponent(s.id) + (checking ? "/checklist/" + index : "");
+        const body = checking ? { revision: s.sharedRevision, done: !s.checklist[index].done } : { revision: prior?.sharedRevision || 0, record: s };
+        const res = await fetch(url, { method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const d = res.ok ? await res.json() : null;
+        if (!d?.success || sopSession() !== token) {
+          toast(res.status === 409 ? "This SOP changed on another device. Reopen it before saving." : "SOP was not saved. Your draft is still here.");
+          if (res.status === 409) await loadSharedSops();
+          return false;
+        }
+        if (checking) {
+          const item = sharedSops.find(x => x.id === s.id && x.sharedRevision === s.sharedRevision)?.checklist?.[index];
+          if (item) item.done = d.done;
+        } else {
+          sharedSops = [...sharedSops.filter(x => x.id !== s.id), d.sop];
+        }
+        showSopSnapshot();
+        return true;
+      } catch { toast("SOP was not saved. Your draft is still here."); return false; }
+      finally { sopWrite = false; }
+    }
     function viewSops() {
+      const syncAlert = sopSyncState === 'ready' ? '' : '<div class="note" role="status">' + (sopSyncState === 'error' ? 'Could not load shared SOPs. <button class="btn sm" data-act="retry-shared-sops">Retry</button>' : 'Loading shared SOPs...') + '</div>';
       const f = APP.filters.sop || (APP.filters.sop = { cat: '', q: '' });
       const rows = (DB.sops || []).filter(s =>
         s.status !== 'Archived' &&
@@ -42672,7 +42709,7 @@ label {
         (!f.q || (s.name || '').toLowerCase().includes(f.q.toLowerCase()))
       );
       return head('📘 Standards', 'SOPs & standards', 'Written department standards so quality does not depend on who is on duty',
-        canManageSOPs() ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') +
+        canManageSOPs() ? `<button class="btn pri" data-act="add-sop">${ic('plus')}Create SOP</button>` : '') + syncAlert +
         `<div class="card" style="margin-bottom:15px"><div class="toolbar">
     <input type="search" placeholder="Search SOPs" value="${esc(f.q)}" data-act="f" data-k="sop" data-n="q">
     <div class="chips">${['', ...SOP_DEPTS].map(c => `<button class="chip ${f.cat === c ? 'on' : ''}" data-act="f" data-k="sop" data-n="cat" data-v="${esc(c)}">${c ? `${SOP_DEPT_STANDARDS[c]?.em || '📘'} ${c}` : 'All'}</button>`).join('')}</div></div></div>
@@ -42754,7 +42791,7 @@ label {
 
     function sopModal(id) {
       const s = DB.sops.find(x => x.id === id); if (!s) return '';
-      const editable = can('admin') || can('management');
+      const editable = canManageSOPs();
       const deptName = s.dept || s.cat || 'Department';
       const cfg = SOP_DEPT_STANDARDS[deptName];
       const qaItems = Array.isArray(s.standardsList) && s.standardsList.length
@@ -42777,6 +42814,7 @@ label {
          ${badge(s.freq || 'Daily', 'grey')}
        </div>
        <h2 style="font-size:18px;margin:0">${esc(s.name)}</h2>
+       ${s.localOnly ? '<div class="note">Saved on this device only. Review in Edit SOP before publishing a shared copy.</div>' : ''}
        <div class="tiny" style="margin-top:3px">Updated ${fmtD(s.updated)}</div>
      </div>
      <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
@@ -42867,6 +42905,29 @@ label {
     /* =========================================================================
        ⚙️ ADMINISTRATION
        ========================================================================= */
+    const baceContinuityKeys = {
+      bace_departments_store: "Older department copies",
+      bace_activities_store: "Activities", bace_assignments_store: "Assignments",
+      bace_reports_store: "Submitted reports", bace_sops_store: "SOPs",
+      bace_deleted_activities_store: "Removed activity IDs",
+      bace_roster_deity: "Deity roster", bace_roster_cleaning: "Cleaning roster"
+    };
+    function localContinuityBackup() {
+      const result = {};
+      if (!can("admin")) return result;
+      for (const key of Object.keys(baceContinuityKeys)) {
+        try { const raw = localStorage.getItem(key); if (raw !== null) result[key] = JSON.parse(raw); } catch {}
+      }
+      return result;
+    }
+    function continuityBackupPanel() {
+      const records = localContinuityBackup();
+      const items = Object.entries(records).map(([key, data]) => '<li>' + baceContinuityKeys[key] + ": " + (Array.isArray(data) ? data.length : "saved copy") + "</li>").join("");
+      return section("Device-only recovery copies",
+        '<p class="tiny">This lists saved copies in this browser. Download only for a private comparison; nothing is uploaded.</p>' +
+        (items ? "<ul>" + items + "</ul>" : '<p class="tiny">None found on this device.</p>'),
+        items ? '<button type="button" class="btn sm" data-act="download-device-recovery">Download private backup</button>' : "");
+    }
     function viewAdmin() {
       fetchServerPendingApprovals();
       const pendingDevs = DB.devotees.filter(d => d.status === 'Pending Approval');
@@ -42952,8 +43013,8 @@ label {
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
       <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-batch" data-id="${b.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-batch" data-id="${b.id}" title="Delete">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
-        Departments: section('Department configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Incharge</th><th>Reporting</th><th>Status</th><th></th></tr></thead><tbody>
-     ${DB.departments.filter(d => d.category !== 'Preaching').slice().sort((a, b) => {
+        Departments: section('Department configuration', departmentSyncNotice() || `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Incharge</th><th>Reporting</th><th>Status</th><th></th></tr></thead><tbody>
+     ${managementDepartments().sort((a, b) => {
        const ord = s => s === 'Active' ? 0 : (s === 'Inactive' ? 1 : 2);
        return ord(a.status || 'Active') - ord(b.status || 'Active');
      }).map(d => `<tr><td data-l="Department"><b>${d.icon} ${esc(d.name)}</b></td>
@@ -42962,7 +43023,7 @@ label {
       <td data-l="Reporting">${esc(d.reportFreq)}</td>
       <td data-l="Status">${sbadge(d.status)}</td>
       <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-dept" data-id="${d.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-dept" data-id="${d.id}" title="Remove">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
-          `<button class="btn sm pri" data-act="add-dept">${ic('plus')}Create department</button>`),
+          departmentSyncState === 'ready' ? `<button class="btn sm pri" data-act="add-dept">${ic('plus')}Create department</button>` : ''),
         Noticeboard: section('Home Noticeboard & Posters', `
           ${(DB.notices && DB.notices.length) ? `<div class="list" style="border:1px solid var(--line);border-radius:14px">${DB.notices.map(n => `
             <div class="li" style="align-items:flex-start;gap:12px;padding:12px 14px">
@@ -43003,7 +43064,7 @@ label {
             <button class="btn sm" style="color:var(--danger);border-color:var(--danger-soft)" data-act="delete-notif" data-id="${esc(n.id || n.customId || n._id)}">${ic('x')}</button>
           </div>`).join('') || `<div class="li"><span class="tiny">No notifications found.</span></div>`}
         </div>`),
-        Audit: section('Audit trail', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Action</th><th>Record</th><th>When</th></tr></thead><tbody>
+        Audit: continuityBackupPanel() + section('Audit trail', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Action</th><th>Record</th><th>When</th></tr></thead><tbody>
      ${DB.audit.slice(0, 40).map(a => `<tr><td data-l="User"><div class="who">${av(a.user)}<b>${esc(a.user)}</b></div></td>
       <td data-l="Action">${badge(a.action, 'grey')}</td><td data-l="Record"><span class="tiny">${esc(a.record)}</span></td>
       <td data-l="When"><span class="tiny">${esc(a.at)}</span></td></tr>`).join('')}</tbody></table></div>`,
@@ -46182,6 +46243,8 @@ label {
         }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
+      if (r === '#/sops') void loadSharedSops();
     }
     async function syncDevoteeToBackend(d, roleKey) {
       const token = localStorage.getItem('bace_token');
@@ -46821,7 +46884,7 @@ label {
         }
         case 'account': APP.modal = 'account'; render(); break;
         case 'switch-user': APP.modal = 'account'; render(); break;
-        case 'logout': localStorage.removeItem('bace_token'); localStorage.removeItem('bace_user'); APP.user = null; APP.modal = ''; render(); toast('Signed out successfully', '👋'); break;
+        case 'logout': sharedSops = []; sharedSopToken = null; sopSyncState = 'idle'; DB.sops = []; localStorage.removeItem('bace_token'); localStorage.removeItem('bace_user'); APP.user = null; APP.modal = ''; render(); toast('Signed out successfully', '👋'); break;
         case 'check-approval-status': checkApprovalStatus(); break;
         case 'ms-toggle-menu': {
           const name = t.dataset.name;
@@ -47784,67 +47847,68 @@ label {
           go('#/sops');
           break;
         }
-        case 'dept-action-remove': {
+        case 'download-device-recovery': {
           stop();
-          closeDetailSheet();
-          if (id) {
-            const d = dept(id);
-            if (d && confirm(`Are you sure you want to remove the "${d.name}" department from Dept Hub?`)) {
-              d.status = 'Archived';
-              logAudit('Department removed from Hub', d.name);
-              saveDepartments(d);
-              toast(d.name + ' removed from Hub', '🗑️');
-              render();
-            }
+          if (!can('admin')) break;
+          const data = localContinuityBackup();
+          if (!Object.keys(data).length) break;
+          if (!confirm('Download a private copy from this device? It can contain internal records. It will not be uploaded.')) break;
+          const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), records: data }, null, 2)], { type: 'application/json' });
+          const link = document.createElement('a');
+          const url = URL.createObjectURL(blob);
+          link.href = url; link.download = 'BACE-device-recovery-' + iso(TODAY) + '.json';
+          document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          break;
+        }
+        case 'retry-departments': { stop(); void loadDepartmentsFromBackend(true); break; }
+        case 'dept-action-remove':
+        case 'archive-dept': {
+          stop();
+          if (a === 'dept-action-remove') closeDetailSheet();
+          const d = dept(id);
+          if (d && confirm('Archive ' + d.name + '? Its history will be kept.')) {
+            void saveDepartments(d, { fields: { status: 'Archived' } }).then(ok => {
+              if (ok) { logAudit('Department archived', d.name); toast(d.name + ' archived'); }
+            });
           }
           break;
         }
         case 'add-dept': openDeptForm(null); break;
         case 'edit-dept': stop(); openDeptForm(id); break;
         case 'save-dept': {
+          stop();
           const v = collect();
-          if (!v.name.trim()) { toast('A department needs a name', '⚠️'); break }
-          const resolvedHead = v.head && v.head.trim() ? ((dv(v.head.trim())?.id) || v.head.trim()) : '';
-          const resolvedIncharge = v.incharge && v.incharge.trim() ? ((dv(v.incharge.trim())?.id) || v.incharge.trim()) : '';
-          const ctx = APP.modal.ctx;
-          let affectedDept = null;
-          if (ctx.id) {
-            const d = dept(ctx.id); Object.assign(d, {
-              name: v.name, desc: v.desc, head: resolvedHead, incharge: resolvedIncharge, icon: v.icon,
-              color: v.color, reportFreq: v.reportFreq, status: v.status, budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 }
-            });
-            affectedDept = d;
-            logAudit('Department updated', d.name); toast('Department updated')
-          }
-          else {
-            const newDept = {
-              id: uid('dp'), name: v.name, desc: v.desc, icon: v.icon, color: v.color, category: 'Administration',
-              reportFreq: v.reportFreq, module: null, head: resolvedHead, incharge: resolvedIncharge, assistants: [], status: v.status, perf: 0,
-              budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 }, created: iso(TODAY)
-            };
-            DB.departments.push(newDept);
-            affectedDept = newDept;
-            logAudit('Department created', v.name); toast('Department created')
-          }
-          saveDepartments(affectedDept);
-          APP.modal = ''; render(); break
+          if (!v.name.trim()) { toast('A department needs a name'); break; }
+          const form = APP.modal;
+          if (!form || form.savingDepartment) break;
+          const ctx = form.ctx;
+          const existing = ctx.id ? dept(ctx.id) : null;
+          if (ctx.id && !existing) { toast('Department not found. Reload the shared list.'); break; }
+          const fields = { name: v.name.trim(), desc: v.desc,
+            head: v.head?.trim() ? (dv(v.head.trim())?.id || v.head.trim()) : null,
+            incharge: v.incharge?.trim() ? (dv(v.incharge.trim())?.id || v.incharge.trim()) : '',
+            icon: v.icon, color: v.color, reportFreq: v.reportFreq, status: v.status,
+            budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 } };
+          const d = existing || { id: uid('dp'), category: 'Administration', module: null, assistants: [], perf: 0, ...fields };
+          form.savingDepartment = true;
+          void saveDepartments(d, existing ? { fields } : { create: true }).then(ok => {
+            form.savingDepartment = false;
+            if (!ok) return;
+            if (APP.modal === form) APP.modal = '';
+            logAudit(existing ? 'Department updated' : 'Department created', fields.name);
+            toast(existing ? 'Department updated' : 'Department created');
+            render();
+          });
+          break;
         }
-        case 'archive-dept': stop(); {
-          const d = dept(id); d.status = 'Archived'; logAudit('Department archived', d.name);
-          saveDepartments(d);
-          toast(d.name + ' archived — history retained', '🗄'); render(); break
-        }
-        case 'remove-dept': stop(); {
+        case 'remove-dept': {
+          stop();
           const d = dept(id);
-          if (!d) break;
-          if (!confirm(`Delete "${d.name}" department?`)) break;
-          const targetId = d._id || d.id || d.customId || d.name;
-          DB.departments = (DB.departments || []).filter(x => x.id !== d.id && (!d._id || x._id !== d._id));
-          try { localStorage.setItem('bace_departments_store', JSON.stringify(DB.departments)); } catch (e) { }
-          fetch('/api/departments/' + encodeURIComponent(targetId), { method: 'DELETE' }).catch(() => {});
-          logAudit('Department deleted', d.name);
-          toast(`${d.name} deleted`, '🗑️');
-          render();
+          if (!d || !confirm('Delete ' + d.name + '?')) break;
+          void saveDepartments(d, { remove: true }).then(ok => {
+            if (ok) { logAudit('Department deleted', d.name); toast(d.name + ' deleted'); }
+          });
           break;
         }
         case 'add-dept-member': {
@@ -48069,7 +48133,7 @@ label {
 
           if (selRoles.includes('dept_head') && d.dept) {
             const dp = dept(d.dept);
-            if (dp) { dp.head = d.id; saveDepartments(dp); }
+            if (dp) { void saveDepartments(dp, { fields: { head: d.id } }); }
           }
           if (selRoles.includes('preaching_coord') && d.batch) {
             const b = batch(d.batch);
@@ -48164,9 +48228,8 @@ label {
             if (d.dept && (roleKey === 'dept_head' || (Array.isArray(d.roles) && d.roles.includes('dept_head')) || d.serviceRole === 'Incharge')) {
               const dp = dept(d.dept);
               if (dp) {
-                if (d.serviceRole === 'Incharge') dp.incharge = d.id;
-                else dp.head = d.id;
-                saveDepartments(dp);
+                const field = d.serviceRole === 'Incharge' ? 'incharge' : 'head';
+                void saveDepartments(dp, { fields: { [field]: d.id } });
               }
             }
             if (d.batch && (roleKey === 'preaching_coord' || (Array.isArray(d.roles) && d.roles.includes('preaching_coord')))) {
@@ -48246,7 +48309,7 @@ label {
             DB.devotees.unshift(d);
             if (v.dept) DB.deptMembers.push({ id: uid('dm'), dept: v.dept, devotee: d.id, role: 'Volunteer', since: iso(TODAY), status: 'Active' });
             if (v.careGroup && group(v.careGroup)) group(v.careGroup).members.push(d.id);
-            if (roleKey === 'dept_head' && d.dept) { const dp = dept(d.dept); if (dp) { dp.head = d.id; saveDepartments(dp); } }
+            if (roleKey === 'dept_head' && d.dept) { const dp = dept(d.dept); if (dp) { void saveDepartments(dp, { fields: { head: d.id } }); } }
             if (roleKey === 'preaching_coord' && d.batch) { const b = batch(d.batch); if (b) b.coordinator = d.id; }
             if (roleKey !== 'devotee' || d.email) {
               DB.users.push({ id: uid('u'), role: roleKey, devotee: d.id, dept: roleKey === 'dept_head' ? d.dept : undefined, batch: roleKey === 'preaching_coord' ? d.batch : undefined });
@@ -50935,12 +50998,14 @@ label {
           toast('Facilitator assigned', '🤝'); APP.modal = ''; render(); break
         }
         /* ---- SOPs ---- */
+        case 'retry-shared-sops': stop(); void loadSharedSops(); break;
         case 'sop-check': {
           const s = DB.sops.find(x => x.id === id);
-          if (s && s.checklist[+t.dataset.i]) {
-            s.checklist[+t.dataset.i].done = !s.checklist[+t.dataset.i].done;
-            saveSopsToStorage();
-            renderModalOnly();
+          const i = +t.dataset.i;
+          if (s?.checklist?.[i]) {
+            if (!s.sharedRevision) { t.checked = !!s.checklist[i].done; toast('Publish this device-only SOP before recording a shared checklist.'); break; }
+            t.checked = !!s.checklist[i].done;
+            void writeSharedSop(s, s, i).then(() => renderModalOnly());
           }
           break;
         }
@@ -51013,74 +51078,32 @@ label {
           if (!checklist.length) {
             checklist = standardsList.map(item => ({ t: `${item.l}: ${item.a}`, done: !!prevDoneMap.get(`${item.l}: ${item.a}`) }));
           }
-          if (prevSop) {
-            Object.assign(prevSop, {
-              name: d.name,
-              dept: d.dept,
-              cat: d.dept,
-              freq: d.freq || 'Daily',
-              answers: Object.assign({}, d.answers),
-              standardsList,
-              checklist,
-              updated: iso(TODAY)
-            });
-            saveSopsToStorage();
-            logAudit('SOP updated', prevSop.name);
-            toast('SOP standard updated', '📘');
-            APP.modal = { kind: 'sop', id: prevSop.id };
-            render();
-          } else {
-            const newSop = {
-              id: uid('sop'),
-              name: d.name,
-              dept: d.dept,
-              cat: d.dept,
-              freq: d.freq || 'Daily',
-              status: 'Active',
-              version: 'v1.0',
-              updated: iso(TODAY),
-              answers: Object.assign({}, d.answers),
-              standardsList,
-              checklist,
-              versions: []
-            };
-            DB.sops.push(newSop);
-            saveSopsToStorage();
-            logAudit('SOP published', newSop.name);
-            toast('SOP standard published', '📘');
-            APP.modal = '';
-            render();
-          }
+          const record = { ...prevSop, id: prevSop?.id || uid("sop"), name: d.name, dept: d.dept, cat: d.dept,
+            freq: d.freq || "Daily", status: "Active", version: prevSop?.version || "v1.0", updated: iso(TODAY),
+            answers: Object.assign({}, d.answers), standardsList, checklist, versions: prevSop?.versions || [] };
+          if (prevSop?.localOnly && !confirm("Publish this reviewed SOP to the shared BACE site? Your original device copy will be kept.")) break;
+          void writeSharedSop(record, prevSop).then(ok => {
+            if (!ok) return;
+            logAudit("Shared SOP saved", record.name); toast("SOP saved to the shared site");
+            APP.modal = { kind: "sop", id: record.id }; render();
+          });
           break;
         }
-        case 'version-sop': stop(); {
-          const s = DB.sops.find(x => x.id === id);
-          if (s) {
-            s.versions = s.versions || [];
-            s.versions.unshift({ v: s.version || 'v1.0', at: s.updated });
-            const [maj, min] = (s.version || 'v1.0').replace('v', '').split('.');
-            s.version = `v${maj}.${(+min || 0) + 1}`;
-            s.updated = iso(TODAY);
-            saveSopsToStorage();
-            logAudit('SOP published', `${s.name} ${s.version}`);
-            toast('Published ' + s.version, '📘');
-            renderModalOnly();
-          }
+        case 'version-sop': {
+          stop(); const s = DB.sops.find(x => x.id === id);
+          if (!s?.sharedRevision) { toast("Publish a shared copy before creating a new version."); break; }
+          const [maj, min] = (s.version || "v1.0").replace("v", "").split(".");
+          const record = { ...s, version: "v" + maj + "." + ((+min || 0) + 1), updated: iso(TODAY), versions: [{ v: s.version || "v1.0", at: s.updated }, ...(s.versions || [])] };
+          void writeSharedSop(record, s).then(ok => { if (ok) { toast("Published " + record.version); renderModalOnly(); } });
           break;
         }
-        case 'archive-sop': stop(); {
-          const s = DB.sops.find(x => x.id === id);
-          if (s) {
-            s.status = 'Archived';
-            saveSopsToStorage();
-            logAudit('SOP archived', s.name);
-            toast('SOP archived', '🗄');
-          }
-          APP.modal = '';
-          render();
+        case 'archive-sop': {
+          stop(); const s = DB.sops.find(x => x.id === id);
+          if (!s?.sharedRevision) { toast("This is a device-only SOP. Your original copy was kept."); break; }
+          if (!confirm("Archive this SOP for everyone?")) break;
+          void writeSharedSop({ ...s, status: "Archived" }, s).then(ok => { if (ok) { APP.modal = ""; toast("SOP archived"); render(); } });
           break;
         }
-        /* ---- admin ---- */
         case 'add-user': openForm('Add user account', [FLD('devotee', 'Devotee', 'select', { opts: DB.devotees.map(d => [d.id, d.name]) }),
         FLD('role', 'Role', 'select', { opts: Object.entries(ROLES).map(([k, r]) => [k, r.name]) }),
         FLD('dept', 'Department (for department heads)', 'select', { opts: [['', '—'], ...DB.departments.map(d => [d.id, d.name])], half: 1 }),
@@ -51993,7 +52016,15 @@ label {
     loadContactsFromBackend();
     loadCampsFromBackend();
     loadOutingsFromBackend();
-    loadDepartmentsFromBackend();
+    void loadDepartmentsFromBackend(true);
+    if (APP.route === '#/sops') void loadSharedSops();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend(true);
+      if (!document.hidden && APP.route === '#/sops') void loadSharedSops();
+    });
+    setInterval(() => {
+      if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
+    }, 60000);
     loadBatchesFromBackend();
     loadRostersFromBackend();
     loadNotificationsFromBackend();
