@@ -40638,12 +40638,7 @@ label {
                   <button type="button" class="chip ${ed.noClass ? 'on' : ''}" data-act="ms-ed-noclass" style="font-size:12px;padding:4px 10px;${ed.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
                 </div>
               `}
-              ${ed.isCombined ? `
-                <div style="display:flex;justify-content:flex-end">
-                  <button type="button" class="chip ${ed.noClass ? 'on' : ''}" data-act="ms-ed-noclass" style="font-size:12px;padding:4px 10px;${ed.noClass ? 'background:rgba(220,38,38,0.12);color:var(--danger);border-color:var(--danger)' : ''}">🚫 No class</button>
-                </div>
-              ` : ''}
-              ${ed.noClass ? `
+              ${(ed.noClass && !ed.isCombined) ? `
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
                   ${[['Festival', '🪔 Festival'], ['Exams', '📝 Exams'], ['Other', '⏸️ Other']].map(([rk, rl]) => `
                     <button type="button" class="chip ${ed.reason === rk ? 'on' : ''}" data-act="ms-ed-reason" data-r="${rk}" style="font-size:13px;padding:6px 12px">${rl}</button>
@@ -40661,6 +40656,7 @@ label {
                 </div>
               `}
               <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:2px">
+                ${(ed.id && ed.isCombined) ? `<button type="button" class="btn sm" data-act="ms-ed-delete" title="Delete" style="color:var(--danger);border-color:var(--danger-soft)">🗑️</button>` : ''}
                 <button type="button" class="btn sm" data-act="ms-ed-cancel">Cancel</button>
                 <button type="button" class="btn pri sm" data-act="ms-ed-apply" style="flex:1;justify-content:center">✓ Save</button>
               </div>
@@ -40708,7 +40704,7 @@ label {
                 <div style="padding:11px;display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line-2);background:var(--paper-2)">
                   ${editorHtml}
                   ${listHtml || (!isEditingThisWeek ? `<div style="text-align:center;padding:10px;color:var(--ink-3);font-size:13px">No sessions</div>` : '')}
-                  ${!isEditingThisWeek ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Combined Session</button>` : ''}
+                  ${!isEditingThisWeek ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Combined / Special Class</button>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -40744,35 +40740,31 @@ label {
       const targetYm = ym || APP.monthlyScheduleMonth || getCurrentDressingMonth();
       const weeks = getMonthWeeks(targetYm);
       const data = getMonthlyScheduleMonthData(targetYm);
-      const rows = [];
+
+      const coreBatches = getScheduleCoreBatches();
+      const extraIds = new Set();
       weeks.forEach(w => {
-        const sessions = Array.isArray(data[w.idx]) ? data[w.idx] : [];
-        sessions.forEach(s => {
-          const bObjs = (s.batchIds || []).map(id => batch(id)).filter(Boolean);
-          if (!bObjs.length) return;
-          const bName = bObjs.map(b => b.name).join(' + ');
-          const defSpeaker = bObjs.length === 1 ? nameOf(bObjs[0].coordinator) : 'Combined';
-          rows.push({
-            week: `W${w.idx}`,
-            date: s.noClass ? '—' : `${fmtD(s.date)} (${getDayShortFromIso(s.date)})`,
-            time: s.noClass ? '—' : (s.time || ''),
-            batch: bName,
-            topic: s.noClass ? `🚫 No Class (${s.reason || 'Off'})` : (s.topic || 'Regular Session'),
-            speaker: s.noClass ? '—' : (s.speaker || defSpeaker),
-            noClass: !!s.noClass
-          });
-        });
+        (data[w.idx] || []).forEach(s => (s.batchIds || []).forEach(id => extraIds.add(id)));
       });
+      const colBatches = [...coreBatches];
+      extraIds.forEach(id => {
+        if (!colBatches.some(b => b.id === id)) {
+          const b = batch(id);
+          if (b) colBatches.push(b);
+        }
+      });
+      if (!colBatches.length) colBatches.push(...(DB.batches || []).slice(0, 4));
 
       const pad = 20;
-      const innerW = 680;
+      const wkColW = 94;
+      const batchColW = Math.max(165, Math.floor((820 - wkColW) / Math.max(colBatches.length, 1)));
+      const innerW = wkColW + batchColW * colBatches.length;
       const totalW = innerW + pad * 2;
       const headerH = 128;
-      const subHeaderH = 44;
-      const rowH = 52;
-      const footerH = 48;
-      const rowCount = Math.max(rows.length, 1);
-      const cardH = headerH + subHeaderH + rowCount * rowH + footerH;
+      const colHdrH = 44;
+      const rowH = 104;
+      const footerH = 46;
+      const cardH = headerH + colHdrH + weeks.length * rowH + footerH;
       const totalH = cardH + pad * 2;
 
       const canvas = document.createElement('canvas');
@@ -40787,6 +40779,22 @@ label {
         ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
         ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
         ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+      }
+      function wrapText(text, x, y, maxW, lineH, maxLines) {
+        const words = String(text || '').split(/\s+/).filter(Boolean);
+        let line = '', lines = [];
+        for (let i = 0; i < words.length; i++) {
+          const test = line ? line + ' ' + words[i] : words[i];
+          if (ctx.measureText(test).width > maxW && line) {
+            lines.push(line);
+            line = words[i];
+            if (lines.length >= maxLines) break;
+          } else {
+            line = test;
+          }
+        }
+        if (line && lines.length < maxLines) lines.push(line);
+        lines.forEach((ln, idx) => ctx.fillText(ln, x, y + idx * lineH));
       }
 
       ctx.fillStyle = '#F4F6FA';
@@ -40804,75 +40812,115 @@ label {
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = '#334155';
-      ctx.font = 'bold 14px "Inter", "Segoe UI Emoji", sans-serif';
+      ctx.font = 'bold 15px "Inter", "Segoe UI Emoji", sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(`📅 ${formatDressingMonthLabel(targetYm)}`, pad + 34, pad + 100);
 
       const subY = pad + headerH;
-      ctx.fillStyle = '#F1F5F9';
-      ctx.fillRect(pad + 1, subY, innerW - 2, subHeaderH);
-      const cols = [
-        { x: pad + 14, w: 46, t: 'WK' },
-        { x: pad + 62, w: 126, t: 'DATE & TIME' },
-        { x: pad + 190, w: 145, t: 'BATCH' },
-        { x: pad + 338, w: 192, t: 'TOPIC' },
-        { x: pad + 534, w: 136, t: 'SPEAKER' }
-      ];
-      ctx.fillStyle = '#475569';
-      ctx.font = 'bold 11px "Inter", sans-serif';
-      cols.forEach(c => ctx.fillText(c.t, c.x, subY + subHeaderH / 2));
+      ctx.fillStyle = '#EEF2FF';
+      ctx.fillRect(pad + 1, subY, innerW - 2, colHdrH);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad + 1, subY + colHdrH); ctx.lineTo(pad + innerW - 1, subY + colHdrH); ctx.stroke();
 
-      let curY = subY + subHeaderH;
-      if (!rows.length) {
-        ctx.fillStyle = '#64748B';
-        ctx.font = '600 13px "Inter", sans-serif';
+      ctx.fillStyle = '#312E81';
+      ctx.font = 'bold 12px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('WEEK', pad + wkColW / 2, subY + colHdrH / 2);
+
+      colBatches.forEach((b, ci) => {
+        const cx = pad + wkColW + ci * batchColW;
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.beginPath(); ctx.moveTo(cx, subY); ctx.lineTo(cx, subY + colHdrH + weeks.length * rowH); ctx.stroke();
+        const col = getBatchAccentColor(b);
+        ctx.fillStyle = col;
+        ctx.fillRect(cx + 1, subY, batchColW - 2, 4);
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 13px "Inter", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('No sessions scheduled', pad + innerW / 2, curY + rowH / 2);
-        curY += rowH;
-      } else {
-        rows.forEach((r, idx) => {
-          if (idx % 2 === 1) {
-            ctx.fillStyle = '#F8FAFC';
-            ctx.fillRect(pad + 1, curY, innerW - 2, rowH);
+        ctx.fillText(b.name.slice(0, 20), cx + batchColW / 2, subY + colHdrH / 2 + 1);
+      });
+
+      let curY = subY + colHdrH;
+      weeks.forEach((w, wi) => {
+        if (wi % 2 === 1) {
+          ctx.fillStyle = '#FAFBFD';
+          ctx.fillRect(pad + 1, curY, innerW - 2, rowH);
+        }
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.beginPath(); ctx.moveTo(pad + 1, curY + rowH); ctx.lineTo(pad + innerW - 1, curY + rowH); ctx.stroke();
+
+        const wParts = w.label.split(' · ');
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#4F46E5';
+        ctx.font = 'bold 16px "Inter", sans-serif';
+        ctx.fillText(wParts[0], pad + wkColW / 2, curY + rowH / 2 - 10);
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 11.5px "Inter", sans-serif';
+        ctx.fillText(wParts[1] || '', pad + wkColW / 2, curY + rowH / 2 + 10);
+
+        const sessions = Array.isArray(data[w.idx]) ? data[w.idx] : [];
+        colBatches.forEach((b, ci) => {
+          const cx = pad + wkColW + ci * batchColW;
+          const s = sessions.find(x => (x.batchIds || []).includes(b.id));
+          if (!s) {
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '600 14px "Inter", sans-serif';
+            ctx.fillText('—', cx + batchColW / 2, curY + rowH / 2);
+            return;
           }
-          ctx.strokeStyle = '#E2E8F0';
-          ctx.beginPath(); ctx.moveTo(pad + 1, curY); ctx.lineTo(pad + innerW - 1, curY); ctx.stroke();
+
+          if (s.noClass) {
+            rr(cx + 8, curY + 14, batchColW - 16, rowH - 28, 10);
+            ctx.fillStyle = '#FEF2F2';
+            ctx.fill();
+            ctx.strokeStyle = '#FECACA';
+            ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#DC2626';
+            ctx.font = 'bold 12.5px "Inter", "Segoe UI Emoji", sans-serif';
+            ctx.fillText('🚫 No Class', cx + batchColW / 2, curY + rowH / 2 - 9);
+            ctx.font = '600 11.5px "Inter", sans-serif';
+            ctx.fillText(s.reason || 'Off', cx + batchColW / 2, curY + rowH / 2 + 11);
+            return;
+          }
+
+          const col = getBatchAccentColor(b);
+          const isComb = (s.batchIds || []).length > 1;
+          const dateTxt = `${fmtD(s.date).replace(/ \d{4}$/, '')} (${getDayShortFromIso(s.date)})`;
+          const timeTxt = (s.time || '').replace(/\s+/g, '');
+          const topicTxt = s.topic || 'Regular Session';
+          const spkTxt = s.speaker || (isComb ? 'Combined' : nameOf(b.coordinator));
 
           ctx.textAlign = 'left';
-          ctx.fillStyle = '#4F46E5';
+          ctx.fillStyle = col;
           ctx.font = 'bold 12px "Inter", sans-serif';
-          ctx.fillText(r.week, cols[0].x, curY + rowH / 2);
+          ctx.fillText(`${dateTxt} · ${timeTxt}`, cx + 10, curY + 20);
 
-          ctx.fillStyle = '#0F172A';
-          ctx.font = '600 12px "Inter", sans-serif';
-          ctx.fillText(r.date, cols[1].x, curY + (r.noClass ? rowH / 2 : 17));
-          if (!r.noClass) {
-            ctx.fillStyle = '#64748B';
-            ctx.font = '500 11px "Inter", sans-serif';
-            ctx.fillText(r.time, cols[1].x, curY + 35);
+          if (isComb) {
+            ctx.fillStyle = '#4F46E5';
+            ctx.font = 'bold 10.5px "Inter", sans-serif';
+            ctx.fillText('★ COMBINED', cx + 10, curY + 37);
           }
 
           ctx.fillStyle = '#0F172A';
-          ctx.font = 'bold 12px "Inter", sans-serif';
-          ctx.fillText(r.batch.slice(0, 20), cols[2].x, curY + rowH / 2);
-
-          ctx.fillStyle = r.noClass ? '#DC2626' : '#1E293B';
-          ctx.font = (r.noClass ? 'bold ' : '600 ') + '12px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillText(r.topic.slice(0, 28), cols[3].x, curY + rowH / 2);
+          ctx.font = 'bold 12.5px "Inter", sans-serif';
+          wrapText(topicTxt, cx + 10, curY + (isComb ? 54 : 44), batchColW - 20, 15, 2);
 
           ctx.fillStyle = '#475569';
-          ctx.font = '500 12px "Inter", sans-serif';
-          ctx.fillText(r.speaker.slice(0, 19), cols[4].x, curY + rowH / 2);
-
-          curY += rowH;
+          ctx.font = '600 11.5px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.fillText(`🎙️ ${spkTxt}`.slice(0, 22), cx + 10, curY + rowH - 16);
         });
-      }
+
+        curY += rowH;
+      });
 
       ctx.fillStyle = '#F8FAFC';
       ctx.fillRect(pad + 1, curY, innerW - 2, footerH - 1);
       ctx.fillStyle = '#475569';
-      ctx.font = '600 12.5px "Inter", "Segoe UI Emoji", sans-serif';
+      ctx.font = '600 13px "Inter", "Segoe UI Emoji", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText('🪷 Hare Krishna · ISKCON BACE Jia Sarai', pad + 20, curY + footerH / 2);
 
@@ -50588,7 +50636,7 @@ label {
           const w = Number(t.dataset.w);
           const wObj = getMonthWeeks(APP.monthlyScheduleMonth).find(x => x.idx === w);
           APP.msEditingSession = {
-            w, id: '', isCombined: true, ddOpen: true, batchIds: [], noClass: false, reason: 'Festival',
+            w, id: '', isCombined: true, ddOpen: false, batchIds: [], noClass: false, reason: 'Festival',
             date: wObj?.start || iso(TODAY), time: '7:00 pm', topic: '', speaker: ''
           };
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
@@ -50598,7 +50646,8 @@ label {
           const w = Number(t.dataset.w), sid = t.dataset.id;
           const s = (APP.monthlyScheduleDraft?.[w] || []).find(x => x.id === sid);
           if (s) {
-            APP.msEditingSession = { w, isCombined: false, ddOpen: false, ...structuredClone(s) };
+            const isComb = (s.batchIds && s.batchIds.length > 1) || String(s.id || '').startsWith('comb_');
+            APP.msEditingSession = { w, isCombined: isComb, ddOpen: false, ...structuredClone(s) };
             if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
           }
           break;
@@ -50675,7 +50724,7 @@ label {
             return rem.length ? { ...s, batchIds: rem } : null;
           }).filter(Boolean);
           cleaned.push({
-            id: ed.id || `s_${ed.w}_${Date.now()}`,
+            id: ed.id || `${ed.isCombined ? 'comb' : 's'}_${ed.w}_${Date.now()}`,
             batchIds: [...ed.batchIds],
             noClass: !!ed.noClass,
             reason: ed.reason || 'Festival',
