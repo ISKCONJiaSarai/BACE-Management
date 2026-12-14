@@ -29816,10 +29816,13 @@
       const scanDates = (availableDates && availableDates.length) ? availableDates : periodDates;
       scanDates.forEach(dt => {
         (byDate[dt] || []).forEach(r => {
-          const k = (r.devoteeId && r.devoteeId !== 'undefined') ? r.devoteeId : (r.name ? r.name.toLowerCase().trim() : '');
+          const normKey = normalizeDevoteeNameForMatch(r.name || '');
+          const k = (r.devoteeId && r.devoteeId !== 'undefined' && !String(r.devoteeId).startsWith('en_') && !String(r.devoteeId).startsWith('name_'))
+            ? ('id_' + r.devoteeId)
+            : (normKey ? ('nm_' + normKey) : (r.name ? r.name.toLowerCase().trim() : ''));
           if (!k) return;
           if (!uploadedDevMap.has(k)) {
-            const d = (DB && DB.devotees || []).find(x => (r.devoteeId && x.id === r.devoteeId) || matchDevoteeFirstName(r.name, x.name)) || {
+            const d = (DB && DB.devotees || []).find(x => (r.devoteeId && x.id === r.devoteeId) || (normKey && normalizeDevoteeNameForMatch(x.name) === normKey)) || {
               id: r.devoteeId || ('up_' + Math.random().toString(36).substr(2, 6)),
               name: r.name,
               avatarName: r.avatarName || r.name,
@@ -31277,11 +31280,11 @@ label {
           const min = parseInt(timeM[2], 10);
           const totalMin = h * 60 + min;
 
-          // Match devotee with database (saved alias / exact first, then fallback)
-          const matchedDev = findDbDevoteeByAliasOrExact(rawName, allDbDevs, rawEnNo) ||
-            allDbDevs.find(d => matchDevoteeFirstName(rawName, d.name));
+          // Match devotee with database ONLY by saved alias or exact normalized name (never silently auto-link partial matches)
+          const matchedDev = findDbDevoteeByAliasOrExact(rawName, allDbDevs, rawEnNo);
           const cleanName = rawName || (rawEnNo ? ('Devotee #' + rawEnNo) : 'Devotee');
-          const devKey = matchedDev ? matchedDev.id : (rawEnNo ? ('en_' + rawEnNo) : ('name_' + cleanName.toLowerCase().replace(/\s+/g, '_')));
+          const normClean = normalizeDevoteeNameForMatch(cleanName);
+          const devKey = matchedDev ? matchedDev.id : (normClean ? ('name_' + normClean.replace(/\s+/g, '_')) : ('en_' + rawEnNo));
           const activeDev = matchedDev || {
             id: devKey,
             name: cleanName,
@@ -31298,6 +31301,7 @@ label {
           if (!cur || totalMin < cur.min || (rawInOut.toLowerCase().includes('on') && !cur.inOut.toLowerCase().includes('on'))) {
             byDatePunches[dateStr][devKey] = {
               devotee: activeDev,
+              rawName: cleanName,
               rawTimeIn: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`,
               min: totalMin,
               inOut: rawInOut,
@@ -31476,9 +31480,8 @@ label {
           }
         }
 
-        // Match with DB.devotees (alias/exact first) or create active devotee entry
-        const matched = findDbDevoteeByAliasOrExact(rawName, allDbDevs) ||
-          allDbDevs.find(d => matchDevoteeFirstName(rawName, d.name));
+        // Match with DB.devotees (alias/exact only) or create active devotee entry
+        const matched = findDbDevoteeByAliasOrExact(rawName, allDbDevs);
         const activeDev = matched || {
           id: 'csv_' + rawName.toLowerCase().replace(/\s+/g, '_'),
           name: rawName,
@@ -31730,23 +31733,23 @@ label {
           const sourceList = allEntries.length ? allEntries : previewParsed.rows;
 
           sourceList.forEach(r => {
-            const rawN = (r.devotee && r.devotee.name) || r.name || 'Unknown';
+            const rawN = r.rawName || r.name || (r.devotee && r.devotee.name) || 'Unknown';
             const rawEn = r.enNo || '';
-            const rowKey = (rawN + '|' + rawEn).toLowerCase().trim();
-            if (seen.has(r.date + '|' + rowKey)) dupCount++;
-            seen.add(r.date + '|' + rowKey);
+            const normKey = normalizeDevoteeNameForMatch(rawN) || rawN.toLowerCase().trim();
+            if (seen.has(r.date + '|' + normKey)) dupCount++;
+            seen.add(r.date + '|' + normKey);
 
-            if (seenPeople.has(rowKey)) return;
-            seenPeople.add(rowKey);
+            if (seenPeople.has(normKey)) return;
+            seenPeople.add(normKey);
 
             const cls = classifyNameMatch(rawN, DB.devotees, rawEn);
             if (cls.status === 'exact') {
               matched++;
             } else if (!isProperDevoteeName(rawN)) {
-              // Skip creating a profile if the row lacks a proper name (e.g. "Devotee #12" or numeric ID)
+              // Skip creating a profile if the row lacks a proper name
             } else if (cls.status === 'partial') {
               const cand = cls.candidate;
-              partialMap.set(rowKey, {
+              partialMap.set(normKey, {
                 rawName: rawN,
                 rawEnNo: rawEn,
                 candidateId: cand.id || cand._id,
@@ -31755,7 +31758,7 @@ label {
                 decision: null
               });
             } else {
-              newMap.set(rowKey, { rawName: rawN, rawEnNo: rawEn });
+              newMap.set(normKey, { rawName: rawN, rawEnNo: rawEn });
             }
           });
 
@@ -44488,17 +44491,15 @@ label {
 
           ${(pData.partialMatches && pData.partialMatches.length > 0) ? `
             <div style="border:1.5px solid var(--amber);background:rgba(245,158,11,0.06);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
-              <div style="font-size:12.5px;font-weight:700;color:var(--ink)">🤔 Confirm Partial Matches (${pData.partialMatches.length})</div>
-              <div class="tiny" style="color:var(--ink-3)">Tap <b>✓</b> if same person (update existing profile) or <b>✕</b> to create a new profile.</div>
+              <div style="font-size:12.5px;font-weight:700;color:var(--ink)">Same devotee? (${pData.partialMatches.length})</div>
               ${pData.partialMatches.map((pm, idx) => `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)">
                   <div style="min-width:0;flex:1">
-                    <div style="font-size:12.5px;font-weight:700;color:var(--ink);word-break:break-word">CSV: "${esc(pm.csvName)}"</div>
-                    <div style="font-size:12px;color:var(--ink-2);margin-top:2px">Existing DB: <b>${esc(pm.existingName)}</b>${pm.existingMeta ? ` <span class="tiny" style="color:var(--ink-3)">(${esc(pm.existingMeta)})</span>` : ''}</div>
+                    <div style="font-size:12.5px;font-weight:700;color:var(--ink);word-break:break-word">${esc(pm.csvName)} <span style="color:var(--ink-3);font-weight:500">↔</span> ${esc(pm.existingName)}</div>
                   </div>
                   <div style="display:flex;gap:6px;flex-shrink:0">
-                    <button type="button" class="btn sm ${pm.decision === 'link' ? 'pri' : ''}" data-act="csv-match-tick" data-idx="${idx}" title="Same person — update existing" style="min-width:36px;font-weight:800;${pm.decision === 'link' ? 'background:var(--green);border-color:var(--green);color:#fff' : ''}">✓</button>
-                    <button type="button" class="btn sm ${pm.decision === 'new' ? 'danger' : ''}" data-act="csv-match-cross" data-idx="${idx}" title="Different person — add new" style="min-width:36px;font-weight:800;${pm.decision === 'new' ? 'background:var(--danger);border-color:var(--danger);color:#fff' : ''}">✕</button>
+                    <button type="button" class="btn sm ${pm.decision === 'link' ? 'pri' : ''}" data-act="csv-match-tick" data-idx="${idx}" title="Same person" style="min-width:36px;font-weight:800;${pm.decision === 'link' ? 'background:var(--green);border-color:var(--green);color:#fff' : ''}">✓</button>
+                    <button type="button" class="btn sm ${pm.decision === 'new' ? 'danger' : ''}" data-act="csv-match-cross" data-idx="${idx}" title="Different person" style="min-width:36px;font-weight:800;${pm.decision === 'new' ? 'background:var(--danger);border-color:var(--danger);color:#fff' : ''}">✕</button>
                   </div>
                 </div>
               `).join('')}
@@ -45435,17 +45436,15 @@ label {
           ${pv.duplicateCount ? `<div class="note" style="border-left-color:var(--amber)">⚠️ <b>${pv.duplicateCount}</b> duplicate punch row(s) detected in file.</div>` : ''}
           ${partials.length ? `
             <div style="border:1.5px solid var(--amber);background:rgba(245,158,11,0.06);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
-              <div style="font-size:12.5px;font-weight:700;color:var(--ink)">🤔 Confirm Partial Matches (${partials.length})</div>
-              <div class="tiny" style="color:var(--ink-3)">Tap <b>✓</b> if same person (link to DB) or <b>✕</b> to create a new devotee profile.</div>
+              <div style="font-size:12.5px;font-weight:700;color:var(--ink)">Same devotee? (${partials.length})</div>
               ${partials.map((pm, idx) => `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--line)">
                   <div style="min-width:0;flex:1">
-                    <div style="font-size:12.5px;font-weight:700;color:var(--ink);word-break:break-word">TXT: "${esc(pm.rawName)}"</div>
-                    <div style="font-size:12px;color:var(--ink-2);margin-top:2px">DB: <b>${esc(pm.candidateName)}</b>${pm.candidateMeta ? ` <span class="tiny" style="color:var(--ink-3)">(${esc(pm.candidateMeta)})</span>` : ''}</div>
+                    <div style="font-size:12.5px;font-weight:700;color:var(--ink);word-break:break-word">${esc(pm.rawName)} <span style="color:var(--ink-3);font-weight:500">↔</span> ${esc(pm.candidateName)}</div>
                   </div>
                   <div style="display:flex;gap:6px;flex-shrink:0">
-                    <button type="button" class="btn sm ${pm.decision === 'link' ? 'pri' : ''}" data-act="morning-match-tick" data-idx="${idx}" title="Same person — link to database" style="min-width:36px;font-weight:800;${pm.decision === 'link' ? 'background:var(--green);border-color:var(--green);color:#fff' : ''}">✓</button>
-                    <button type="button" class="btn sm ${pm.decision === 'new' ? 'danger' : ''}" data-act="morning-match-cross" data-idx="${idx}" title="Different person — create new devotee" style="min-width:36px;font-weight:800;${pm.decision === 'new' ? 'background:var(--danger);border-color:var(--danger);color:#fff' : ''}">✕</button>
+                    <button type="button" class="btn sm ${pm.decision === 'link' ? 'pri' : ''}" data-act="morning-match-tick" data-idx="${idx}" title="Same person" style="min-width:36px;font-weight:800;${pm.decision === 'link' ? 'background:var(--green);border-color:var(--green);color:#fff' : ''}">✓</button>
+                    <button type="button" class="btn sm ${pm.decision === 'new' ? 'danger' : ''}" data-act="morning-match-cross" data-idx="${idx}" title="Different person" style="min-width:36px;font-weight:800;${pm.decision === 'new' ? 'background:var(--danger);border-color:var(--danger);color:#fff' : ''}">✕</button>
                   </div>
                 </div>
               `).join('')}
