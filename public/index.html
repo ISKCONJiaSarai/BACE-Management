@@ -34531,12 +34531,6 @@ label {
       ctx.lineTo(cardX + tableW, footY);
       ctx.stroke();
 
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = '600 15px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#475569';
-      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Management System', cardX + 24, footY + (footerH / 2));
-
       ctx.textAlign = 'right';
       ctx.font = '600 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = '#64748B';
@@ -34759,12 +34753,6 @@ label {
       ctx.moveTo(cardX, footY);
       ctx.lineTo(cardX + tableW, footY);
       ctx.stroke();
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = '600 17px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
-      ctx.fillStyle = '#475569';
-      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Management System', cardX + 24, footY + (footerH / 2));
 
       ctx.textAlign = 'right';
       ctx.font = '600 16px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -36011,15 +35999,6 @@ label {
           curY += rowH;
         });
       }
-
-      // Footer
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(pad + 1, curY, innerW - 2, footerH - 1);
-      ctx.fillStyle = '#475569';
-      ctx.font = '600 14px "Inter", "Segoe UI Emoji", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Jia Sarai', pad + 24, curY + footerH / 2);
 
       // Outer border re-stroke
       rr(pad, pad, innerW, cardH, 16);
@@ -40558,6 +40537,41 @@ label {
       if (nm.includes('gaurvani')) return '#DC2626';
       return '#4F46E5';
     }
+    function canManageMonthlySchedule() {
+      const r = APP.user?.role;
+      return can('manage_batches') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord'].includes(r) || (DB.batches || []).some(b => ownsBatch(b.id));
+    }
+    function syncMonthlyScheduleToActivities() {
+      const store = getMonthlyScheduleStore();
+      if (!DB.activities) DB.activities = [];
+      DB.activities = DB.activities.filter(a => !String(a.id || '').startsWith('ms_'));
+      Object.entries(store).forEach(([ym, monthObj]) => {
+        if (!monthObj || typeof monthObj !== 'object') return;
+        Object.entries(monthObj).forEach(([wKey, sessions]) => {
+          if (!Array.isArray(sessions)) return;
+          sessions.forEach(s => {
+            if (!s || s.noClass || !s.date) return;
+            (s.batchIds || []).forEach(bId => {
+              const bObj = batch(bId);
+              DB.activities.push({
+                id: `ms_${ym}_${wKey}_${bId}`,
+                type: 'Class',
+                cat: 'Classes',
+                batch: bId,
+                date: s.date,
+                start: s.time || bObj?.time || '7:00 pm',
+                end: '',
+                name: (s.topic || '').trim() || `${bObj?.name || 'Batch'} Class`,
+                responsible: s.speaker || (bObj ? nameOf(bObj.coordinator) : ''),
+                location: 'BACE',
+                status: s.date < iso(TODAY) ? 'Completed' : 'Scheduled'
+              });
+            });
+          });
+        });
+      });
+      DB.activities.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.id || '').localeCompare(b.id || ''));
+    }
     function getMonthlyScheduleMonthData(ym) {
       const store = getMonthlyScheduleStore();
       const weeks = getMonthWeeks(ym);
@@ -40613,10 +40627,11 @@ label {
         const openW = APP.monthlyScheduleOpenWeek;
         const ed = APP.msEditingSession;
 
+        const canEditMs = canManageMonthlySchedule();
         const weeksHtml = weeks.map(w => {
           const sessions = (draft[w.idx] || (draft[w.idx] = [])).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
           const isOpen = openW === w.idx;
-          const isEditingThisWeek = ed && ed.w === w.idx;
+          const isEditingThisWeek = canEditMs && ed && ed.w === w.idx;
 
           const selectedNames = ed ? (ed.batchIds || []).map(id => batch(id)?.name).filter(Boolean) : [];
           const ddBtnLabel = selectedNames.length ? selectedNames.join(' + ') : 'Select batches…';
@@ -40685,7 +40700,7 @@ label {
             const datePill = s.noClass ? `🚫 ${esc(s.reason || 'Off')}` : `${dayShort} · ${fmtD(s.date).replace(/ \d{4}$/, '')}`;
             const speakerTxt = s.speaker || (bObjs.length === 1 ? nameOf(bObjs[0].coordinator) : 'Combined');
             return `
-              <div data-act="ms-edit-session" data-w="${w.idx}" data-id="${esc(s.id)}" style="border:1px solid ${col}33;border-radius:11px;overflow:hidden;box-shadow:inset 4px 0 0 ${col};background:var(--surface);cursor:pointer">
+              <div ${canEditMs ? `data-act="ms-edit-session" data-w="${w.idx}" data-id="${esc(s.id)}"` : ''} style="border:1px solid ${col}33;border-radius:11px;overflow:hidden;box-shadow:inset 4px 0 0 ${col};background:var(--surface);${canEditMs ? 'cursor:pointer' : ''}">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px 8px 14px;background:${col}14;border-bottom:1px solid ${col}20">
                   <div style="display:flex;align-items:center;gap:6px;min-width:0">
                     <b style="font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(bNames)}</b>
@@ -40716,7 +40731,7 @@ label {
                 <div style="padding:11px;display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line-2);background:var(--paper-2)">
                   ${editorHtml}
                   ${listHtml || (!isEditingThisWeek ? `<div style="text-align:center;padding:10px;color:var(--ink-3);font-size:13px">No sessions</div>` : '')}
-                  ${!isEditingThisWeek ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Combined / Special Class</button>` : ''}
+                  ${(canEditMs && !isEditingThisWeek) ? `<button type="button" class="btn sm" data-act="ms-new-session" data-w="${w.idx}" style="width:100%;justify-content:center">+ Combined / Special Class</button>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -40737,8 +40752,8 @@ label {
               ${weeksHtml}
             </div>
             <div class="modal-f" style="padding:12px 14px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--line);flex-shrink:0">
-              ${APP.monthlyScheduleSaved ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
-              <button type="button" class="btn pri sm" data-act="ms-save" style="flex:1;justify-content:center">💾 Save</button>
+              ${(APP.monthlyScheduleSaved || !canEditMs) ? `<button type="button" class="btn sm pri" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;gap:6px;${!canEditMs ? 'flex:1;justify-content:center' : ''}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Share</button>` : ''}
+              ${canEditMs ? `<button type="button" class="btn pri sm" data-act="ms-save" style="flex:1;justify-content:center">💾 Save</button>` : ''}
             </div>
           </div>
         `;
@@ -40767,16 +40782,15 @@ label {
       });
       if (!colBatches.length) colBatches.push(...(DB.batches || []).slice(0, 4));
 
-      const pad = 20;
-      const wkColW = 94;
-      const batchColW = Math.max(165, Math.floor((820 - wkColW) / Math.max(colBatches.length, 1)));
+      const pad = 16;
+      const wkColW = 82;
+      const batchColW = Math.max(168, Math.floor((760 - wkColW) / Math.max(colBatches.length, 1)));
       const innerW = wkColW + batchColW * colBatches.length;
       const totalW = innerW + pad * 2;
-      const headerH = 86;
+      const headerH = 84;
       const colHdrH = 44;
-      const rowH = 104;
-      const footerH = 46;
-      const cardH = headerH + colHdrH + weeks.length * rowH + footerH;
+      const rowH = 90;
+      const cardH = headerH + colHdrH + weeks.length * rowH;
       const totalH = cardH + pad * 2;
 
       const canvas = document.createElement('canvas');
@@ -40828,7 +40842,7 @@ label {
       ctx.beginPath(); ctx.moveTo(pad + 1, subY + colHdrH); ctx.lineTo(pad + innerW - 1, subY + colHdrH); ctx.stroke();
 
       ctx.fillStyle = '#312E81';
-      ctx.font = 'bold 12px "Inter", sans-serif';
+      ctx.font = 'bold 13.5px "Inter", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('WEEK', pad + wkColW / 2, subY + colHdrH / 2);
 
@@ -40840,9 +40854,9 @@ label {
         ctx.fillStyle = col;
         ctx.fillRect(cx + 1, subY, batchColW - 2, 4);
         ctx.fillStyle = '#0F172A';
-        ctx.font = 'bold 13px "Inter", sans-serif';
+        ctx.font = 'bold 15px "Inter", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(b.name.slice(0, 20), cx + batchColW / 2, subY + colHdrH / 2 + 1);
+        ctx.fillText(b.name.slice(0, 18), cx + batchColW / 2, subY + colHdrH / 2 + 1);
       });
 
       let curY = subY + colHdrH;
@@ -40857,11 +40871,11 @@ label {
         const wParts = w.label.split(' · ');
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4F46E5';
-        ctx.font = 'bold 16px "Inter", sans-serif';
-        ctx.fillText(wParts[0], pad + wkColW / 2, curY + rowH / 2 - 10);
+        ctx.font = 'bold 18px "Inter", sans-serif';
+        ctx.fillText(wParts[0], pad + wkColW / 2, curY + rowH / 2 - 11);
         ctx.fillStyle = '#64748B';
-        ctx.font = '600 11.5px "Inter", sans-serif';
-        ctx.fillText(wParts[1] || '', pad + wkColW / 2, curY + rowH / 2 + 10);
+        ctx.font = 'bold 12.5px "Inter", sans-serif';
+        ctx.fillText(wParts[1] || '', pad + wkColW / 2, curY + rowH / 2 + 11);
 
         const sessions = Array.isArray(data[w.idx]) ? data[w.idx] : [];
         colBatches.forEach((b, ci) => {
@@ -40870,23 +40884,23 @@ label {
           if (!s) {
             ctx.textAlign = 'center';
             ctx.fillStyle = '#CBD5E1';
-            ctx.font = '600 14px "Inter", sans-serif';
+            ctx.font = 'bold 16px "Inter", sans-serif';
             ctx.fillText('—', cx + batchColW / 2, curY + rowH / 2);
             return;
           }
 
           if (s.noClass) {
-            rr(cx + 8, curY + 14, batchColW - 16, rowH - 28, 10);
+            rr(cx + 8, curY + 12, batchColW - 16, rowH - 24, 10);
             ctx.fillStyle = '#FEF2F2';
             ctx.fill();
             ctx.strokeStyle = '#FECACA';
             ctx.stroke();
             ctx.textAlign = 'center';
             ctx.fillStyle = '#DC2626';
-            ctx.font = 'bold 12.5px "Inter", "Segoe UI Emoji", sans-serif';
+            ctx.font = 'bold 14px "Inter", "Segoe UI Emoji", sans-serif';
             ctx.fillText('🚫 No Class', cx + batchColW / 2, curY + rowH / 2 - 9);
-            ctx.font = '600 11.5px "Inter", sans-serif';
-            ctx.fillText(s.reason || 'Off', cx + batchColW / 2, curY + rowH / 2 + 11);
+            ctx.font = 'bold 13px "Inter", sans-serif';
+            ctx.fillText(s.reason || 'Off', cx + batchColW / 2, curY + rowH / 2 + 12);
             return;
           }
 
@@ -40899,35 +40913,26 @@ label {
 
           ctx.textAlign = 'left';
           ctx.fillStyle = col;
-          ctx.font = 'bold 12px "Inter", sans-serif';
-          ctx.fillText(`${dateTxt} · ${timeTxt}`, cx + 10, curY + 20);
+          ctx.font = 'bold 13.5px "Inter", sans-serif';
+          ctx.fillText(`${dateTxt} · ${timeTxt}`, cx + 9, curY + 21);
 
-          if (isComb) {
-            ctx.fillStyle = '#4F46E5';
-            ctx.font = 'bold 10.5px "Inter", sans-serif';
-            ctx.fillText('★ COMBINED', cx + 10, curY + 37);
-          }
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 13px "Inter", "Segoe UI Emoji", sans-serif';
+          ctx.fillText(`🎙️ ${spkTxt}`.slice(0, 21), cx + 9, curY + 44);
 
           if (topicTxt) {
-            ctx.fillStyle = '#0F172A';
-            ctx.font = 'bold 12.5px "Inter", sans-serif';
-            wrapText(topicTxt, cx + 10, curY + (isComb ? 54 : 44), batchColW - 20, 15, 2);
+            ctx.fillStyle = '#334155';
+            ctx.font = '600 12.5px "Inter", sans-serif';
+            wrapText(topicTxt, cx + 9, curY + 67, batchColW - 18, 15, 1);
+          } else if (isComb) {
+            ctx.fillStyle = '#4F46E5';
+            ctx.font = 'bold 11.5px "Inter", sans-serif';
+            ctx.fillText('★ COMBINED', cx + 9, curY + 67);
           }
-
-          ctx.fillStyle = '#475569';
-          ctx.font = '600 11.5px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillText(`🎙️ ${spkTxt}`.slice(0, 22), cx + 10, curY + rowH - 16);
         });
 
         curY += rowH;
       });
-
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(pad + 1, curY, innerW - 2, footerH - 1);
-      ctx.fillStyle = '#475569';
-      ctx.font = '600 13px "Inter", "Segoe UI Emoji", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('🪷 Hare Krishna · ISKCON BACE Jia Sarai', pad + 20, curY + footerH / 2);
 
       rr(pad, pad, innerW, cardH, 16);
       ctx.strokeStyle = '#CBD5E1';
@@ -40951,7 +40956,7 @@ label {
           <div class="modal-b" style="padding:12px 14px">
             <img src="${dataUrl}" alt="Monthly Schedule" style="width:100%;border-radius:10px;border:1px solid var(--line);display:block">
             <div style="display:flex;gap:8px;margin-top:12px">
-              <button type="button" class="btn pri sm" data-act="whatsapp-monthly-schedule" style="flex:1;justify-content:center">💬 WhatsApp</button>
+              <button type="button" class="btn pri sm" data-act="whatsapp-monthly-schedule" style="flex:1;justify-content:center;gap:6px">${waIcon(16)} WhatsApp</button>
               <button type="button" class="btn sm" data-act="download-monthly-schedule" style="flex:1;justify-content:center">📥 Download PNG</button>
             </div>
           </div>
@@ -41940,6 +41945,7 @@ label {
         (x.record.kind === 'template' ? DB.templates : DB.activities).push(x.record);
         DB.assignments.push(...x.assignments);
       }
+      syncMonthlyScheduleToActivities();
       DB.activities.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
       DB.templates.sort((a,b)=>a.id.localeCompare(b.id));
     }
@@ -46671,11 +46677,6 @@ label {
         ctx.textAlign = 'left';
       });
 
-      // Footer
-      ctx.fillStyle = '#716A82';
-      ctx.textAlign = 'center';
-      ctx.font = '600 15px Manrope, sans-serif';
-      ctx.fillText('Hare Krishna · ISKCON BACE Jia Sarai Community Management', W / 2, H - 30);
       ctx.textAlign = 'left';
 
       APP.devoteeStatsShare = {
@@ -50638,6 +50639,7 @@ label {
           break;
         }
         case 'ms-new-session': stop(); {
+          if (!canManageMonthlySchedule()) { toast('View only', '🔒'); break; }
           const w = Number(t.dataset.w);
           const wObj = getMonthWeeks(APP.monthlyScheduleMonth).find(x => x.idx === w);
           APP.msEditingSession = {
@@ -50648,6 +50650,7 @@ label {
           break;
         }
         case 'ms-edit-session': stop(); {
+          if (!canManageMonthlySchedule()) break;
           const w = Number(t.dataset.w), sid = t.dataset.id;
           const s = (APP.monthlyScheduleDraft?.[w] || []).find(x => x.id === sid);
           if (s) {
@@ -50744,31 +50747,12 @@ label {
           break;
         }
         case 'ms-save': stop(); {
+          if (!canManageMonthlySchedule()) { toast('View only', '🔒'); break; }
           const ym = APP.monthlyScheduleMonth || getCurrentDressingMonth();
           const store = getMonthlyScheduleStore();
           store[ym] = structuredClone(APP.monthlyScheduleDraft || {});
           saveMonthlyScheduleStore(store);
-
-          const weeks = getMonthWeeks(ym);
-          weeks.forEach(w => {
-            DB.activities = (DB.activities || []).filter(a => !String(a.id || '').startsWith(`ms_${ym}_${w.idx}_`));
-            const sessions = Array.isArray(store[ym][w.idx]) ? store[ym][w.idx] : [];
-            sessions.forEach(s => {
-              if (!s.noClass && s.date) {
-                (s.batchIds || []).forEach(bId => {
-                  const bObj = batch(bId);
-                  DB.activities.push({
-                    id: `ms_${ym}_${w.idx}_${bId}`,
-                    type: 'Class', cat: 'Classes', batch: bId, date: s.date,
-                    start: s.time || bObj?.time || '7:00 pm', end: '',
-                    name: (s.topic || '').trim() || `${bObj?.name || 'Batch'} Class`,
-                    responsible: s.speaker || (bObj ? nameOf(bObj.coordinator) : ''),
-                    location: 'BACE', status: s.date < iso(TODAY) ? 'Completed' : 'Scheduled'
-                  });
-                });
-              }
-            });
-          });
+          syncMonthlyScheduleToActivities();
           APP.monthlyScheduleSaved = true;
           toast('Monthly schedule saved', '📅');
           if (APP._renderMonthlyScheduleModal) APP._renderMonthlyScheduleModal();
@@ -53114,6 +53098,7 @@ label {
     });
     loadDepartmentsFromStorage();
     loadBatchesFromStorage();
+    syncMonthlyScheduleToActivities();
     loadSopsFromStorage();
     loadDevoteesFromStorage();
     loadPreachingFilters();
