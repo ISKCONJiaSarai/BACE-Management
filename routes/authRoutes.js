@@ -516,6 +516,8 @@ router.post('/complete-profile', protect, async (req, res) => {
       org,
       emergency,
       attendanceMode,
+      demographicCategory,
+      morningStandardTime,
       rounds,
       morningProgram,
       nature,
@@ -531,21 +533,15 @@ router.post('/complete-profile', protect, async (req, res) => {
     if (dob) devoteeDoc.dob = new Date(dob);
     if (phone) devoteeDoc.phone = phone.trim();
     if (address) devoteeDoc.address = address.trim();
-    if (highestEducation) {
-      devoteeDoc.highestEducation = highestEducation.trim();
-      devoteeDoc.org = highestEducation.trim();
-    } else if (org) {
-      devoteeDoc.org = org.trim();
-      devoteeDoc.highestEducation = org.trim();
-    }
-    if (presentStudiesOrJob) {
-      devoteeDoc.presentStudiesOrJob = presentStudiesOrJob.trim();
-      devoteeDoc.occupation = presentStudiesOrJob.trim();
-    } else if (occupation) {
-      devoteeDoc.occupation = occupation.trim();
-      devoteeDoc.presentStudiesOrJob = occupation.trim();
-    }
+    if (highestEducation) devoteeDoc.highestEducation = highestEducation.trim();
+    if (org) devoteeDoc.org = org.trim();
+    else if (highestEducation && !devoteeDoc.org) devoteeDoc.org = highestEducation.trim();
+    if (presentStudiesOrJob) devoteeDoc.presentStudiesOrJob = presentStudiesOrJob.trim();
+    if (occupation) devoteeDoc.occupation = occupation.trim();
+    else if (presentStudiesOrJob && !devoteeDoc.occupation) devoteeDoc.occupation = presentStudiesOrJob.trim();
     if (residence) devoteeDoc.residence = residence.trim();
+    if (demographicCategory !== undefined) devoteeDoc.demographicCategory = String(demographicCategory || '').trim();
+    if (morningStandardTime) devoteeDoc.morningStandardTime = String(morningStandardTime).trim();
     if (emergency) devoteeDoc.emergency = emergency.trim();
     if (attendanceMode) devoteeDoc.attendanceMode = attendanceMode;
 
