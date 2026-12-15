@@ -15,7 +15,7 @@
   const normalized = x => String(x || '').trim().toLowerCase();
   const state = x => {
     const v = normalized(x);
-    return ['present', 'late', 'on time', 'grace'].includes(v) ? 'Present' :
+    return v === 'late' ? 'Late' : ['present', 'on time', 'grace'].includes(v) ? 'Present' :
       v === 'absent' ? 'Absent' : v === 'excused' ? 'Excused' : '';
   };
   const completed = x => ['completed', 'completed by another', 'held'].includes(normalized(x));
@@ -29,7 +29,7 @@
     d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
     return day(d);
   }
-  const empty = () => ({ eligible: 0, present: 0, absent: 0, excused: 0, unmarked: 0, unknownEligibility: 0 });
+  const empty = () => ({ eligible: 0, present: 0, onTime: 0, late: 0, absent: 0, excused: 0, unmarked: 0, unknownEligibility: 0 });
   const finish = c => ({...c, rate: c.eligible ? Math.round(1000 * c.present / c.eligible) / 10 : null,
     coverage: c.eligible ? Math.round(1000 * (c.eligible - c.unmarked) / c.eligible) / 10 : null,
     provisional: c.unmarked > 0 || c.unknownEligibility > 0 });
@@ -37,7 +37,10 @@
     if (status === 'Excused') { c.excused++; return; }
     if (status === 'Eligibility unknown') { c.unknownEligibility++; return; }
     c.eligible++;
-    if (status === 'Present') c.present++;
+    if (status === 'Present' || status === 'Late') {
+      c.present++;
+      if (status === 'Late') c.late++; else c.onTime++;
+    }
     else if (status === 'Absent') c.absent++;
     else c.unmarked++;
   }
@@ -106,7 +109,7 @@
       if (inRange && isClass) planned++;
       if (!isHeld) continue;
       const item = { id: a.id, date: a.date, title: String(record.title || record.name || ''), type: String(record.type || ''), facilitator: String(record.facilitatorName || (typeof record.facilitator === 'string' ? record.facilitator : '')) };
-      let week, turnout = null;
+      let week, turnout = null, sessionTally = null;
       if (isClass) {
         if (inRange) {
           held++;
@@ -116,13 +119,15 @@
           week.held++;
         }
         let attendanceKnown = false, present = 0;
+        sessionTally = empty();
         for (const person of rows) {
           const recorded = a.marks.get(person.id)?.status;
           const isEligible = person.periods.some(p => a.date >= p.from && (!p.to || a.date <= p.to));
           if (!isEligible && person.periods.length) continue;
           const status = recorded || (isEligible ? 'Not marked' : 'Eligibility unknown');
           if (recorded) attendanceKnown = true;
-          if (status === 'Present') {
+          apply(sessionTally, status);
+          if (status === 'Present' || status === 'Late') {
             present++;
             if (inRange) reached.add(person.id);
           }
@@ -138,9 +143,9 @@
       } else {
         if (!['event', 'seva', 'service', 'responsibility', 'task'].includes(type)) continue;
         const marks = Array.from(a.marks.values()).filter(m => m.status);
-        if (marks.length) turnout = marks.filter(m => m.status === 'Present').length;
+        if (marks.length) turnout = marks.filter(m => m.status === 'Present' || m.status === 'Late').length;
       }
-      if (inRange) log.push({ ...item, turnout });
+      if (inRange) log.push({ ...item, turnout, attendance: sessionTally ? finish(sessionTally) : null });
     }
     const due = new Set();
     for (const f of followups) {
@@ -155,7 +160,7 @@
         id: p.id, name: p.name, ...finish(p.tally), sessions: p.sessions,
         trend: p.trend.map(t => ({ month: t.month, ...finish(t.tally) }))
       })),
-      batch: { planned, held, uniqueReached: reached.size, ...finish(tally), followupsDue: due.size,
+      batch: { planned, held, uniqueReached: reached.size, reachedIds: [...reached], ...finish(tally), followupsDue: due.size,
         weekly: Array.from(weekly, ([date, w]) => ({ date, held: w.held, ...finish(w.tally) })), activities: log }
     };
   }
@@ -190,5 +195,33 @@
     return result;
   }
 
-  return { build, membershipPeriods };
+    // Merge already scoped reports from one reporting period; never guess when
+  // a requested batch is missing. Student identities are used only to dedupe.
+  function combine(reports) {
+    if (!Array.isArray(reports) || !reports.length || reports.some(r => !r?.batch || !Array.isArray(r.batch.reachedIds))) return null;
+    const tally = empty(), weekly = new Map(), activities = [], reached = new Set();
+    const add = (target,source) => {
+      for (const key of Object.keys(target)) if (Number.isFinite(source[key])) target[key] += source[key];
+    };
+    let planned=0,held=0,followupsDue=0;
+    const perBatch=[];
+    for (const {id,name,batch:b} of reports) {
+      add(tally,b);
+      planned+=b.planned; held+=b.held; followupsDue+=b.followupsDue;
+      for(const person of b.reachedIds)reached.add(person);
+      for(const w of b.weekly){
+        if(!weekly.has(w.date))weekly.set(w.date,{held:0,tally:empty()});
+        const entry=weekly.get(w.date);entry.held+=w.held;add(entry.tally,w);
+      }
+      for(const a of b.activities)activities.push({...a,batchName:name});
+      perBatch.push({id,name,planned:b.planned,held:b.held,uniqueReached:b.uniqueReached,
+        rate:b.rate,provisional:b.provisional});
+    }
+    return {students:[],batch:{planned,held,uniqueReached:reached.size,
+      ...finish(tally),followupsDue,perBatch,
+      weekly:Array.from(weekly,([date,w])=>({date,held:w.held,...finish(w.tally)})).sort((a,b)=>a.date.localeCompare(b.date)),
+      activities:activities.sort((a,b)=>a.date.localeCompare(b.date)||a.batchName.localeCompare(b.batchName)||a.title.localeCompare(b.title))}};
+  }
+
+  return { build, membershipPeriods, combine };
 });

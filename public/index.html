@@ -22350,10 +22350,12 @@
 .preach-level[open]>.preach-inner,.preach-report-main{animation:preach-enter .18s ease-out}@keyframes preach-enter{from{opacity:.7;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 .preach-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:9px 12px;color:inherit;text-decoration:none;overflow-wrap:anywhere}.preach-row small,.preach-metrics small,.preach-report-grid small{display:block;color:var(--ink-3);margin-top:4px}
 .preach-inactive{margin-top:6px;color:var(--ink-3)}.preach-metrics,.preach-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}.preach-metrics .card,.preach-report-grid .card{padding:12px}.preach-report-main .tbl-wrap{max-width:100%;overflow-x:auto}
-.preach-att-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}.preach-att-row strong{overflow-wrap:anywhere}.preach-att-controls{display:flex;align-items:center;gap:5px}.preach-att-controls button{display:grid;place-items:center;width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important;line-height:1}.preach-att-controls select{min-height:44px;max-width:112px}
+.preach-att-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}.preach-att-row strong,.preach-member-name{overflow-wrap:anywhere}.preach-att-row[data-preach-swipe]{touch-action:pan-y}.preach-member-name{appearance:none;background:none;border:0;color:var(--ink);font:inherit;font-weight:700;text-align:left;min-width:0;padding:10px 0;cursor:pointer}.preach-att-controls a.btn{min-height:44px}.preach-att-controls select{min-width:0}.preach-att-controls{display:flex;align-items:center;gap:5px}.preach-att-controls button{display:grid;place-items:center;width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important;line-height:1}.preach-att-controls select{min-height:44px;max-width:112px}
 .preach-bars>div{display:grid;grid-template-columns:90px 1fr 45px;gap:8px;margin:6px 0;align-items:center}.preach-bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.preach-bar i{display:block;height:100%;background:#6b51b8}
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}</style>
+<link rel="stylesheet" href="/preaching-reports-ui.css">
+<link rel="stylesheet" href="/preaching-hub.css">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -29821,7 +29823,7 @@
         ? `${fmtD(a.date)} → ${fmtD(a.endDate)} (${Math.round((new Date(a.endDate) - new Date(a.date)) / (864e5)) + 1} days)`
         : fmtD(a.date);
 
-      return `<div class="drawer-wrap"><div class="drawer" data-stop="1">
+      return `<div class="scrim"><div class="modal bace-programme-dialog" data-stop="1" role="dialog" aria-modal="true" aria-label="Programme details">
    <div class="modal-h"><div><h2 style="font-size:18px">${typeEmoji(a.type)} ${esc(a.name)}</h2>
      <div class="tiny">${esc(scopeName(a))} · ${whenLabel}${a.start ? ` · ${a.start}–${a.end}` : ''}</div></div>
      <div style="display:flex;align-items:center;gap:6px;margin-left:auto">
@@ -40940,6 +40942,11 @@ label {
       return permittedBatches('edit').sort((a,b)=>(order[String(a.day||'').toLowerCase().slice(0,3)]||9)-(order[String(b.day||'').toLowerCase().slice(0,3)]||9));
     }
     function getBatchAccentColor(b) {
+      const lvl = Number(b?.level);
+      if (lvl === 1) return '#4F46E5';
+      if (lvl === 2) return '#059669';
+      if (lvl === 3) return '#D97706';
+      if (lvl === 4) return '#DC2626';
       const nm = String(b?.name || '').trim().toLowerCase();
       if (nm.includes('gita for life')) return '#4F46E5';
       if (nm.includes('arjun')) return '#059669';
@@ -41068,7 +41075,7 @@ label {
       APP.monthlyScheduleMonth = ym;
       const months = getComingDressingMonths(4);
       const weeks = getMonthWeeks(ym);
-      const allBatches = DB.batches || [];
+      const allBatches = getScheduleCoreBatches();
       const coreBatches = getScheduleCoreBatches();
       prepareProgrammeSession();
       captureSchedule(ym);
@@ -41495,23 +41502,53 @@ label {
     }
 
 
+    let baceHubOpenLevel=0;
+    function setBaceHubLevel(level){
+      baceHubOpenLevel=level;
+      document.querySelectorAll('.bace-hub-level').forEach(card=>{
+        const open=Number(card.dataset.level)===level;
+        card.classList.toggle('is-open',open);
+        card.querySelector('.bace-hub-toggle').setAttribute('aria-expanded',String(open));
+        card.querySelector('.bace-hub-reveal').inert=!open;
+        if(!open){const archive=card.querySelector('.bace-hub-archive');if(archive)archive.open=false;}
+      });
+    }
+    document.addEventListener('click',e=>{
+      if(APP.route!=='#/preaching'||APP.modal)return;
+      const toggle=e.target.closest('.bace-hub-toggle');
+      if(toggle){const n=Number(toggle.dataset.level);setBaceHubLevel(n===baceHubOpenLevel?0:n);}
+      else if(baceHubOpenLevel&&!e.target.closest('.bace-hub-level.is-open'))setBaceHubLevel(0);
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key!=='Escape'||APP.modal||APP.route!=='#/preaching'||!baceHubOpenLevel)return;
+      const open=document.querySelector('.bace-hub-level.is-open');
+      if(open?.contains(document.activeElement))open.querySelector('.bace-hub-toggle').focus();
+      setBaceHubLevel(0);
+    });
+    window.addEventListener('hashchange',()=>{baceHubOpenLevel=0;});
     function viewPreaching(){
-      const actions=canManageMonthlySchedule()?'<div class="preach-actions"><button class="btn sm" data-act="open-monthly-schedule">Schedule</button><button class="btn sm" data-act="share-monthly-schedule-photo">Share Schedule</button></div>':'';
-      const title=head('BACE Preaching','Batch Hub','',actions,'lg-page-head has-dash-actions page-head-inline');
-      if(!batchLoaded)return title+(batchError?emptyState('Could not load Preaching','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'<p role="status">Loading batches…</p>');
+      const schedule=canManageMonthlySchedule(), reports=permittedBatches('report').length;
+      const actions=schedule?'<button type="button" class="bace-hub-tool is-schedule" data-act="open-monthly-schedule" aria-label="Schedule" title="Schedule">'+ic('cal')+'<span>Schedule</span></button><button type="button" class="bace-hub-tool is-share" data-act="share-monthly-schedule-photo" title="Share calendar" aria-label="Share calendar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v4m8-4v4M4 10h16m0 2V6H4v14h8m5-2 4-3m-4 3 4 3"/><circle cx="16" cy="18" r="1"/><circle cx="21" cy="15" r="1"/><circle cx="21" cy="21" r="1"/></svg></button>':'';
+      const title='<header class="page-head bace-hub-head"><h1 class="bace-hub-title">Batch Hub</h1>'+(actions?'<nav class="bace-hub-tools" aria-label="Batch tools">'+actions+'</nav>':'')+'</header>';
+      if(!batchLoaded)return title+(batchError?emptyState('Could not load Preaching','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'<p role="status">Loading batches.</p>');
+      const pill=(icon,value,label)=>'<span class="bace-hub-pill" title="'+esc(label)+'">'+ic(icon)+'<span>'+esc(value)+'</span></span>';
       function row(b){
         const allowed=batchAccess(b.id),next=allowed?preachNext(b.id):null;
-        const detail=allowed?'<small>'+(next?esc(fmtD(next.date)+(next.time?' · '+next.time:'')):'No upcoming class')+' · '+batchMembers(b.id).length+' members</small>':'';
-        const body='<span><strong>'+esc(b.name)+'</strong>'+detail+'</span>';
-        return allowed?'<a class="preach-row" href="#/batch/'+encodeURIComponent(b.id)+'">'+body+'<span aria-hidden="true">›</span></a>':'<div class="preach-row">'+body+'</div>';
+        const count=Number.isSafeInteger(b.memberCount)?b.memberCount:null;
+        const time=String(next?.time||next?.start||'').trim();
+        const stamp=next?getDayShortFromIso(next.date)+' · '+fmtD(next.date):'–';
+        const meta=allowed?'<span class="bace-hub-pills">'+pill('people',count==null?'–':String(count),count==null?'Member count unavailable':count+(count===1?' member':' members'))+pill('cal',stamp,next?'Next class date':'No scheduled date')+pill('clock',time||'–',time?'Start time':'No scheduled time')+'</span>':'';
+        const inside='<span class="bace-hub-batch-title"><strong>'+esc(b.name)+'</strong>'+(allowed?'<span class="bace-hub-go" aria-hidden="true">'+ic('arrow')+'</span>':'')+'</span>'+meta;
+        return allowed?'<a class="bace-hub-batch" href="#/batch/'+encodeURIComponent(b.id)+'">'+inside+'</a>':'<div class="bace-hub-batch">'+inside+'</div>';
       }
       const levels=['Foundation','Development','Committed','Discipleship'].map((label,i)=>{
-        const n=i+1,active=activeBatches().filter(b=>Number(b.level)===n), inactive=DB.batches.filter(b=>Number(b.level)===n&&b.status==='Inactive');
-        const hidden=inactive.length?'<details class="preach-inactive"><summary>Inactive batches</summary>'+inactive.map(row).join('')+'</details>':batchInactiveLevels.includes(n)?'<p class="tiny preach-inactive">Inactive batches</p>':'';
-        return '<details class="card preach-level" style="--level:'+['#5347ae','#087b63','#a45507','#a53053'][i]+'" open><summary>Level '+n+' · '+label+'</summary><div class="preach-inner">'+active.map(row).join('')+hidden+'</div></details>';
+        const n=i+1,key='bace-hub-level-'+n,open=baceHubOpenLevel===n;
+        const active=activeBatches().filter(b=>Number(b.level)===n),inactive=DB.batches.filter(b=>Number(b.level)===n&&b.status==='Inactive');
+        const archive=inactive.length?'<details class="bace-hub-archive"><summary>Inactive batches</summary>'+inactive.map(row).join('')+'</details>':batchInactiveLevels.includes(n)?'<span class="bace-hub-archive">Inactive batches</span>':'';
+        return '<section class="bace-hub-level'+(open?' is-open':'')+'" data-level="'+n+'"><button type="button" class="bace-hub-toggle" data-level="'+n+'" aria-expanded="'+open+'" aria-controls="'+key+'"><span class="bace-hub-symbol" aria-label="Level '+n+'"><span class="bace-level-word" aria-hidden="true">Level</span><b aria-hidden="true">'+n+'</b></span><span class="bace-hub-label"><strong>'+label+'</strong></span><span class="bace-hub-chevron" aria-hidden="true">'+ic('chev')+'</span></button><div class="bace-hub-reveal" id="'+key+'" '+(open?'':'inert')+'><div><div class="bace-hub-content">'+active.map(row).join('')+archive+'</div></div></div></section>';
       }).join('');
-      return title+'<div class="preach-home">'+levels+(permittedBatches('report').length?'<a class="btn sm preach-hub-link" href="#/preaching-reports">Reports Hub</a>':'')+
-        (permittedBatches('edit').length?'<details class="preach-inactive"><summary>More</summary><div class="preach-actions"><a class="btn sm" href="#/contacts">Contacts</a><a class="btn sm" href="#/followups">Follow-ups</a></div></details>':'')+'</div>';
+      const footer=reports?'<div class="bace-hub-footer"><a class="bace-hub-reports-btn preach-hub-link" href="#/preaching-reports" aria-label="Reports Hub">'+ic('chart')+'<span>Reports Hub</span></a></div>':'';
+      return title+'<div class="bace-hub-levels">'+levels+'</div>'+footer;
     }
 
     function viewBatches() {
@@ -41901,23 +41938,53 @@ label {
     }
 
 
+
+    function preachRosterOnlyPanel(bid){
+      const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
+      if(!state?.ready||state.failed)return state?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button>':'<p role="status">Loading members.</p>';
+      const edit=batchAccess(bid,'edit'), filter=preachMemberFilters.get(bid)||{}, q=String(filter.q||'').toLocaleLowerCase();
+      const rows=(state.members||[]).filter(d=>!q||d.name.toLocaleLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+      const toolbar='<div class="bace-roster-tools" style="grid-template-columns:minmax(0,1fr)"><input type="search" aria-label="Find a member" data-preach-search placeholder="Find a member" value="'+esc(filter.q||'')+'"></div>';
+      const list=rows.map(d=>{
+        const phone=String(d.phone||'').replace(/[^\d+]/g,''), data=' data-b="'+esc(bid)+'" data-ref="" data-d="'+esc(d.id)+'"';
+        const international=phone.startsWith('+')?phone.slice(1):phone.length===10?'91'+phone:phone;
+        const link=(href,label,icon)=>href?'<a class="bace-roster-mini" aria-label="'+label+'" title="'+label+'" href="'+esc(href)+'">'+icon+'</a>':'<span class="bace-roster-mini is-unavailable" title="No phone number">'+icon+'</span>';
+        const menu='<div class="bace-member-menu"><button type="button" data-member-pop-trigger aria-label="Member actions" title="Member actions">'+ic('more')+'</button><div class="bace-member-pop" popover tabindex="-1" aria-label="Member actions">'+
+          link(phone?'tel:'+phone:'','Call',callIcon(15))+
+          link(phone?'https://wa.me/'+international:'','WhatsApp',waIcon(15))+
+          (edit?'<button type="button" class="bace-roster-mini" aria-label="Comment for '+esc(d.name)+'" title="Comment" data-act="preach-member-note-open"'+data+'>'+ic('doc')+'</button>':'')+'</div></div>';
+        return '<div class="preach-att-row" data-preach-person="'+esc(d.name)+'"'+data+'><div class="preach-att-fg"><button type="button" class="preach-member-name" data-act="preach-member-open"'+data+'><span class="preach-member-label">'+esc(d.name)+'</span></button>'+menu+'</div></div>';
+      }).join('');
+      return '<section data-preach-panel="'+esc(bid)+'">'+toolbar+'<div class="card bace-roster-list">'+(list||'<p class="preach-row">'+(state.members?.length?'No members match these filters.':'No members recorded.')+'</p>')+'</div></section>';
+    }
     function viewBatch(id){
       const b=batch(id);if(!b?.access?.view)return emptyState('Batch unavailable','This batch is restricted to assigned preaching staff.','<a class="btn" href="#/preaching">Back to Preaching</a>');
       APP.crumbLeaf=b.name;
-      const next=preachNext(b.id), editing=b.access.edit===true, members=preachAttendance.get(b.id)?.members||[], tab=APP.tab.batchView==='members'?'members':'overview';
-      const act=editing?(next?'<button class="btn pri" data-act="go-batch-attendance" data-b="'+esc(b.id)+'" data-ref="'+esc(next.id)+'">Mark attendance</button>':'<button class="btn pri" data-act="open-schedule" data-batch="'+esc(b.id)+'" data-type="Class">Schedule class</button>'):'';
-      const tabs='<div class="dev-segmented-tabs preach-actions"><button class="'+(tab==='overview'?'on':'')+'" data-act="tab" data-k="batchView" data-v="overview">Overview</button>'+
-        (editing?'<button data-act="go-batch-attendance" data-b="'+esc(b.id)+'">Attendance</button>':'')+'<button class="'+(tab==='members'?'on':'')+'" data-act="tab" data-k="batchView" data-v="members">Members</button></div>';
+      const tab=['overview','attendance','members'].includes(APP.tab.batchView)?APP.tab.batchView:'overview';
+      const tabs='<div class="dev-segmented-tabs preach-actions" aria-label="Batch views">'+[['overview','Overview'],['attendance','Attendance'],['members','Members']].map(([key,label])=>'<button class="'+(tab===key?'on':'')+'" aria-pressed="'+(tab===key)+'" data-act="tab" data-k="batchView" data-v="'+key+'">'+label+'</button>').join('')+'</div>';
       const data=preachAttendance.get(b.id);
       if(!data&&!APP._booting)void loadPreachAttendance(b.id);
+      const next=preachNext(b.id), hasSession=preachSessions(b.id).some(a=>a.type==='Class'&&a.date<=iso(TODAY));
+      const nextText=next?fmtD(next.date)+((next.time||next.start)?' · '+(next.time||next.start):'')+(preachSessionSpeaker(next)?' · '+preachSessionSpeaker(next):''):'No upcoming class scheduled';
+      const primaryBtn=hasSession&&batchAccess(b.id,'edit')
+        ?'<button type="button" class="btn pri" data-act="tab" data-k="batchView" data-v="attendance">'+ic('check')+'Mark attendance</button>'
+        :canManageMonthlySchedule()
+          ?'<button type="button" class="btn pri" data-act="open-monthly-schedule">'+ic('cal')+'Schedule class</button>'
+          :'';
+      const hero='<div class="bace-batch-hero"><div class="bace-batch-hero-meta"><small>Next class</small><strong>'+esc(nextText)+'</strong></div>'+primaryBtn+'</div>';
       const stats=data?.ready?computePreachReport(b.id,iso(TODAY).slice(0,7))?.batch:null;
-      const tiles=preachTiles([['Classes held',stats?.held??'—'],['Turnout',stats?.rate==null?'—':stats.rate+'%'+(stats.provisional?' provisional':'')],['Follow-ups due',stats?.followupsDue??'—']]);
-      const events=batchActs(b.id).filter(a=>a.type==='Event'&&a.date>=iso(TODAY)&&a.status!=='Cancelled');
-      const more='<details class="preach-inactive"><summary>More</summary><p>Facilitators: '+(getBatchFacilitators(b.id).map(d=>esc(d.name)).join(', ')||'Not assigned')+'</p>'+
-        (b.access.configure?'<button class="btn sm" data-act="edit-batch" data-id="'+esc(b.id)+'">Batch settings</button>':'')+'</details>';
-      const people=members.length?'<div class="card">'+members.map(d=>'<div class="preach-row">'+esc(d.name)+'</div>').join('')+'</div>' : (data?.ready?'<p>No members recorded.</p>':'<p role="status">Loading members…</p>');
-      return head('BACE Preaching · Level '+b.level,b.name,next?'Next class · '+fmtD(next.date)+(next.time?' · '+next.time:''):'No upcoming class scheduled',act,'lg-page-head batch-page-head')+tabs+
-        (tab==='members'?people:tiles+(events.length?section('Upcoming events','<div class="list">'+events.map(e=>'<button class="li" data-act="open-activity" data-id="'+esc(e.id)+'">'+esc(e.name)+' · '+esc(fmtD(e.date))+'</button>').join('')+'</div>'):'')+more);
+      const monthLabel=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric'}).format(TODAY);
+      const summary=[['Classes held',stats?.held??'–','green'],['Recent turnout',stats?.rate==null?'–':stats.rate+'%','amber'],['Open follow-ups',stats?.followupsDue??'–','indigo']];
+      const tiles='<div class="bace-overview-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+summary.map(([label,value,tone])=>'<div class="bace-overview-kpi" data-tone="'+tone+'"><strong>'+esc(String(value))+'</strong><span>'+esc(label)+'</span></div>').join('')+'</div>';
+      const statsBlock='<section class="bace-overview"><div class="bace-overview-sub"><h2>This month</h2><span>'+esc(monthLabel)+'</span></div>'+tiles+(stats?.provisional?'<p class="tiny">Attendance is provisional until all marks are in.</p>':'')+'</section>';
+      const month=iso(TODAY).slice(0,7);
+      const classes=batchActs(b.id).filter(a=>a.type==='Class'&&a.date?.startsWith(month)&&!['Cancelled','Canceled','Missed'].includes(a.status)&&!a.schedule?.noClass)
+        .sort((a,b)=>(a.date+(a.time||a.start||'')).localeCompare(b.date+(b.time||b.start||'')));
+      const schedule='<section class="bace-batch-agenda"><h2>Classes · '+esc(monthLabel)+'</h2>'+
+        (classes.length?'<ul>'+classes.map(a=>'<li><time datetime="'+esc(a.date)+'">'+esc(fmtD(a.date).slice(0,-3))+((a.time||a.start)?'<small>'+esc(a.time||a.start)+'</small>':'')+'</time><span><strong>'+esc(preachSessionTitle(a,b))+'</strong>'+
+          (preachSessionSpeaker(a)?'<small>'+esc(preachSessionSpeaker(a))+'</small>':'')+'</span></li>').join('')+'</ul>':'<p class="tiny">No classes scheduled this month.</p>')+'</section>';
+      const body=tab==='attendance'?preachMembersPanel(b.id):tab==='members'?preachRosterOnlyPanel(b.id):statsBlock+schedule;
+      return head('BACE Preaching · Level '+b.level,b.name,'','','lg-page-head batch-page-head')+'<div class="bace-batch-shell">'+hero+tabs+body+'</div>';
     }
 
     /* ---------------- contacts & pipeline ---------------- */
@@ -42132,28 +42199,156 @@ label {
       }catch{return 0;}
     }
     const preachSessions=id=>batchActs(id).filter(a=>['Class','Event'].includes(a.type)&&!['Cancelled','Missed'].includes(a.status)).sort((a,b)=>b.date.localeCompare(a.date));
+
     function viewBatchAttendance(){
       const allowed=permittedBatches('edit');
       const bid=allowed.find(b=>b.id===APP.filters.attBatch)?.id||allowed[0]?.id;
       if(!bid)return emptyState('Attendance unavailable','Only assigned preaching staff can mark attendance.','<a class="btn" href="#/preaching">Back to Preaching</a>');
-      APP.filters.attBatch=bid;
-      const state=preachAttendance.get(bid);if(!state)loadPreachAttendance(bid);
-      const all=preachSessions(bid),cid=all.find(x=>x.id===APP.filters.attClass)?.id||all[0]?.id, rows=state?.members||[];
-      const options=(items,k)=>items.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===k?'selected':'')+'>'+esc(x.name+(x.date?' · '+fmtD(x.date):''))+'</option>').join('');
-      const toolbar='<div class="toolbar preach-actions"><label>Batch <select data-act="att-batch">'+options(allowed,bid)+'</select></label>'+
-        (cid?'<label>Session <select data-act="att-class">'+options(all,cid)+'</select></label>':'')+'</div>';
-      const heading=head('BACE Preaching',batch(bid).name+' · Attendance','','<a class="btn sm" href="#/batch/'+encodeURIComponent(bid)+'">Back to batch</a>')+toolbar;
-      if(!cid)return heading+emptyState('No class scheduled','','<button class="btn pri" data-act="open-schedule" data-batch="'+esc(bid)+'" data-type="Class">Schedule class</button>');
-      if(!state?.ready||state.failed)return heading+(state?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading attendance</button>':'<p role="status">Loading attendance…</p>');
-      const saved=state.sessions.find(x=>x.sessionId===cid);
-      const marks=new Map((saved?.marks||[]).map(x=>[x.devotee,x.status]));
-      const st=(d)=>state.draftSession===cid&&state.draft.has(d.id)?state.draft.get(d.id):marks.get(d.id)||marks.get(d._id)||'';
-      const list=rows.map(d=>'<div class="preach-att-row"><strong>'+esc(d.name)+'</strong><div class="preach-att-controls"><button class="btn sm '+(st(d)==='Present'?'pri':'')+'" aria-label="Mark '+esc(d.name)+' present" aria-pressed="'+(st(d)==='Present')+'" data-act="preach-att-present" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" data-d="'+esc(d.id)+'">✓</button><select aria-label="Attendance for '+esc(d.name)+'" data-act="preach-att-select" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" data-d="'+esc(d.id)+'">'+['','Present','Late','Excused','Absent'].map(x=>'<option value="'+x+'" '+(st(d)===x?'selected':'')+'>'+(x||'Not marked')+'</option>').join('')+'</select></div></div>').join('');
-      const pending=state.draftSession===cid&&state.draft.size;
-      const recovery=preachLegacyCount(bid,state);
-      return heading+(recovery?'<p role="status" class="tiny">'+recovery+' older attendance mark'+(recovery===1?' is':'s are')+' saved only in this browser for known sessions. Kept unchanged; not included in shared totals.</p>':'')+(state.outdated?'<p role="alert">Attendance changed on another device. Review the latest marks before saving.</p><button class="btn sm" data-act="preach-att-discard" data-id="'+esc(bid)+'">Discard my draft</button>':(state.draft.size&&state.draftSession!==cid?'<p>Another session has unsaved marks. Return there to save them.</p>':''))+
-        '<div class="card">'+(list||'<p class="preach-row">No members recorded.</p>')+'</div><div class="preach-actions"><button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!pending||state.saving||state.outdated?'disabled':'')+'>'+(state.saving?'Saving…':pending?'Save attendance':'No unsaved marks')+'</button></div>';
+      return head('BACE Preaching',batch(bid).name+' · Members','','<a class="btn sm" href="#/batch/'+encodeURIComponent(bid)+'">Back to batch</a>')+preachMembersPanel(bid);
     }
+    const preachCallNotesURL=(b,d)=>preachAttURL(b)+'/members/'+encodeURIComponent(d)+'/call-notes';
+    const batchClassSelection=new Map();
+    let preachMemberPanel=null;
+    function viewingPreachMember(state){
+      return preachMemberPanel===state&&APP.modal==='custom'&&APP.customModalHtml?.includes('data-preach-member-panel')&&batchToken()===state.token;
+    }
+    function paintPreachMember(state){
+      if(!viewingPreachMember(state))return;
+      const d=state.member, profile=dv(d.id);
+      const full=profile&&canViewFullProfile(profile)?'<a class="btn sm" href="#/devotee/'+encodeURIComponent(profile.id)+'">Full profile</a>':'';
+      const content=state.mode==='note'?'<label for="preach-call-note">Note</label><textarea id="preach-call-note" placeholder="Write a comment" maxlength="2000" rows="3" '+(state.saving?'disabled':'')+'>'+esc(state.form||'')+'</textarea><div class="bace-note-actions"><button type="button" class="btn pri sm" data-act="preach-member-note-save" '+(state.saving?'disabled':'')+'>'+(state.saving?'Saving…':'Save note')+'</button>'+full+'</div>':'<div class="bace-note-actions is-profile">'+full+'</div>';
+      APP.customModalHtml='<div class="modal bace-roster-modal" data-preach-member-panel><div class="modal-h"><h3>'+esc(state.mode==='note'?'Follow-up note':d.name)+'</h3><button class="icon-btn" aria-label="Close" data-act="close-scrim">'+ic('x')+'</button></div><div class="modal-b">'+content+'</div></div>';
+      render();
+    }
+    function openPreachMember(bid,did,session,mode){
+      if(!batchAccess(bid))return;
+      const member=preachAttendance.get(bid)?.members.find(x=>x.id===did), token=batchToken();
+      if(!member||!token)return;
+      if(mode==='note'&&!batchAccess(bid,'edit'))return; const state={bid,member,session,token,mode,notes:[]};preachMemberPanel=state;APP.modal='custom';APP.customModalHtml='<div data-preach-member-panel></div>';paintPreachMember(state);
+    }
+    async function savePreachMemberNote(){
+      const s=preachMemberPanel, token=batchToken();
+      if(!s||s.mode!=='note'||s.saving||!token||s.token!==token||!batchAccess(s.bid,'edit')||!viewingPreachMember(s))return;
+      const value=document.getElementById('preach-call-note')?.value?.trim();
+      if(!value||value.length>2000){toast('Enter a note up to 2,000 characters.');return;}
+      if(s.form!==value||!s.noteId)s.noteId='note_'+(crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''));
+      s.form=value;s.saving=true;paintPreachMember(s);
+      try{
+        const res=await fetch(preachCallNotesURL(s.bid,s.member.id),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({id:s.noteId,text:value,...(s.session?{sessionId:s.session}:{})}),signal:AbortSignal.timeout(12000)});
+        const out=await res.json();if(!res.ok||!out.success||!out.note)throw Error(out.message||'Note not saved.');
+        s.form='';s.noteId=null;if(viewingPreachMember(s)){APP.modal='';APP.customModalHtml='';render();toast('Follow-up note saved.');}
+      }catch(e){if(batchToken()===token)toast(e.message||'Note not saved.');}finally{s.saving=false;paintPreachMember(s);}
+    }
+    const preachMemberFilters=new Map();
+    function filterPreachMembers(panel){
+      const q=panel.querySelector('[data-preach-search]').value.trim().toLocaleLowerCase();
+      const selected=panel.querySelector('[data-preach-filter]')?.value||'all';
+      const state=preachMemberFilters.get(panel.dataset.preachPanel)||{};
+      state.q=q;state.status=selected;preachMemberFilters.set(panel.dataset.preachPanel,state);
+      let shown=0;
+      for(const row of panel.querySelectorAll('[data-preach-person]')){
+        row.hidden=!row.dataset.preachPerson.toLocaleLowerCase().includes(q)||(selected!=='all'&&row.dataset.preachStatus!==selected);
+        if(!row.hidden)shown++;
+      }
+      panel.querySelector('[data-preach-empty]').hidden=!!shown;
+    }
+    document.addEventListener('input',e=>{if(e.target.matches('[data-preach-search]'))filterPreachMembers(e.target.closest('[data-preach-panel]'));});
+    document.addEventListener('change',e=>{if(e.target.matches('[data-preach-filter]'))filterPreachMembers(e.target.closest('[data-preach-panel]'));});
+    const preachSessionSpeaker=a=>String(a.speaker||a.schedule?.speaker||((a.facilitator||a.responsible)?nameOf(a.facilitator||a.responsible):'')||'').trim().replace(/^(?:[-–—]|Unassigned)$/i,'');
+    function preachSessionTitle(a,b){
+      const title=String(a.topic||a.name||'').trim(), batch=String(b?.name||'');
+      if(batch&&title.toLowerCase().startsWith(batch.toLowerCase())){
+        const suffix=title.slice(batch.length);
+        if(/^s*[·:–—-]/.test(suffix))return suffix.replace(/^s*[·:–—-]s*/,'')||'Class';
+      }
+      return title||'Class';
+    }
+    document.addEventListener('click',e=>{
+      const trigger=e.target.closest('[data-member-pop-trigger]');if(!trigger)return;
+      const panel=trigger.parentElement.querySelector('[popover]');
+      if(!panel)return;
+      if(panel.matches(':popover-open')){panel.hidePopover();return;}
+      panel.showPopover();
+      const anchor=trigger.getBoundingClientRect(), box=panel.getBoundingClientRect();
+      const left=Math.max(8,Math.min(anchor.right-box.width,window.innerWidth-box.width-8));
+      panel.style.left=left+'px';
+      panel.style.top=(anchor.bottom+box.height+6<window.innerHeight-56?anchor.bottom+4:Math.max(8,anchor.top-box.height-4))+'px';
+      panel.focus({preventScroll:true});
+    });
+    function preachMembersPanel(bid){
+      const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
+      const edit=batchAccess(bid,'edit'), classes=preachSessions(bid).filter(a=>a.type==='Class'&&a.date<=iso(TODAY));
+      const choice=batchClassSelection.get(bid);
+      const cid=classes.some(x=>x.id===choice)?choice:(classes.find(x=>x.date===iso(TODAY))||classes[0])?.id;
+      const rows=state?.members||[], options=classes.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===cid?'selected':'')+'>'+esc(fmtD(x.date).slice(0,-3)+' · '+(preachSessionSpeaker(x)||preachSessionTitle(x,batch(bid))))+'</option>').join('');
+      if(!state?.ready||state.failed)return state?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button>':'<p role="status">Loading members.</p>';
+      const filter=preachMemberFilters.get(bid)||{}, current=cid?(filter.status||'all'):'all';
+      const labels=[['all','All'],['Present','Present'],['Absent','Absent'],['Excused','Excused'],['Late','Late'],['unmarked','Unmarked']];
+      const toolbar='<div class="bace-roster-tools">'+(cid?'<select aria-label="Class" data-act="preach-class-inline" data-b="'+esc(bid)+'">'+options+'</select>':'<span class="tiny bace-no-class">No class</span>')+
+        '<input type="search" aria-label="Find a member" data-preach-search placeholder="Find a member" value="'+esc(filter.q||'')+'">'+
+        (cid?'<select aria-label="Filter attendance" data-preach-filter>'+labels.map(([k,l])=>'<option value="'+k+'" '+(k===current?'selected':'')+'>'+(k==='all'?'All statuses':l)+'</option>').join('')+'</select>':'<span></span>')+'</div>';
+      const marks=new Map((state.sessions.find(x=>x.sessionId===cid)?.marks||[]).map(x=>[x.devotee,x.status]));
+      const status=d=>state.draftSession===cid&&state.draft.has(d.id)?state.draft.get(d.id):marks.get(d.id)||'';
+      let shown=0;
+      const order={Present:0,Excused:1,Absent:2,Late:3,'':4};
+      const list=[...rows].sort((a,b)=>(order[status(a)]??4)-(order[status(b)]??4)||a.name.localeCompare(b.name)).map(d=>{
+        const st=status(d)||'unmarked', phone=String(d.phone||'').replace(/[^\d+]/g,''), data=' data-b="'+esc(bid)+'" data-ref="'+esc(cid||'')+'" data-d="'+esc(d.id)+'"';
+        const visible=d.name.toLocaleLowerCase().includes(filter.q||'')&&(current==='all'||current===st);
+        if(visible)shown++;
+        const international=phone.startsWith('+')?phone.slice(1):phone.length===10?'91'+phone:phone;
+        const link=(href,label,icon)=>href?'<a class="bace-roster-mini" aria-label="'+label+'" title="'+label+'" href="'+esc(href)+'">'+icon+'</a>':'<span class="bace-roster-mini is-unavailable" title="No phone number">'+icon+'</span>';
+        const menu='<div class="bace-member-menu"><button type="button" data-member-pop-trigger aria-label="Member actions" title="Member actions">'+ic('more')+'</button><div class="bace-member-pop" popover tabindex="-1" aria-label="Member actions">'+
+          link(phone?'tel:'+phone:'','Call',callIcon(15))+
+          link(phone?'https://wa.me/'+international:'','WhatsApp',waIcon(15))+
+          (edit?'<button type="button" class="bace-roster-mini" aria-label="Comment for '+esc(d.name)+'" title="Comment" data-act="preach-member-note-open"'+data+'>'+ic('doc')+'</button>':'')+'</div></div>';
+        const swipeBg=edit&&cid?'<div class="preach-swipe-bg" aria-hidden="true"><span class="preach-swipe-act is-absent">'+ic('x')+'<span>Absent</span></span><span class="preach-swipe-act is-present">'+ic('check')+'<span>Present</span></span></div>':'';
+        return '<div class="preach-att-row" data-preach-person="'+esc(d.name)+'" data-preach-status="'+esc(st)+'"'+(visible?'':' hidden')+
+          (edit&&cid?' data-preach-swipe="1"':'')+data+'>'+swipeBg+
+          '<div class="preach-att-fg"><button type="button" class="preach-member-name" data-act="preach-member-open"'+data+(edit&&cid?' aria-label="'+esc(d.name+' · tap for Excused')+'"':'')+'><span class="preach-member-label">'+esc(d.name)+'</span>'+(cid?'<small class="bace-roster-status">'+esc(st==='unmarked'?'Unmarked':st)+'</small>':'')+'</button>'+menu+'</div></div>';
+      }).join('');
+      const unmarked=rows.filter(d=>!status(d)).length;
+      const canSave=cid&&rows.length&&!state.saving&&!state.outdated&&!(state.draft.size&&state.draftSession!==cid)&&(unmarked||state.draft.size);
+      return '<section data-preach-panel="'+esc(bid)+'">'+toolbar+(edit&&cid?'<div class="bace-swipe-guide">'+ic('back')+'<span>Present</span><span class="bace-swipe-hint">Tap for Excused</span><span>Absent</span>'+ic('arrow')+'</div>':'')+
+        (state.outdated?'<p role="alert">Attendance changed on another device.</p><button class="btn sm" data-act="preach-att-discard" data-id="'+esc(bid)+'">Discard my draft</button>':state.draft.size&&state.draftSession!==cid?'<p>Another class has unsaved marks. Select it to save them.</p>':'')+
+        '<div class="card bace-roster-list">'+list+'<p class="preach-row" data-preach-empty'+(shown?' hidden':'')+'>'+(rows.length?'No members match these filters.':'No members recorded.')+'</p></div>'+
+        (edit&&cid?'<div class="bace-roster-save">'+(unmarked?'<small>'+unmarked+' unmarked will be saved as absent</small>':'')+'<button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!canSave?'disabled':'')+'>'+(state.saving?'Saving.':'Save attendance')+'</button></div>':'')+'</section>';
+    }
+    let preachSwipe=null, preachLastSwipe=0;
+    function cancelPreachSwipe(){
+      if(!preachSwipe)return;
+      clearTimeout(preachSwipe.timer);
+      preachSwipe.row.style.removeProperty('--swipe-shift');
+      delete preachSwipe.row.dataset.swiping;
+      delete preachSwipe.row.dataset.swipeReady;
+      preachSwipe=null;
+    }
+    document.addEventListener('pointerdown',e=>{
+      const row=e.target.closest?.('[data-preach-person]');
+      if(!row||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('a,.bace-member-menu'))return;
+      cancelPreachSwipe();
+      const s={row,id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+      preachSwipe=s;
+    },{passive:true});
+    document.addEventListener('pointermove',e=>{
+      const s=preachSwipe;if(!s||s.id!==e.pointerId)return;
+      const x=e.clientX-s.x,y=e.clientY-s.y;
+      if(Math.abs(x)>10||Math.abs(y)>10){s.moved=true;clearTimeout(s.timer);}
+      if(s.row.hasAttribute('data-preach-swipe')&&Math.abs(x)>10&&Math.abs(x)>Math.abs(y)*1.35){
+        s.row.dataset.swiping=x>0?'right':'left';
+        if(Math.abs(x)>=44)s.row.dataset.swipeReady='1';else delete s.row.dataset.swipeReady;
+        s.row.style.setProperty('--swipe-shift',Math.max(-96,Math.min(96,x*.72))+'px');
+      }
+    },{passive:true});
+    document.addEventListener('pointercancel',cancelPreachSwipe,{passive:true});
+    document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-preach-person]')&&preachSwipe)e.preventDefault();});
+    document.addEventListener('pointerup',e=>{
+      const s=preachSwipe;if(!s||s.id!==e.pointerId)return;
+      cancelPreachSwipe();
+      const x=e.clientX-s.x,y=e.clientY-s.y;
+      if(s.moved||Math.abs(x)>10||Math.abs(y)>10)preachLastSwipe=Date.now();
+      if(Math.abs(x)<44||Math.abs(x)<Math.abs(y)*1.35||!s.row.hasAttribute('data-preach-swipe'))return;
+      preachLastSwipe=Date.now();stagePreachAttendance(s.row,x<0?'Present':'Absent');
+    },{passive:true});
     function stagePreachAttendance(t,value){
       const {b,ref,d}=t.dataset,state=preachAttendance.get(b);
       if(!batchAccess(b,'edit')||!state?.ready||state.saving||state.outdated||!preachSessions(b).some(x=>x.id===ref)||!state.members.some(x=>x.id===d))return;
@@ -42163,76 +42358,162 @@ label {
     }
     async function savePreachAttendance(bid,ref){
       const s=preachAttendance.get(bid),token=batchToken();
-      if(!token||!batchAccess(bid,'edit')||!s?.ready||s.saving||s.outdated||s.draftSession!==ref||!s.draft.size)return;
+      if(!token||!batchAccess(bid,'edit')||!s?.ready||s.failed||s.saving||s.outdated||!preachSessions(bid).some(x=>x.id===ref&&x.type==='Class'&&x.date<=iso(TODAY))||(s.draft.size&&s.draftSession!==ref))return;
+      const session=s.sessions.find(x=>x.sessionId===ref), recorded=new Set((session?.marks||[]).filter(m=>m.status).map(m=>m.devotee));
+      const revision=s.draft.size?s.draftRevision:(session?.revision||0);
+      const patch=s.members.flatMap(d=>s.draft.has(d.id)?[{devotee:d.id,status:s.draft.get(d.id)||'Absent'}]:recorded.has(d.id)?[]:[{devotee:d.id,status:'Absent'}]);
+      if(!patch.length)return;
       s.saving=true;render();
       try{
-        const res=await fetch(preachAttURL(bid)+'/'+encodeURIComponent(ref),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({revision:s.draftRevision,marks:[...s.draft].map(([devotee,status])=>({devotee,status}))}),signal:AbortSignal.timeout(15000)});
+        const res=await fetch(preachAttURL(bid)+'/'+encodeURIComponent(ref),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({revision,marks:patch}),signal:AbortSignal.timeout(15000)});
         const out=await res.json();if(token!==batchToken()||preachAttendance.get(bid)!==s)return;
-        if(res.status===409)s.outdated=true;
+        if(res.status===409){s.outdated=true;s.draftSession=ref;}
         if(!res.ok||!out.success||!out.session)throw Error(out.message||out.error||'Attendance save not confirmed.');
         s.sessions=s.sessions.filter(x=>x.sessionId!==ref).concat(out.session);s.draft.clear();toast('Attendance saved.');
       }catch(e){if(token===batchToken())toast(e.message||'Attendance save not confirmed.');}
       finally{s.saving=false;if(preachAttendance.get(bid)===s)render();}
     }
 
-    function preachTiles(rows){return '<div class="preach-metrics">'+rows.map(([k,v])=>'<div class="card"><strong>'+esc(String(v))+'</strong><small>'+esc(k)+'</small></div>').join('')+'</div>';}
-    function computePreachReport(id,month){
+    function preachTiles(rows){return '<div class="preach-metrics p-report-stat-grid">'+rows.map(([k,v],i)=>'<div class="card p-report-stat" data-slot="'+i+'"><strong>'+esc(String(v))+'</strong><small>'+esc(k)+'</small></div>').join('')+'</div>';}
+    const PREACH_COMBINED='__combined__';
+    const scopedCombinedBatches=()=>permittedBatches('report').filter(b=>b.status==='Active');
+    const defaultPreachMonth=()=>iso(TODAY).slice(0,7);
+    const validPreachMonth=month=>/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month||'')&&Number(month.slice(0,4))>=1900;
+    function openPreachReport(id,tab){
+      const prev=APP.newPreachReport||{},current=defaultPreachMonth();
+      APP.newPreachReport={id,tab,fromMonth:prev.fromMonth||current,toMonth:prev.toMonth||current};
+    }
+    function computeCombinedPreachReport(state,options){
+      const api=window.BACEPreachingReports;
+      if(!api?.combine||!options.length)return null;
+      return api.combine(options.map(b=>{
+        const result=computePreachReport(b.id,state.fromMonth,state.toMonth);
+        return result?{id:b.id,name:b.name,batch:result.batch}:null;
+      }));
+    }
+    function computePreachReport(id,month,toMonth=month){
       const api=window.BACEPreachingReports,state=preachAttendance.get(id),b=batch(id);
-      if(!api||!b?.access?.report||!state?.ready||state.failed||!/^\d{4}-\d{2}$/.test(month))return null;
-      const [y,m]=month.split('-').map(Number),last=new Date(y,m,0).getDate();
+      if(!api||!b?.access?.report||!state?.ready||state.failed||!validPreachMonth(month)||!validPreachMonth(toMonth)||month>toMonth)return null;
+      const [y,m]=toMonth.split('-').map(Number),last=new Date(y,m,0).getDate();
       if(m<1||m>12)return null;
       const roster=Array.isArray(state.members)?state.members:batchMembers(id);
-      const members=roster.map(d=>({...d,membershipPeriods:d.membershipPeriods||api.membershipPeriods(d,b)}));
-      const sessions=batchActs(id).map(a=>({...a,facilitatorName:a.speaker||a.responsible||nameOf(a.facilitator||a.owner)}));
+      const members=roster.map(d=>({...d,membershipPeriods:d.membershipPeriods||api.membershipPeriods({...d,batch:d.batch||b.id},b)}));
+      const sessions=batchActs(id).filter(a=>!a.schedule?.noClass).map(a=>({...a,facilitatorName:a.speaker||a.responsible||nameOf(a.facilitator||a.owner)}));
       const attendance=state.sessions.flatMap(s=>(s.marks||[]).map(x=>({...x,ref:s.sessionId})));
       const followups=DB.followups.filter(f=>f.batch===id);
-      return api.build({sessions,members,attendance,followups,from:month+'-01',to:month+'-'+last,today:iso(TODAY)});
+      return api.build({sessions,members,attendance,followups,from:month+'-01',to:toMonth+'-'+last,today:iso(TODAY)});
     }
     function preachTable(headers,rows){
       return '<div class="tbl-wrap"><table class="tbl"><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+
         rows.map(row=>'<tr>'+row.map((x,i)=>'<td data-l="'+esc(headers[i])+'">'+esc(String(x??'—'))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
     }
-    const preachRate=x=>x.rate==null?'—':x.rate+'%'+(x.provisional?' provisional':'');
+    const preachRate=x=>x.rate==null?'–':x.rate+'%'+(x.provisional?'*':'');
+    const preachMarkColors=[
+      ['On time','onTime','#18806a'],['Late','late','#dc9b32'],['Absent','absent','#c74a67'],
+      ['Excused','excused','#6a55b0'],['Unmarked','unmarked','#78869b']
+    ];
     function preachBars(points){
-      return '<div class="preach-bars">'+points.map(([name,value])=>'<div><span>'+esc(name)+'</span><div class="preach-bar"><i style="width:'+Math.min(100,Math.max(0,Number(value)||0))+'%"></i></div><strong>'+(value==null?'—':Math.round(value)+'%')+'</strong></div>').join('')+'</div>';
+      if(!points.length)return '<p class="p-report-note">No class attendance recorded.</p>';
+      return '<div class="preach-bars" aria-label="Class attendance rates">'+points.map(([name,value])=>'<div><span>'+esc(name)+
+        '</span><div class="preach-bar" aria-hidden="true"><i style="width:'+Math.min(100,Math.max(0,Number(value?.rate)||0))+
+        '%"></i></div><strong>'+esc(value?preachRate(value):'–')+'</strong></div>').join('')+'</div>';
     }
-    function preachReportBody(data,tab,print=false){
+    function preachStatusPie(x){
+      const total=preachMarkColors.reduce((sum,[,key])=>sum+x[key],0);
+      let offset=0;
+      const arcs=total?preachMarkColors.map(([,key,color])=>{
+        if(!x[key])return '';
+        const segment=x[key]/total*100,start=offset;offset+=segment;
+        return '<circle cx="52" cy="52" r="38" pathLength="100" fill="none" stroke="'+color+'" stroke-width="16" stroke-dasharray="'+segment+' '+(100-segment)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 52 52)"/>';
+      }).join(''):'';
+      return '<div class="p-report-pie"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="38" fill="none" stroke="#e4e6ee" stroke-width="16"/>'+arcs+
+        '<text x="52" y="54" text-anchor="middle" fill="#26344b" font-family="system-ui,sans-serif" font-size="16" font-weight="750">'+total+
+        '</text></svg><ul>'+preachMarkColors.map(([label,key,color])=>'<li><i style="background:'+color+'"></i><span>'+label+'</span><strong>'+x[key]+'</strong></li>').join('')+'</ul></div>';
+    }
+    function preachReportBody(data,tab){
       if(tab==='students'){
-        if(!data.students.length)return '<p>No students recorded for this report.</p>';
-        const table=preachTable(['Student','Present / eligible','Attendance','Unmarked'],data.students.map(x=>[x.name,x.present+' / '+x.eligible,preachRate(x),x.unmarked]));
-        return table+data.students.map(x=>{
-          const detail=preachBars(x.trend.map(v=>[v.month,v.rate]))+(x.sessions.length?preachTable(['Date','Class','Mark'],x.sessions.map(v=>[v.date,v.title,v.status])):'<p>No eligible sessions recorded.</p>');
-          return print?'<section class="preach-print-student"><h3>'+esc(x.name)+'</h3>'+detail+'</section>':
-            '<details class="card preach-level"><summary>'+esc(x.name)+'</summary><div class="preach-inner">'+detail+'</div></details>';
-        }).join('');
+        if(!data.students.length)return '<p class="p-report-note">No students recorded for this report.</p>';
+        const known=data.students.filter(x=>x.rate!=null);
+        const ready=known.filter(x=>!x.provisional);
+        const tracked=preachTiles([['Students in report',data.students.length],['With attendance data',known.length],['Complete records',ready.length],['Incomplete or no data',data.students.length-ready.length]]);
+        return tracked+'<section class="p-report-card p-report-students"><div class="p-report-section-title"><h3>Student attendance</h3></div>'+
+          preachTable(['Student','Attended / eligible','Late','Absent','Excused','Unmarked','Attendance %'],
+            data.students.map(x=>[x.name,x.present+' / '+x.eligible,x.late,x.absent,x.excused,x.unmarked,preachRate(x)]))+
+          '<p class="p-report-note">Attended includes Late. * Provisional where marks or enrolment dates are missing.</p></section>';
       }
-      const x=data.batch;
-      return preachTiles([['Held / planned',x.held+' / '+x.planned],['Students reached',x.uniqueReached],['Attendance',preachRate(x)],['Follow-ups due',x.followupsDue??'—']])+
-        '<p>Present '+x.present+' / '+x.eligible+' eligible places · '+x.unmarked+' unmarked'+(x.unknownEligibility?' · '+x.unknownEligibility+' with unverified membership dates':'')+'</p>'+
-        '<h3>Weekly turnout</h3>'+preachBars(x.weekly.map(w=>['Week of '+w.date,w.rate]))+
-        '<h3>Activities held</h3>'+(x.activities.length?preachTable(['Date','Topic','Type','Facilitator','Turnout'],x.activities.map(a=>[a.date,a.title,a.type,a.facilitator,a.turnout])):'<p>No completed activities recorded.</p>')+
-        '<h3>Next steps</h3><ul>'+(x.unmarked?'<li>Finish outstanding attendance marks.</li>':'')+(x.followupsDue?'<li>Review due follow-ups.</li>':'')+(x.held<x.planned?'<li>Review planned classes not confirmed as held.</li>':'')+'</ul>';
+      const x=data.batch,unknown=x.unknownEligibility;
+      const kpis=preachTiles([['Classes held / planned',x.held+' / '+x.planned],['Students reached',x.uniqueReached],['Attendance',preachRate(x)],['Follow-ups due',x.followupsDue??'–']]);
+      const breakdown=x.perBatch?.length?'<section class="p-report-card"><h3>Results by batch</h3>'+
+        preachTable(['Batch','Held / planned','Students reached','Attendance %'],x.perBatch.map(b=>[b.name,b.held+' / '+b.planned,b.uniqueReached,preachRate(b)]))+
+        '<p class="p-report-note">Overall students reached counts each person once across batches.</p></section>':'';
+      return kpis+breakdown+'<div class="p-report-charts"><section class="p-report-card"><h3>Attendance by class</h3>'+
+        preachBars(x.activities.filter(a=>a.attendance).map(a=>[fmtD(a.date),a.attendance]))+
+        '</section><section class="p-report-card"><h3>Attendance breakdown</h3>'+preachStatusPie(x)+
+        '<p class="p-report-note">On time and Late both count as attended.'+(unknown?' '+unknown+' unverified enrolment places are excluded.':'')+
+        (x.provisional?' * Provisional.':'')+'</p></section></div>'+
+        '<section class="p-report-card p-report-activities"><h3>Activities held</h3>'+
+        (x.activities.length?preachTable(['Date',...(x.perBatch?['Batch']:[]),'Topic / event','Speaker / lead','Participation','Attendance %'],
+          x.activities.map(a=>[fmtD(a.date),...(x.perBatch?[a.batchName]:[]),a.title,a.facilitator||'–',a.turnout==null?'–':a.attendance?a.turnout+' / '+a.attendance.eligible:a.turnout,a.attendance?preachRate(a.attendance):'–'])):
+        '<p class="p-report-note">No completed activities recorded.</p>')+'</section>';
     }
+
     function viewNewPreachingReports(){
-      const options=permittedBatches('report'),heading=head('BACE Preaching','Reports Hub','','<a class="btn sm" href="#/preaching">Back to Preaching</a>');
-      if(!options.length)return heading+emptyState('Reports unavailable','Reports are scoped to your assigned batches.','');
-      const state=APP.newPreachReport||{id:'',month:iso(TODAY).slice(0,7),tab:'students'};
-      if(!options.some(x=>x.id===state.id))return heading+'<div class="preach-report-grid">'+options.map(b=>'<button class="card" data-act="new-preach-open" data-id="'+esc(b.id)+'"><strong>'+esc(b.name)+'</strong><small>Level '+b.level+'</small></button>').join('')+'</div>';
-      const id=state.id,cache=preachAttendance.get(id);if(!cache)loadPreachAttendance(id);
-      const data=computePreachReport(id,state.month);
-      const tools='<div class="preach-actions"><button class="btn sm" data-act="new-preach-back">Change batch</button><label>Month <input type="month" data-act="new-preach-month" value="'+esc(state.month)+'"></label></div>'+
-        '<div class="dev-segmented-tabs preach-actions"><button class="'+(state.tab==='students'?'on':'')+'" data-act="new-preach-tab" data-v="students">Student Report</button><button class="'+(state.tab==='batch'?'on':'')+'" data-act="new-preach-tab" data-v="batch">Batch Report</button></div>';
-      return heading+'<div class="preach-report-main"><h2>'+esc(batch(id).name)+'</h2>'+tools+(data?'<button class="btn pri sm" data-act="new-preach-pdf">PDF preview</button>'+preachReportBody(data,state.tab):
-        cache?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(id)+'">Retry loading reports</button>':'<p role="status">Loading report data…</p>')+'</div>';
+      const options=permittedBatches('report'),state=APP.newPreachReport||{id:'',fromMonth:defaultPreachMonth(),toMonth:defaultPreachMonth(),tab:'students'};
+      const combinedOptions=scopedCombinedBatches();
+      const combined=state.id===PREACH_COMBINED&&combinedOptions.length>0;
+      const selected=combined?{id:PREACH_COMBINED,name:'Combined Batch Report'}:options.find(x=>x.id===state.id);
+      const glyph=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
+      const back=glyph('<path d="m14 18-6-6 6-6"/>');
+      const people=glyph('<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m4 9v-2a4 4 0 0 0-3-4"/>');
+      const chart=glyph('<path d="M4 4v16h16M8 16v-4m4 4V8m4 8v-6"/>');
+      const pdf=glyph('<path d="M6 3h8l4 4v14H6zm8 0v5h5M9 12h6m-6 4h6"/>');
+      const heading='<section class="p-report-hub" aria-labelledby="p-report-title"><header class="page-head p-report-header"><div><p class="p-report-kicker">'+
+        (selected?'Reports Hub':'BACE Preaching')+'</p><h1 id="p-report-title">'+esc(selected?selected.name:'Reports Hub')+'</h1></div>'+
+        (selected?'<button type="button" class="p-report-back" data-act="new-preach-back" aria-label="Back to batches">'+back+'Back</button>':
+        '<a class="p-report-back" href="#/preaching" aria-label="Back to Preaching">'+back+'Back</a>')+'</header>';
+      if(!options.length)return heading+emptyState('Reports unavailable','Reports are scoped to your assigned batches.','')+'</section>';
+      const tile=(name,sub,tone,icon,attrs)=>'<button type="button" class="p-report-tile" data-tone="'+tone+'" '+attrs+'><span class="p-report-glyph">'+icon+'</span><strong>'+esc(name)+'</strong><small>'+esc(sub)+'</small></button>';
+      if(!selected){
+        const levels=[1,2,3,4].map(n=>{
+          const group=options.filter(b=>Number(b.level)===n).sort((a,b)=>a.name.localeCompare(b.name));
+          return group.length?'<section class="p-report-level"><h2>Level '+n+'</h2><div class="p-report-level-batches">'+group.map(b=>
+            '<button type="button" class="p-report-batch-btn" data-act="new-preach-open" data-id="'+esc(b.id)+'">'+esc(b.name)+'</button>').join('')+'</div></section>':'';
+        }).join('');
+        const combinedButton=combinedOptions.length?'<div class="p-report-toolbar"><button type="button" class="p-report-pdf" data-act="new-preach-combined">'+chart+'Combined Batch Report</button></div>':'';
+        return heading+combinedButton+'<div class="p-report-levels">'+levels+'</div></section>';
+      }
+      const ids=combined?combinedOptions.map(b=>b.id):[selected.id];
+      for(const id of ids)if(!preachAttendance.has(id))loadPreachAttendance(id);
+      const validRange=validPreachMonth(state.fromMonth)&&validPreachMonth(state.toMonth)&&state.fromMonth<=state.toMonth;
+      const data=validRange?(combined?computeCombinedPreachReport(state,combinedOptions):computePreachReport(selected.id,state.fromMonth,state.toMonth)):null;
+      const failures=ids.filter(id=>preachAttendance.get(id)?.failed);
+      const tab=combined?'batch':state.tab;
+      const reportTile=(name,sub,tone,icon,tab)=>tile(name,sub,tone,icon,'data-act="new-preach-tab" data-v="'+tab+'" aria-pressed="'+String(state.tab===tab)+'"');
+      const choices='<div class="p-report-cards p-report-choices" role="group" aria-label="Report type">'+
+        reportTile('Student Report','Individual progress','violet',people,'students')+
+        reportTile('Batch Report','Batch-wide results','mint',chart,'batch')+'</div>';
+      const monthField=(label,k)=>'<label class="p-report-month">'+label+' <input type="month" data-act="new-preach-month" data-k="'+k+'" value="'+esc(state[k]||'')+'"></label>';
+      const toolbar='<div class="p-report-toolbar p-report-period"><div class="p-report-range"><span class="p-report-range-icon" aria-hidden="true">'+ic('cal')+'</span>'+monthField('From','fromMonth')+monthField('To','toMonth')+'</div>'+
+        (data?'<button type="button" class="p-report-pdf" data-act="new-preach-pdf">'+pdf+'PDF preview</button>':'')+'</div>';
+      const scope=combined?'<p class="p-report-intro">All '+ids.length+' active batches you can report on.</p>':'';
+      const content=!validRange?'<p role="status">Choose a valid month range. From must be before or the same as To.</p>':
+        failures.length?'<p role="alert">Report not available: some batch records could not load.</p>'+failures.map(id=>'<button type="button" class="btn" data-act="preach-att-retry" data-id="'+esc(id)+'">Retry '+esc(batch(id)?.name||'batch')+'</button>').join(' '):
+        data?preachReportBody(data,tab):'<p role="status">Loading report data.</p>';
+      return heading+scope+(combined?'':choices)+toolbar+'<div class="p-report-content preach-report-main">'+content+'</div></section>';
     }
     function previewNewPreachingReport(){
-      const s=APP.newPreachReport,b=s&&batch(s.id),data=s&&computePreachReport(s.id,s.month);
-      if(!b?.access?.report||!data)return;
-      const title=b.name+' · '+(s.tab==='students'?'Student Report':'Batch Report');
-      openReportPreview(getStandardReportHTMLHeader({pageTitle:esc(title),previewTitle:esc(title),reportTitle:esc(title),kicker:'ISKCON BACE JIA SARAI',durationStr:esc(s.month),extraStyles:PREACH_PRINT_CSS})+
-        preachReportBody(data,s.tab,true)+getStandardReportHTMLFooter('ISKCON BACE Jia Sarai · For authorized review'));
+      const s=APP.newPreachReport;
+      if(!s)return;
+      const combined=s.id===PREACH_COMBINED,b=combined?null:batch(s.id);
+      const tab=combined?'batch':s.tab;
+      const data=combined?computeCombinedPreachReport(s,scopedCombinedBatches()):computePreachReport(s.id,s.fromMonth,s.toMonth);
+      if(!data||(!combined&&!b?.access?.report))return;
+      const title=combined?'Combined Batch Report':b.name+' - '+(tab==='students'?'Student Report':'Batch Report');
+      const duration=s.fromMonth===s.toMonth?s.fromMonth:s.fromMonth+' to '+s.toMonth;
+      openReportPreview(getStandardReportHTMLHeader({pageTitle:esc(title),previewTitle:esc(title),reportTitle:esc(title),kicker:'ISKCON BACE JIA SARAI',durationStr:esc(duration),extraStyles:PREACH_PRINT_CSS})+
+        preachReportBody(data,tab)+getStandardReportHTMLFooter('ISKCON BACE Jia Sarai - For authorized review'));
     }
-    const PREACH_PRINT_CSS='.preach-metrics{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.preach-metrics small{display:block}.preach-bars>div{display:grid;grid-template-columns:84px 1fr 42px;gap:8px;margin:4px 0}.preach-bar{height:8px;background:#eee;border-radius:4px}.preach-bar i{display:block;height:100%;background:#6b51b8}.preach-print-student{break-inside:avoid;margin:12px 0}';
+    const PREACH_PRINT_CSS=".p-report-card{min-width:0;border:1px solid #ded8eb;border-radius:14px;padding:12px;margin:0 0 12px}.p-report-card h3{margin:0 0 9px;font-size:14px;font-weight:750}.p-report-section-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}.p-report-section-title span,.p-report-note{font-size:11px}.p-report-note{margin:8px 0 0;color:var(--ink-2,#415067)}.p-report-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.p-report-pie{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}.p-report-pie svg{width:105px;height:105px;flex:none}.p-report-pie ul{padding:0;margin:0;list-style:none;min-width:112px}.p-report-pie li{display:grid;grid-template-columns:8px 1fr auto;align-items:center;gap:6px;margin:4px 0;font-size:11px}.p-report-pie li i{width:8px;height:8px;border-radius:50%}.p-report-hub .preach-bars>div,.preach-bars>div{grid-template-columns:55px minmax(0,1fr) 40px}.preach-bars strong{font-size:11px;text-align:right}\n.preach-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.preach-metrics .card{border:1px solid #e1e4ec;border-radius:10px;padding:9px}.preach-metrics small{display:block}.preach-bars>div{display:grid;gap:5px;align-items:center;margin:4px 0;font-size:10px}.preach-bar{height:7px;background:#e4e6ee;border-radius:4px}.preach-bar i{display:block;height:100%;background:#7658c4;border-radius:4px}.p-report-card table{width:100%;font-size:10px}.p-report-card td,.p-report-card th{padding:5px!important}.p-report-charts,thead,tr{-webkit-print-color-adjust:exact;print-color-adjust:exact}.p-report-charts{-webkit-column-break-inside:avoid;break-inside:avoid}thead{display:table-header-group}tr{break-inside:avoid}@media screen and (max-width:460px){.p-report-charts{grid-template-columns:1fr}.preach-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}.p-report-stat-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 8px}.p-report-stat{background:#f6f3fa;border:1px solid #e5dfed;border-radius:8px;text-align:center;padding:7px 3px;min-width:0}.p-report-stat strong{color:#45388f;font-weight:800;font-size:15px}.p-report-stat[data-slot='1'] strong{color:#15734e}.p-report-stat[data-slot='2'] strong{color:#8b4b09}.p-report-stat small{font-size:9px}.p-report-charts>.p-report-card{margin-bottom:0}";
 
     /* =========================================================================
        📈 BACE PREACHING REPORTS & LIVE BATCH ANALYTICS ENGINE
@@ -42424,7 +42705,7 @@ label {
       const token=batchToken();
       if(batchSession!==token){
         batchSession=token;batchLoaded=false;batchRead=null;batchError=false;batchInactiveLevels=[];DB.batches=[];
-        APP.newPreachReport=null;preachAttendance.clear();localStorage.removeItem('bace_batches_store');
+        APP.newPreachReport=null;preachAttendance.clear();preachMemberFilters.clear();batchClassSelection.clear();localStorage.removeItem('bace_batches_store');
       }
       return token;
     }
@@ -42443,7 +42724,7 @@ label {
           const changed=batchError||!batchLoaded||JSON.stringify([rows,levels])!==JSON.stringify([DB.batches,batchInactiveLevels]);
           DB.batches=rows;batchInactiveLevels=levels;batchLoaded=true;batchError=false;
           for(const id of preachAttendance.keys())if(!batchAccess(id))preachAttendance.delete(id);
-          if(APP.newPreachReport&&!batchAccess(APP.newPreachReport.id,'report'))APP.newPreachReport=null;
+          if(APP.newPreachReport?.id&&APP.newPreachReport.id!==PREACH_COMBINED&&!batchAccess(APP.newPreachReport.id,'report'))APP.newPreachReport=null;
           if(changed&&!quiet&&!APP._booting){
             const activeId=APP.modal?.ctx?.id;
             if(activeId && !batchAccess(activeId) && /(?:batch|preaching)/.test(APP.route||''))APP.modal='';
@@ -42478,7 +42759,7 @@ label {
     }
     const batchAccess=(id,perm='view')=>batch(id)?.access?.[perm]===true;
     const permittedBatches=(perm='view')=>activeBatches().filter(b=>batchAccess(b.id,perm));
-    const preachNext=id=>batchActs(id).filter(a=>a.type==='Class'&&a.date>=iso(TODAY)&&!['Completed','Cancelled','Missed'].includes(a.status)).sort((a,b)=>a.date.localeCompare(b.date))[0];
+    const preachNext=id=>batchActs(id).filter(a=>a.type==='Class'&&a.date>=iso(TODAY)&&!['Completed','Cancelled','Canceled','Missed'].includes(a.status)&&!a.schedule?.noClass).sort((a,b)=>a.date.localeCompare(b.date))[0];
 
     /* Reports have one authoritative copy per department/batch, type and period. */
     let reportSyncToken = null, reportSyncState = 'idle', reportSyncRequest = null, reportSyncWrite = false;
@@ -44549,7 +44830,7 @@ label {
        return ord(a.status || 'Active') - ord(b.status || 'Active');
      }).map(b => `<tr><td data-l="Batch"><b>📖 ${esc(b.name)}</b></td><td data-l="Level">${badge('Level ' + (b.level || 1), 'indigo')}</td>
       <td data-l="Coordinator">${esc(nameOf(b.coordinator))}</td><td data-l="Schedule">${esc(b.day || '—')} · ${esc(b.time || '')}</td>
-      <td data-l="Members">${batchMembers(b.id).length}</td>
+      <td data-l="Members">${Number.isSafeInteger(b.memberCount)?b.memberCount:"–"}</td>
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
       <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-batch" data-id="${b.id}" title="Edit">${ic('edit')}</button>${b.access?.manage && b.status==='Active' ? '<button class="btn sm" data-act="deactivate-existing-batch" data-id="'+esc(b.id)+'">Set inactive</button>' : ''}</div></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
@@ -48628,10 +48909,14 @@ label {
         }
 
         case 'preaching-retry':stop();void loadBatchesFromBackend();break;
-        case 'new-preach-open':stop();if(batchAccess(id,'report')){APP.newPreachReport={id,month:iso(TODAY).slice(0,7),tab:'students'};render();}break;
-        case 'new-preach-back':stop();APP.newPreachReport=null;render();break;
+        case 'new-preach-open':stop();if(batchAccess(id,'report')){openPreachReport(id,'students');render();}break;
+        case 'new-preach-combined':stop();if(scopedCombinedBatches().length){openPreachReport(PREACH_COMBINED,'batch');render();}break;
+        case 'new-preach-back':stop();if(APP.newPreachReport)APP.newPreachReport.id='';render();break;
         case 'new-preach-tab':stop();if(APP.newPreachReport){APP.newPreachReport.tab=t.dataset.v==='batch'?'batch':'students';render();}break;
         case 'new-preach-pdf':stop();previewNewPreachingReport();break;
+        case 'preach-member-open':stop();if(Date.now()-preachLastSwipe>400){if(t.dataset.ref&&batchAccess(t.dataset.b,'edit'))stagePreachAttendance(t,'Excused');else openPreachMember(t.dataset.b,t.dataset.d,'');}break;
+        case 'preach-member-note-open':stop();openPreachMember(t.dataset.b,t.dataset.d,t.dataset.ref,'note');break;
+        case 'preach-member-note-save':stop();void savePreachMemberNote();break;
         case 'preach-att-retry':stop();loadPreachAttendance(id,true);render();break;
         case 'preach-att-present':stop();stagePreachAttendance(t,t.getAttribute('aria-pressed')==='true'?'':'Present');break;
         case 'preach-att-save':stop();void savePreachAttendance(t.dataset.b,t.dataset.ref);break;
@@ -52152,7 +52437,7 @@ label {
           }
           break
         }
-        case 'go-batch-attendance': stop(); if(batchAccess(t.dataset.b,'edit')){ APP.filters.attBatch=t.dataset.b; APP.filters.attClass=t.dataset.ref||null; go('#/batch-attendance'); } break;
+        case 'go-batch-attendance': stop(); if(batchAccess(t.dataset.b,'edit')){ APP.filters.attBatch=t.dataset.b; if(t.dataset.ref)batchClassSelection.set(t.dataset.b,t.dataset.ref); APP.tab.batchView='members'; go('#/batch/'+encodeURIComponent(t.dataset.b)); } break;
         case 'rotate-qr': stop(); {
           const s = DB.qrSessions[DB.qrSessions.length - 1]; s.code = String(ri(100000, 999999));
           toast('QR rotated — the old code is now invalid', '🔄'); render(); break
@@ -53157,7 +53442,8 @@ label {
         case 'bm-filter-att': APP.batchMemFilter = APP.batchMemFilter || {}; APP.batchMemFilter.att = t.value; render(); break;
         case 'bm-filter-rounds': APP.batchMemFilter = APP.batchMemFilter || {}; APP.batchMemFilter.rounds = t.value; render(); break;
         case 'bm-filter-fac': APP.batchMemFilter = APP.batchMemFilter || {}; APP.batchMemFilter.facilitator = t.value; render(); break;
-        case 'new-preach-month': if(APP.newPreachReport&&/^\d{4}-\d{2}$/.test(t.value)){APP.newPreachReport.month=t.value;render();}break;
+        case 'new-preach-month': if(APP.newPreachReport&&['fromMonth','toMonth'].includes(t.dataset.k)){APP.newPreachReport[t.dataset.k]=t.value;render();}break;
+        case 'preach-class-inline':if(preachSessions(t.dataset.b).some(x=>x.type==='Class'&&x.id===t.value&&x.date<=iso(TODAY))){batchClassSelection.set(t.dataset.b,t.value);render();}break;
         case 'preach-att-select':stagePreachAttendance(t,t.value);break;
         case 'att-batch': APP.filters.attBatch = t.value; APP.filters.attClass = null; try { localStorage.setItem('bace_att_batch', t.value) } catch (e) { } render(); break;
         case 'att-class': APP.filters.attClass = t.value; try { localStorage.setItem('bace_att_class', t.value) } catch (e) { } render(); break;
@@ -53882,7 +54168,7 @@ function installPreachFieldIcons(){
   };
   function enhance(){
     for(const el of document.querySelectorAll('input:not([data-bace-picker-ui])')){
-      if(el.closest('#bace-time-picker-scrim'))continue;
+      if(el.closest('#bace-time-picker-scrim,.p-report-range'))continue;
       const k=classify(el); if(!k)continue;
       el.dataset.bacePickerUi='1';
       const button=document.createElement('button');button.type='button';button.className='bace-field-picker';
@@ -53900,7 +54186,8 @@ installPreachFieldIcons();
       if(document.hidden||!APP.user||APP.modal)return;
       const route=(APP.route||'').split('/');
       const id=route[1]==='preaching-reports'?APP.newPreachReport?.id:route[1]==='batch-attendance'?APP.filters.attBatch:route[1]==='batch'?route[2]:null;
-      if(id)loadPreachAttendance(id,true);
+      if(id===PREACH_COMBINED)scopedCombinedBatches().forEach(b=>loadPreachAttendance(b.id,true));
+      else if(id)loadPreachAttendance(id,true);
     }
     setInterval(refreshOpenPreachingData,20000);
     document.addEventListener('visibilitychange',refreshOpenPreachingData);

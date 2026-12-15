@@ -37,7 +37,7 @@ const {students,batch} = build({...options, followups:[
 ]});
 assert.equal(JSON.stringify(options),before);
 assert.equal(students.length,4);
-assert.deepEqual(students[0].sessions.map(x=>x.status),['Present','Excused']);
+assert.deepEqual(students[0].sessions.map(x=>x.status),['Late','Excused']);
 assert.equal(students[0].trend.find(x=>x.month==='2026-11').present,1);
 assert.deepEqual(students[1].sessions.map(x=>x.id),['class2']);
 assert.deepEqual(students[2].sessions.map(x=>x.status),['Not marked','Absent']);
@@ -55,6 +55,15 @@ assert.equal(batch.coverage,75);
 assert.equal(batch.followupsDue,1);
 assert.deepEqual(batch.weekly.map(x=>x.date),['2026-11-30','2026-12-07']);
 assert.deepEqual(batch.activities.map(x=>[x.id,x.turnout]),[['class1',1],['class2',1],['event',1]]);
+assert.equal(students[0].late,1);
+assert.equal(students[0].present,1); // Late is attended, but not on time.
+assert.equal(batch.late,1);
+assert.equal(batch.onTime,1);
+assert.equal(batch.absent,1);
+assert.equal(batch.excused,1);
+assert.equal(batch.activities[0].attendance.present,1);
+assert.equal(batch.activities[0].attendance.rate,50);
+assert.equal(batch.activities[2].attendance,null);
 assert.equal(Object.hasOwn(batch,'students'),false);
 const conflict = build({...options, attendance:[
  {devotee:'s1',ref:'class1',status:'Present'},
@@ -71,4 +80,14 @@ assert.deepEqual(membershipPeriods({batch:'a',history:[
  {type:'Batch',from:'Test batch',to:'b2',date:'2026-11-14'},
  {type:'Batch',from:'b2',to:'a',date:'2026-12-02'}
 ]},rosterBatch), [{from:'2026-11-03',to:'2026-11-13'},{from:'2026-12-02',to:''}]);
+const {combine}=require('../public/preaching-reports.js');
+const combined=combine([{id:'a',name:'Alpha',batch},{id:'b',name:'Beta',batch}]);
+assert.equal(combined.batch.uniqueReached,2);
+assert.equal(combined.batch.held,4);
+assert.equal(combined.batch.eligible,8);
+assert.equal(combined.batch.rate,50);
+assert.equal(combined.batch.perBatch.length,2);
+assert.equal(combined.batch.activities[0].batchName,'Alpha');
+assert.equal(combine([{id:'a',name:'Alpha',batch},null]),null);
+assert.equal(build({...options,from:'2026-11-01'}).batch.held,3);
 console.log('Preaching reports calculations pass');

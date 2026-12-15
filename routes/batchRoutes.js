@@ -1,5 +1,5 @@
 const router=require('express').Router();
-const {Batch}=require('../models');
+const {Batch,Devotee}=require('../models');
 const {id,validRef,byRef,active,rights,requireApproved}=require('../middleware/preachingAccess');
 const statuses=new Set(['Active','Inactive','Archived','Paused','Completed']);
 const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -46,7 +46,14 @@ function fields(input,p,create=false){
 router.get('/',async(req,res,next)=>{
  try{
   const rows=await Batch.find().sort({level:1,createdAt:1}).lean();
-  const batches=rows.flatMap(b=>{const p=rights(req.user,req.devotee,b);return p.listed?[visible(b,p)]:[]});
+  const authRows=rows.map(b=>[b,rights(req.user,req.devotee,b)]);
+  const viewIds=authRows.filter(([,p])=>p.view).map(([b])=>b._id);
+  const counts=viewIds.length?await Devotee.aggregate([
+   {$match:{batch:{$in:viewIds}}},
+   {$group:{_id:'$batch',count:{$sum:1}}}
+  ]):[];
+  const byId=new Map(counts.map(x=>[id(x),x.count]));
+  const batches=authRows.flatMap(([b,p])=>p.listed?[{...visible(b,p),...(p.view?{memberCount:byId.get(id(b))||0}:{})}]:[]);
   const inactiveLevels=[...new Set(rows.filter(b=>!active(b)).map(b=>b.level))];
   res.json({success:true,count:batches.length,batches,inactiveLevels});
  }catch(e){next(e)}
