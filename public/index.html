@@ -54257,7 +54257,7 @@ function installPreachFieldIcons(){
 }
 installPreachFieldIcons();
 function installGlobalInputClearButtons(){
-  const eligible=el=>el&&el.tagName==='INPUT'&&['text','search','email','tel','url'].includes((el.type||'text').toLowerCase())&&!el.readOnly&&!el.disabled&&!el.dataset.bacePickerUi&&!el.closest('#bace-time-picker-scrim');
+  const eligible=el=>el&&el.tagName==='INPUT'&&['text','search','email','tel','url'].includes((el.type||'text').toLowerCase())&&!el.readOnly&&!el.disabled&&!el.dataset.bacePickerUi&&!el.closest('#bace-time-picker-scrim,.search-with-icon')&&!el.parentElement?.querySelector('.search-clear-btn');
   function syncBtn(el,btn){btn.hidden=!el.value;}
   function enhance(){
     for(const el of document.querySelectorAll('input:not([data-bace-clear-ui])')){
@@ -54265,10 +54265,16 @@ function installGlobalInputClearButtons(){
       el.dataset.baceClearUi='1';
       let wrap=el.parentElement;
       if(!wrap||!wrap.classList.contains('bace-clear-wrap')){
+        const wasFocused=document.activeElement===el;
+        const s=wasFocused?el.selectionStart:null,e=wasFocused?el.selectionEnd:null;
         wrap=document.createElement('span');
         wrap.className='bace-clear-wrap';
         el.replaceWith(wrap);
         wrap.appendChild(el);
+        if(wasFocused){
+          el.focus({preventScroll:true});
+          if(s!=null&&e!=null)try{el.setSelectionRange(s,e);}catch{}
+        }
       }
       const btn=document.createElement('button');
       btn.type='button';
