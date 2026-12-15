@@ -30142,10 +30142,17 @@
     }
     function normalizeDevoteeNameForMatch(name) {
       return String(name || '').toLowerCase()
-        .replace(/\b(hg|his\s+grace|pr|prabhu|prji|das|dasa|ji|brahmachari)\b/gi, ' ')
+        .replace(/\b(hg|his\s+grace|pr|prabhu|prji|das|dasa|ji|brahmachari|sriman|mataji)\b/gi, ' ')
         .replace(/[^a-z0-9\s]/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+    }
+    function canonicalDevoteeKey(name) {
+      return normalizeDevoteeNameForMatch(name)
+        .split(' ')
+        .filter(Boolean)
+        .map(w => w.length >= 5 ? w.replace(/([bcdfghjklmnpqrstvwxyz])a$/, '$1') : w)
+        .join(' ');
     }
     function findDbDevoteeByAliasOrExact(rawName, dbList, enNo) {
       const list = (dbList || []).filter(d => d && !isHiddenFromDirectory(d));
@@ -30351,13 +30358,13 @@
       const scanDates = (availableDates && availableDates.length) ? availableDates : periodDates;
       scanDates.forEach(dt => {
         (byDate[dt] || []).forEach(r => {
-          const normKey = normalizeDevoteeNameForMatch(r.name || '');
+          const normKey = canonicalDevoteeKey(r.name || '');
           const k = (r.devoteeId && r.devoteeId !== 'undefined' && !String(r.devoteeId).startsWith('en_') && !String(r.devoteeId).startsWith('name_'))
             ? ('id_' + r.devoteeId)
             : (normKey ? ('nm_' + normKey) : (r.name ? r.name.toLowerCase().trim() : ''));
           if (!k) return;
           if (!uploadedDevMap.has(k)) {
-            const d = (DB && DB.devotees || []).find(x => (r.devoteeId && x.id === r.devoteeId) || (normKey && normalizeDevoteeNameForMatch(x.name) === normKey)) || {
+            const d = (DB && DB.devotees || []).find(x => (r.devoteeId && x.id === r.devoteeId) || (normKey && canonicalDevoteeKey(x.name) === normKey)) || {
               id: r.devoteeId || ('up_' + Math.random().toString(36).substr(2, 6)),
               name: r.name,
               avatarName: r.avatarName || r.name,
@@ -35671,18 +35678,25 @@ label {
       const dayList = getRosterPeriodDates(period);
 
       const devoteeMap = {};
-      (DB.devotees || []).forEach(d => {
-        devoteeMap[d.name] = {
-          name: d.name,
-          phone: d.phone || '',
-          bace: d.bace || '',
-          assigned: 0,
-          completed: 0,
-          missed: 0,
-          substitutions: 0,
-          servicesList: []
-        };
-      });
+      const ensureDev = (rawName, dbDev) => {
+        const clean = String(rawName || '').trim();
+        if (!clean) return null;
+        const key = canonicalDevoteeKey(clean) || clean.toLowerCase();
+        if (!devoteeMap[key]) {
+          devoteeMap[key] = {
+            name: dbDev?.name || clean,
+            phone: dbDev?.phone || '',
+            bace: dbDev?.bace || '',
+            assigned: 0,
+            completed: 0,
+            missed: 0,
+            substitutions: 0,
+            servicesList: []
+          };
+        }
+        return devoteeMap[key];
+      };
+      (DB.devotees || []).forEach(d => ensureDev(d.name, d));
 
       dayList.forEach(dateStr => {
         roster.services.forEach(service => {
@@ -35699,17 +35713,17 @@ label {
             const orig = parts[0].trim();
             const sub = (parts[1] || '').trim();
 
-            if (orig) {
-              if (!devoteeMap[orig]) devoteeMap[orig] = { name: orig, assigned: 0, completed: 0, missed: 0, substitutions: 0, servicesList: [] };
-              devoteeMap[orig].assigned++;
-              devoteeMap[orig].missed++;
-              devoteeMap[orig].servicesList.push({ date: dateStr, service: service.name, result: 'missed' });
+            const origEntry = ensureDev(orig);
+            if (origEntry) {
+              origEntry.assigned++;
+              origEntry.missed++;
+              origEntry.servicesList.push({ date: dateStr, service: service.name, result: 'missed' });
             }
-            if (sub) {
-              if (!devoteeMap[sub]) devoteeMap[sub] = { name: sub, assigned: 0, completed: 0, missed: 0, substitutions: 0, servicesList: [] };
-              devoteeMap[sub].completed++;
-              devoteeMap[sub].substitutions++;
-              devoteeMap[sub].servicesList.push({ date: dateStr, service: service.name, result: 'substituted' });
+            const subEntry = ensureDev(sub);
+            if (subEntry) {
+              subEntry.completed++;
+              subEntry.substitutions++;
+              subEntry.servicesList.push({ date: dateStr, service: service.name, result: 'substituted' });
             }
           } else {
             const names = rawDevs.split(/[&,]/).map(n => n.trim()).filter(Boolean);
@@ -35717,11 +35731,12 @@ label {
             const isMissed = slot.status === 'missed';
 
             names.forEach(name => {
-              if (!devoteeMap[name]) devoteeMap[name] = { name: name, assigned: 0, completed: 0, missed: 0, substitutions: 0, servicesList: [] };
-              devoteeMap[name].assigned++;
-              if (isDone) devoteeMap[name].completed++;
-              else if (isMissed) devoteeMap[name].missed++;
-              devoteeMap[name].servicesList.push({ date: dateStr, service: service.name, result: isDone ? 'done' : (isMissed ? 'missed' : 'pending') });
+              const entry = ensureDev(name);
+              if (!entry) return;
+              entry.assigned++;
+              if (isDone) entry.completed++;
+              else if (isMissed) entry.missed++;
+              entry.servicesList.push({ date: dateStr, service: service.name, result: isDone ? 'done' : (isMissed ? 'missed' : 'pending') });
             });
           }
         });
