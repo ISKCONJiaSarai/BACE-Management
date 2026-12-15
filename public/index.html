@@ -41962,13 +41962,17 @@ label {
       const regulars=stuList.filter(s=>s.rate!=null&&s.rate>=75).length;
       const needsCare=stuList.filter(s=>s.rate!=null&&s.rate<50).length;
       const enrolled=data?.ready&&!data.failed?data.members.length:(b.memberCount??'–');
-      const healthRow='<div class="bace-ov-health"><div class="bace-ov-pill"><strong>'+esc(String(report?regulars:'–'))+'</strong><small>Regulars ≥75%</small></div><div class="bace-ov-pill"><strong>'+esc(String(report?needsCare:'–'))+'</strong><small>Needs follow-up</small></div><div class="bace-ov-pill"><strong>'+esc(String(enrolled))+'</strong><small>Total enrolled</small></div></div>';
-      const weeks=stats?.weekly||[];
+      const statCard=(icon,label,val,sub)=>'<div class="bace-stat-card"><div class="bace-stat-card-top"><span>'+icon+'</span><span>'+esc(label)+'</span></div><div class="bace-stat-card-val">'+esc(String(val))+'</div><div class="bace-stat-card-sub">'+esc(String(sub))+'</div></div>';
+      const heldVal=stats?(stats.held+'/'+(stats.planned||stats.held)):'–';
+      const heldSub=stats?(stats.planned?Math.round(100*stats.held/stats.planned)+'% completed':'this month'):'this month';
+      const enrSub=report?(regulars+' regular'+(regulars===1?'':'s')):'members';
+      const turnVal=stats?.rate==null?'–':stats.rate+'%';
+      const turnSub=report&&needsCare?(needsCare+' need care'):((stats?.followupsDue??0)+' follow-ups');
+      const ovStats='<div class="bace-ov-stats">'+statCard('📖','Classes',heldVal,heldSub)+statCard('👥','Enrolled',enrolled,enrSub)+statCard('📈','Turnout',turnVal,turnSub)+'</div>';
+      const weeks=(stats?.weekly||[]).filter(w=>w.present>0||w.eligible>0);
       const maxWk=Math.max(1,...weeks.map(w=>w.present||0));
-      const spark='<section class="bace-ov-spark"><h3>Weekly turnout · '+esc(monthLabel)+'</h3>'+(weeks.length?'<div class="bace-ov-bars">'+weeks.map((w,i)=>'<div class="bace-ov-bar-col"><b>'+esc(String(w.present||0))+'</b><div class="bace-ov-bar-track"><i style="height:'+Math.max(8,Math.round((w.present||0)/maxWk*100))+'%"></i></div><small>W'+(i+1)+'</small></div>').join('')+'</div>':'<p class="tiny" style="margin:0">No completed classes recorded this month.</p>')+'</section>';
-      const summary=[['Classes held',stats?.held??'–','green'],['Recent turnout',stats?.rate==null?'–':stats.rate+'%','amber'],['Open follow-ups',stats?.followupsDue??'–','indigo']];
-      const tiles='<div class="bace-overview-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+summary.map(([label,value,tone])=>'<div class="bace-overview-kpi" data-tone="'+tone+'"><strong>'+esc(String(value))+'</strong><span>'+esc(label)+'</span></div>').join('')+'</div>';
-      const statsBlock='<section class="bace-overview"><div class="bace-overview-sub"><h2>This month</h2><span>'+esc(monthLabel)+'</span></div>'+ovHero+healthRow+spark+tiles+(stats?.provisional?'<p class="tiny">Attendance is provisional until all marks are in.</p>':'')+'</section>';
+      const spark=weeks.length>1||weeks.some(w=>w.present>0)?'<section class="bace-ov-spark"><h3>Weekly turnout · '+esc(monthLabel)+'</h3><div class="bace-ov-bars">'+weeks.map((w,i)=>'<div class="bace-ov-bar-col"><b>'+esc(String(w.present||0))+'</b><div class="bace-ov-bar-track"><i style="height:'+Math.max(8,Math.round((w.present||0)/maxWk*100))+'%"></i></div><small>W'+(i+1)+'</small></div>').join('')+'</div></section>':'';
+      const statsBlock='<section class="bace-overview"><div class="bace-overview-sub"><h2>This month</h2><span>'+esc(monthLabel)+'</span></div>'+ovStats+ovHero+spark+'</section>';
       const facs=(Array.isArray(b.facilitators)?b.facilitators:[]).map(x=>nameOf(x)).filter(Boolean);
       const teamRows=[
         ['Coordinator',b.coordinator?nameOf(b.coordinator):''],
@@ -42375,7 +42379,7 @@ label {
       finally{s.saving=false;if(preachAttendance.get(bid)===s)render();}
     }
 
-    function preachTiles(rows){return '<div class="preach-metrics p-report-stat-grid">'+rows.map(([k,v],i)=>'<div class="card p-report-stat" data-slot="'+i+'"><strong>'+esc(String(v))+'</strong><small>'+esc(k)+'</small></div>').join('')+'</div>';}
+    function preachTiles(rows){return '<div class="preach-metrics p-report-stat-grid">'+rows.map(([k,v,sub,icon],i)=>'<div class="card p-report-stat" data-slot="'+i+'"><div class="p-report-stat-top">'+(icon?'<span>'+icon+'</span>':'')+'<span>'+esc(k)+'</span></div><strong>'+esc(String(v))+'</strong>'+(sub?'<small>'+esc(String(sub))+'</small>':'')+'</div>').join('')+'</div>';}
     const PREACH_COMBINED='__combined__';
     const scopedCombinedBatches=()=>permittedBatches('report').filter(b=>b.status==='Active');
     const defaultPreachMonth=()=>iso(TODAY).slice(0,7);
@@ -42438,7 +42442,7 @@ label {
         const known=data.students.filter(x=>x.rate!=null);
         const ready=known.filter(x=>!x.provisional);
         const hi=known.filter(x=>x.rate>=75).length,mid=known.filter(x=>x.rate>=50&&x.rate<75).length,lo=known.filter(x=>x.rate<50).length;
-        const tracked=preachTiles([['Students in report',data.students.length],['With attendance data',known.length],['Regular (≥75%)',hi],['Needs care (<50%)',lo]]);
+        const tracked=preachTiles([['Students',data.students.length,'enrolled','👥'],['Tracked',known.length,'with marks','📋'],['Regular ≥75%',hi,'consistent','✅'],['Needs care',lo,'below 50%','🤝']]);
         const pills='<div class="p-report-consistency"><span class="p-report-cpill is-high">Regular ≥75%: '+hi+'</span><span class="p-report-cpill is-mid">Moderate 50–74%: '+mid+'</span><span class="p-report-cpill is-low">Needs care &lt;50%: '+lo+'</span></div>';
         const stuRowsHtml=data.students.map(x=>{
           const pctVal=x.rate==null?0:Math.max(0,Math.min(100,x.rate));
@@ -42451,24 +42455,26 @@ label {
           return '<div class="p-report-stu-card"><div class="p-report-stu-head"><strong>'+esc(x.name)+'</strong><span class="p-report-cpill '+(x.rate==null?'':x.rate>=75?'is-high':x.rate>=50?'is-mid':'is-low')+'">'+esc(preachRate(x))+'</span></div><div class="p-report-stu-dots">'+dots+'</div></div>';
         }).join('')+'</div></section>';
         return tracked+pills+'<section class="p-report-card p-report-students"><div class="p-report-section-title"><h3>Student attendance</h3><span>'+ready.length+' complete</span></div>'+
-          stuTable+'<p class="p-report-note">Attended includes Late. * Provisional where marks or enrolment dates are missing.</p></section>'+stuCards;
+          stuTable+'</section>'+stuCards;
       }
-      const x=data.batch,unknown=x.unknownEligibility;
-      const kpis=preachTiles([['Classes held / planned',x.held+' / '+x.planned],['Students reached',x.uniqueReached],['Attendance',preachRate(x)],['Follow-ups due',x.followupsDue??'–']]);
+      const x=data.batch;
+      const kpis=preachTiles([
+        ['Classes held',x.held+'/'+x.planned,x.planned?Math.round(100*x.held/x.planned)+'% of planned':'in period','📖'],
+        ['Reached',x.uniqueReached,'unique devotees','👥'],
+        ['Attendance',preachRate(x),x.provisional?'provisional':'overall rate','📈'],
+        ['Follow-ups',x.followupsDue??0,'due in period','📞']
+      ]);
       const breakdown=x.perBatch?.length?'<section class="p-report-card"><h3>Results by batch</h3>'+
         preachTable(['Batch','Held / planned','Students reached','Attendance %'],x.perBatch.map(b=>[b.name,b.held+' / '+b.planned,b.uniqueReached,preachRate(b)]))+
-        '<div style="margin-top:8px">'+preachBars(x.perBatch.map(b=>[b.name,b]))+'</div>'+
-        '<p class="p-report-note">Overall students reached counts each person once across batches.</p></section>':'';
-      const actionsBox='<div class="p-report-actions-box"><h4>Next-month focus</h4><ul><li>Follow up with members under 50% attendance ('+(data.students?.filter(s=>s.rate!=null&&s.rate<50).length||0)+' students).</li><li>Ensure all held classes have complete attendance marks'+(x.unmarked?' ('+x.unmarked+' unmarked remaining).':'.')+'</li><li>Confirm upcoming month schedule and speakers in Monthly Schedule.</li></ul></div>';
+        '<div style="margin-top:8px">'+preachBars(x.perBatch.map(b=>[b.name,b]))+'</div></section>':'';
       return kpis+breakdown+'<div class="p-report-charts"><section class="p-report-card"><h3>Attendance by class</h3>'+
         preachBars(x.activities.filter(a=>a.attendance).map(a=>[fmtD(a.date),a.attendance]))+
         '</section><section class="p-report-card"><h3>Attendance breakdown</h3>'+preachStatusPie(x)+
-        '<p class="p-report-note">On time and Late both count as attended.'+(unknown?' '+unknown+' unverified enrolment places are excluded.':'')+
-        (x.provisional?' * Provisional.':'')+'</p></section></div>'+
+        '</section></div>'+
         '<section class="p-report-card p-report-activities"><h3>Classes &amp; programs organized</h3>'+
         (x.activities.length?preachTable(['Date',...(x.perBatch?['Batch']:[]),'Topic / program','Type','Speaker / lead','Turnout','Rate %'],
           x.activities.map(a=>[fmtD(a.date),...(x.perBatch?[a.batchName]:[]),a.title||'Class',a.type||'Class',a.facilitator||'–',a.turnout==null?'–':a.attendance?a.turnout+' / '+a.attendance.eligible:a.turnout,a.attendance?preachRate(a.attendance):'–'])):
-        '<p class="p-report-note">No completed classes or programs recorded.</p>')+'</section>'+(x.perBatch?'':actionsBox);
+        '<p class="p-report-note">No completed classes or programs recorded.</p>')+'</section>';
     }
 
     function viewNewPreachingReports(){
