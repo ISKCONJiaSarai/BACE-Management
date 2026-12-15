@@ -41940,16 +41940,16 @@ label {
 
 
     function viewBatch(id){
+      if(!batchLoaded){
+        if(!batchRead&&!APP._booting)void loadBatchesFromBackend();
+        return batchError?emptyState('Could not load batch','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'';
+      }
       const b=batch(id);if(!b?.access?.view)return emptyState('Batch unavailable','This batch is restricted to assigned preaching staff.','<a class="btn" href="#/preaching">Back to Preaching</a>');
       APP.crumbLeaf=b.name;
       const tab=APP.tab.batchView==='attendance'?'attendance':'overview';
       const tabs='<div class="dev-segmented-tabs preach-actions" aria-label="Batch views">'+[['overview','Overview'],['attendance','Attendance']].map(([key,label])=>'<button class="'+(tab===key?'on':'')+'" aria-pressed="'+(tab===key)+'" data-act="tab" data-k="batchView" data-v="'+key+'">'+label+'</button>').join('')+'</div>';
       const data=preachAttendance.get(b.id);
       if(!data&&!APP._booting)void loadPreachAttendance(b.id);
-      const next=preachNext(b.id);
-      const nextText=next?fmtD(next.date)+((next.time||next.start)?' · '+(next.time||next.start):'')+(preachSessionSpeaker(next)?' · '+preachSessionSpeaker(next):''):'No upcoming class scheduled';
-      const scheduleBtn=!next&&canManageMonthlySchedule()?'<button type="button" class="btn pri" data-act="open-monthly-schedule">'+ic('cal')+'Schedule class</button>':'';
-      const hero='<div class="bace-batch-hero"><div class="bace-batch-hero-meta"><small>Next class</small><strong>'+esc(nextText)+'</strong></div>'+scheduleBtn+'</div>';
       const stats=data?.ready?computePreachReport(b.id,iso(TODAY).slice(0,7))?.batch:null;
       const monthLabel=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric'}).format(TODAY);
       const summary=[['Classes held',stats?.held??'–','green'],['Recent turnout',stats?.rate==null?'–':stats.rate+'%','amber'],['Open follow-ups',stats?.followupsDue??'–','indigo']];
@@ -41970,7 +41970,7 @@ label {
         (classes.length?'<ul>'+classes.map(a=>'<li><time datetime="'+esc(a.date)+'">'+esc(fmtD(a.date).slice(0,-3))+((a.time||a.start)?'<small>'+esc(a.time||a.start)+'</small>':'')+'</time><span><strong>'+esc(preachSessionTitle(a,b))+'</strong>'+
           (preachSessionSpeaker(a)?'<small>'+esc(preachSessionSpeaker(a))+'</small>':'')+'</span></li>').join('')+'</ul>':'<p class="tiny">No classes scheduled this month.</p>')+'</section>';
       const body=tab==='attendance'?preachMembersPanel(b.id):statsBlock+teamBlock+schedule;
-      return head('BACE Preaching · Level '+b.level,b.name,'','','lg-page-head batch-page-head')+'<div class="bace-batch-shell" data-level="'+esc(String(b.level||1))+'">'+hero+tabs+body+'</div>';
+      return head('BACE Preaching · Level '+b.level,b.name,'','','lg-page-head batch-page-head')+'<div class="bace-batch-shell" data-level="'+esc(String(b.level||1))+'">'+tabs+body+'</div>';
     }
 
     /* ---------------- contacts & pipeline ---------------- */
@@ -42269,7 +42269,7 @@ label {
       const rows=state?.members||[], options=classes.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===cid?'selected':'')+'>'+esc(fmtD(x.date).slice(0,-3)+' · '+(preachSessionSpeaker(x)||preachSessionTitle(x,batch(bid))))+'</option>').join('');
       if(!state?.ready||state.failed)return state?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button>':'<p role="status">Loading members.</p>';
       const filter=preachMemberFilters.get(bid)||{}, current=cid?(filter.status||'all'):'all';
-      const labels=[['all','All'],['Present','Present'],['Absent','Absent'],['Excused','Excused'],['Late','Late'],['unmarked','Unmarked']];
+      const labels=[['all','All'],['Present','Present'],['Absent','Absent'],['Excused','Excused']];
       const toolbar='<div class="bace-roster-tools">'+(cid?'<select aria-label="Class" data-act="preach-class-inline" data-b="'+esc(bid)+'">'+options+'</select>':'<span class="tiny bace-no-class">No class</span>')+
         '<input type="search" aria-label="Search" data-preach-search placeholder="Search" value="'+esc(filter.q||'')+'">'+
         (cid?'<select aria-label="Filter attendance" data-preach-filter>'+labels.map(([k,l])=>'<option value="'+k+'" '+(k===current?'selected':'')+'>'+(k==='all'?'All statuses':l)+'</option>').join('')+'</select>':'<span></span>')+'</div>';
