@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const { Devotee, Attendance } = require('../models');
+router.use('/preaching',require('./batchAttendanceRoutes'));
 
 // Helper to escape regex special characters
 const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

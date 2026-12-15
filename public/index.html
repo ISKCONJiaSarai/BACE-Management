@@ -22344,6 +22344,17 @@
 .app-header .header-mobile-menu,.app-header .header-controls .bace-refresh-control,.app-header .header-controls .bace-header-search{box-sizing:border-box!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;display:grid!important;place-items:center!important;padding:0!important;border-radius:9px!important;background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:var(--sh-1)!important}
 }
 </style>
+<style>
+.preach-home{display:grid;gap:12px}.preach-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.preach-hub-link{justify-self:start;min-height:44px}
+.preach-level{border-inline-start:3px solid var(--level,var(--line));overflow:hidden}.preach-level>summary,.preach-inactive>summary{cursor:pointer;padding:12px 14px;font-weight:700}.preach-inner{padding:0 12px 10px}
+.preach-level[open]>.preach-inner,.preach-report-main{animation:preach-enter .18s ease-out}@keyframes preach-enter{from{opacity:.7;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.preach-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:9px 12px;color:inherit;text-decoration:none;overflow-wrap:anywhere}.preach-row small,.preach-metrics small,.preach-report-grid small{display:block;color:var(--ink-3);margin-top:4px}
+.preach-inactive{margin-top:6px;color:var(--ink-3)}.preach-metrics,.preach-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}.preach-metrics .card,.preach-report-grid .card{padding:12px}.preach-report-main .tbl-wrap{max-width:100%;overflow-x:auto}
+.preach-att-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}.preach-att-row strong{overflow-wrap:anywhere}.preach-att-controls{display:flex;align-items:center;gap:5px}.preach-att-controls button{display:grid;place-items:center;width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important;line-height:1}.preach-att-controls select{min-height:44px;max-width:112px}
+.preach-bars>div{display:grid;grid-template-columns:90px 1fr 45px;gap:8px;margin:6px 0;align-items:center}.preach-bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.preach-bar i{display:block;height:100%;background:#6b51b8}
+@media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
+.bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}</style>
+<script src="/preaching-reports.js"></script>
 </head>
 
 <body>
@@ -22568,13 +22579,7 @@
       return curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'internal_manager'].includes(r)) ||
         isAssignedDeptHead;
     };
-    const ownsBatch = id => {
-      const curRoles = [APP?.user?.role, ...(APP?.user?.roles || [])].filter(Boolean);
-      const uDev = (typeof dv === 'function' && APP?.user?.devotee) ? dv(APP.user.devotee) : null;
-      if (typeof devoteeRoles === 'function' && uDev) curRoles.push(...devoteeRoles(uDev));
-      return curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'preaching_manager'].includes(r)) ||
-        (curRoles.includes('preaching_coord') && APP?.user?.batch === id);
-    };
+    const ownsBatch = id => batch(id)?.access?.edit === true;
     const isTopLeader = () => {
       if (!APP || !APP.user) return false;
       const curEmail = (APP.user.email || '').toLowerCase().trim();
@@ -22686,16 +22691,6 @@
       ['BACE OC', 'Overall coordination office — cross-department follow-through', '🧭', 'ink', 'Administration', 'Weekly'],
       ['Area Leader Office', 'Strategic oversight and community direction', '🪷', 'ink', 'Administration', 'Monthly']
     ];
-    const BATCH_SEED = [
-      ['Gita for Life', 1, 'First-step batch for newcomers from campus outreach', 'Tue', '6:30 pm', 40000, 'b1'],
-      ['Sreshtha', 1, 'Regular weekly class for committed newcomers', 'Thu', '7:00 pm', 50000, 'b2'],
-      ['IITD Faculty & Staff Preaching', 1, 'Study circle for faculty and campus staff', 'Sat', '5:30 pm', 30000, 'b3'],
-      ['Siksharthakam', 1, 'Foundational online course for new people', 'Sun', '8:00 pm', 25000, 'b4'],
-      ['Arjun Sabha', 2, 'Deeper study and sadhana commitment', 'Wed', '6:30 pm', 45000, 'b5'],
-      ['Alumni Preaching', 2, 'Alumni and working professionals group', 'Sat', '8:00 pm', 60000, 'b6'],
-      ['Narad Sabha', 3, 'Preachers in training with service responsibility', 'Mon', '6:00 pm', 55000, 'b7'],
-      ['Gaurvani Sabha', 4, 'Senior sadhakas leading classes and outreach', 'Fri', '6:30 pm', 35000, 'b8']
-    ];
     const STAGES = ['New contact', 'First interaction', 'Interested', 'Follow-up', 'Attending class', 'Regular participant', 'Batch assigned', 'Level 1', 'Level 2', 'Level 3', 'Active devotee'];
     const SOURCES = ['Book distribution', 'Friend referral', 'Campus stall', 'Instagram', 'Class visit', 'Prasadam distribution', 'Festival', 'Hostel outreach', 'Alumni network'];
     const ORGS = ['IIT Delhi', 'DTU', 'NSUT', 'IIIT Delhi', 'Jamia Millia Islamia', 'DU North Campus', 'Amity Noida', 'Working professional', 'IIT Delhi (staff)'];
@@ -22776,13 +22771,7 @@
       // Shared department records load from the server; never infer status from a device cache.
       DB.departments = [];
 
-      /* batches: Official BACE Batches initialized clean */
-      BATCH_SEED.forEach(([name, level, desc, day, time, budget, bid]) => DB.batches.push({
-        id: bid, name, level, desc, day, time, freq: 'Weekly', status: 'Active',
-        coordinator: null, facilitators: [], start: iso(dayOff(-360)),
-        budget: { allocated: 0, spent: 0 }
-      }));
-
+      DB.batches = [];
       /* devotees: Real leadership accounts seeded initially.
          All other devotees are synced live from the server/Google Sheet. */
 
@@ -23547,7 +23536,7 @@
     const activeDepts = () => managementDepartments().filter(d => d.status === 'Active');
     const activeBatches = () => DB.batches.filter(b => b.status === 'Active');
     const deptActs = id => DB.activities.filter(a => a.dept === id);
-    const batchActs = id => DB.activities.filter(a => a.batch === id);
+    const batchActs = id => {const b=batch(id);return DB.activities.filter(a=>a.batch===id||(b?._id&&a.batch===b._id)||(b?.customId&&a.batch===b.customId));};
     const inRange = (d, from, to) => (!from || d >= from) && (!to || d <= to);
     const monthsBack = n => { const o = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(TODAY.getFullYear(), TODAY.getMonth() - i, 1); o.push({ label: MON[d.getMonth()], y: d.getFullYear(), m: d.getMonth() }) } return o };
 
@@ -30553,6 +30542,71 @@
     window.BACE_LOGO_SRC = BACE_LOGO_SRC;
     window.BACE_PRABHUPADA_SRC = BACE_PRABHUPADA_SRC;
 
+
+    // All report exporters use one in-app, full-viewport preview. The iframe keeps
+    // screen styling separate from the report's A4 and @media print styles.
+    function openReportPreview(printDoc) {
+      const existing = document.getElementById('bace-report-preview');
+      if (existing) existing.dispatchEvent(new Event('bace-dispose'));
+
+      const opener = document.activeElement;
+      const dialog = document.createElement('dialog');
+      dialog.id = 'bace-report-preview';
+      dialog.setAttribute('aria-labelledby', 'bace-report-preview-heading');
+      dialog.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;box-sizing:border-box;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border:0;background:#f1f5f9;color:#0f172a;overflow:hidden';
+      dialog.innerHTML = '<div style="display:flex;flex-direction:column;height:100%">' +
+        '<header style="flex:none;background:#0f172a;color:white;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));display:flex;align-items:center;flex-wrap:wrap;gap:8px;font:600 15px system-ui">' +
+        '<span id="bace-report-preview-heading" style="flex:1;min-width:125px">Report preview</span>' +
+        '<button type="button" data-report-print disabled style="min-height:44px;border:0;border-radius:8px;padding:0 12px;font:700 14px system-ui;background:#fff;color:#0f172a">Print / Save as PDF</button>' +
+        '<button type="button" data-report-close autofocus style="min-height:44px;border:1px solid #94a3b8;border-radius:8px;padding:0 10px;font:600 14px system-ui;background:#0f172a;color:#fff">Close</button></header>' +
+        '<p data-report-message role="status" style="margin:0;padding:6px 12px;font:13px system-ui;background:#fff;color:#0f172a">Loading report…</p>' +
+        '<iframe title="Report document" sandbox="allow-same-origin allow-modals" style="display:block;flex:1;min-height:0;width:100%;border:0"></iframe>' +
+        '<div style="height:env(safe-area-inset-bottom,0px);flex:none"></div></div>';
+
+      const frame = dialog.querySelector('iframe');
+      const printButton = dialog.querySelector('[data-report-print]');
+      const message = dialog.querySelector('[data-report-message]');
+      const closeButton = dialog.querySelector('[data-report-close]');
+      const oldOverflow = document.body.style.overflow;
+      function cleanUp() {
+        dialog.remove();
+        document.body.style.overflow = oldOverflow;
+        if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
+      }
+      closeButton.onclick = cleanUp;
+      dialog.addEventListener('cancel', event => { event.preventDefault(); cleanUp(); });
+      dialog.addEventListener('bace-dispose', cleanUp, { once: true });
+      printButton.onclick = () => {
+        message.hidden = false;
+        message.textContent = 'Choose Save as PDF in your print options, if available.';
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch {
+          message.textContent = 'Printing is unavailable here. Open BACE in your regular browser and retry this export.';
+        }
+      };
+      frame.addEventListener('load', () => {
+        if (!frame.contentDocument?.documentElement?.hasAttribute('data-bace-report-preview')) return;
+        printButton.disabled = false;
+        message.hidden = true;
+      });
+
+      const previewScreenStyles = '<style>@media screen {' +
+        'html[data-bace-report-preview]{background:#e2e8f0}' +
+        'html[data-bace-report-preview] body{margin:0 auto;box-shadow:none}' +
+        'html[data-bace-report-preview] .no-print-bar{display:none}' +
+        '@media(max-width:760px){html[data-bace-report-preview] body{width:100%;max-width:100%;min-height:0;padding:12px;overflow-wrap:anywhere}' +
+        'html[data-bace-report-preview] table{display:block;max-width:100%;overflow-x:auto}}' +
+        '}</style>';
+      frame.srcdoc = printDoc
+        .replace('<html>', '<html data-bace-report-preview>')
+        .replace('</head>', previewScreenStyles + '</head>');
+      document.body.appendChild(dialog);
+      document.body.style.overflow = 'hidden';
+      dialog.showModal();
+    }
+
     function getStandardReportHTMLHeader(opts) {
       const isLandscape = !!opts.isLandscape;
       const pageTitle = opts.pageTitle || 'BACE_Report';
@@ -30571,6 +30625,7 @@
 <html>
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${pageTitle}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31585,14 +31640,7 @@ label {
   ${getStandardReportHTMLFooter('Official Morning Sadhana Documentation · Confidential')}
 `;
 
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.open();
-        win.document.write(printDoc);
-        win.document.close();
-      } else {
-        toast('Popup blocker prevented opening the report preview', '⚠️');
-      }
+      openReportPreview(printDoc);
     }
 
 
@@ -31712,14 +31760,7 @@ label {
   ${getStandardReportHTMLFooter('Sadhana & Attendance Growth Document · For Facilitator & Mentor Review')}
 `;
 
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.open();
-        win.document.write(printDoc);
-        win.document.close();
-      } else {
-        toast('Popup blocker prevented opening the growth report preview', '⚠️');
-      }
+      openReportPreview(printDoc);
     }
 
 
@@ -35582,44 +35623,7 @@ label {
   ${getStandardReportHTMLFooter('Official Temple Seva Record · ISKCON BACE Jia Sarai')}
 `;
 
-      let printWin = null;
-      try {
-        printWin = window.open('', '_blank');
-      } catch (e) { }
-
-      if (printWin) {
-        printWin.document.open();
-        printWin.document.write(printDoc);
-        printWin.document.close();
-        printWin.focus();
-        toast('Opening PDF Print Preview for ' + (repPeriod === 'weekly' ? 'Weekly' : 'Monthly') + ' report...', '📄');
-      } else {
-        let iframe = document.getElementById('report-print-iframe');
-        if (!iframe) {
-          iframe = document.createElement('iframe');
-          iframe.id = 'report-print-iframe';
-          iframe.style.position = 'fixed';
-          iframe.style.right = '0';
-          iframe.style.bottom = '0';
-          iframe.style.width = '0';
-          iframe.style.height = '0';
-          iframe.style.border = '0';
-          document.body.appendChild(iframe);
-        }
-        const doc = iframe.contentWindow ? iframe.contentWindow.document : (iframe.contentDocument || null);
-        if (doc) {
-          doc.open();
-          doc.write(printDoc);
-          doc.close();
-          setTimeout(() => {
-            if (iframe.contentWindow && iframe.contentWindow.print) {
-              iframe.contentWindow.focus();
-              iframe.contentWindow.print();
-            }
-          }, 500);
-        }
-        toast('Generating PDF for ' + (repPeriod === 'weekly' ? 'Weekly' : 'Monthly') + ' report...', '📄');
-      }
+      openReportPreview(printDoc);
     }
 
 
@@ -38097,14 +38101,7 @@ label {
   ${getStandardReportHTMLFooter('Official 3-Department Seva Summary Matrix Documentation · Verified by BACE Preaching Ministry')}
 `;
 
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.open();
-        win.document.write(printDoc);
-        win.document.close();
-      } else {
-        toast('Popup blocker prevented opening the PDF preview', '⚠️');
-      }
+      openReportPreview(printDoc);
     }
 
 
@@ -38830,8 +38827,8 @@ label {
           icon: b.level === 'Level 1' ? '🎓' : (b.level === 'Level 2' ? '📖' : '🪷'),
           type: 'Batch Outreach',
           level: b.level || 'Preaching Batch',
-          allocated: (b.budget && b.budget.allocated) || 0,
-          spent: (b.budget && b.budget.spent) || 0
+          allocated: (b.budget && b.budget?.allocated) || 0,
+          spent: (b.budget && b.budget?.spent) || 0
         });
       });
 
@@ -40048,7 +40045,7 @@ label {
       if (!APP.morningData) {
         async function loadContactsFromBackend() {
       try {
-        const res = await fetch('/api/contacts');
+        const res = await scopedPreachFetch('/api/contacts');
         if (!res.ok) return;
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data)) {
@@ -40068,7 +40065,7 @@ label {
     }
 
     function batchAttendancePanel() {
-      const bid = APP.filters.attBatch || (APP.user.batch || DB.batches[0].id);
+      const bid = APP.filters.attBatch || (APP.user.batch || DB.batches[0]?.id);
       const classes = batchActs(bid).filter(a => (a.type === 'Class' || a.type === 'Event')).sort((a, b) => a.date < b.date ? 1 : -1);
       const cid = APP.filters.attClass && classes.some(c => c.id === APP.filters.attClass) ? APP.filters.attClass : (classes[0] || {}).id;
       const cl = act(cid);
@@ -40187,7 +40184,7 @@ label {
     }
 
     function attendanceMatrix() {
-      const bid = APP.filters.attBatch || DB.batches[0].id;
+      const bid = APP.filters.attBatch || DB.batches[0]?.id;
       const classes = batchActs(bid).filter(a => (a.type === 'Class' || a.type === 'Event') && a.status === 'Completed').sort((a, b) => a.date < b.date ? -1 : 1).slice(-6);
       const members = batchMembers(bid);
       const cell = (d, c) => {
@@ -40886,7 +40883,7 @@ label {
     <td data-l="Coordinator"><div class="who">${av(nameOf(b.coordinator))}<b>${esc(nameOf(b.coordinator))}</b></div></td>
     <td data-l="Members">${m.members.length}</td>
     <td data-l="Attendance"><div style="min-width:92px">${prog(m.attendance, m.attendance < 65 ? 'var(--danger)' : 'var(--indigo)')}<span class="tiny">${m.attendance}%</span></div></td>
-    <td data-l="Budget"><span class="tiny">${money(b.budget.spent)} of ${money(b.budget.allocated)} · ${m.util}%</span></td>
+    <td data-l="Budget"><span class="tiny">${money(b.budget?.spent)} of ${money(b.budget?.allocated)} · ${m.util}%</span></td>
     <td data-l="Status">${sbadge(b.status)}</td>
     <td><button class="btn sm" data-act="open-batch" data-id="${b.id}">Open</button></td></tr>`
       }).join('')}</tbody></table>`;
@@ -40938,12 +40935,9 @@ label {
       const [y, m, d] = isoStr.split('-').map(Number);
       return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d).getDay()];
     }
-    function getScheduleCoreBatches() {
-      const wanted = ['narad sabha', 'gita for life', 'arjun sabha', 'gaurvani sabha'];
-      const dayOrder = { mon: 1, monday: 1, tue: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6, sun: 7, sunday: 7 };
-      return (DB.batches || [])
-        .filter(b => wanted.includes(String(b.name || '').trim().toLowerCase()))
-        .sort((a, b) => (dayOrder[String(a.day || '').trim().toLowerCase()] || 9) - (dayOrder[String(b.day || '').trim().toLowerCase()] || 9));
+    function getScheduleCoreBatches(){
+      const order={mon:1,tue:2,wed:3,thu:4,fri:5,sat:6,sun:7};
+      return permittedBatches('edit').sort((a,b)=>(order[String(a.day||'').toLowerCase().slice(0,3)]||9)-(order[String(b.day||'').toLowerCase().slice(0,3)]||9));
     }
     function getBatchAccentColor(b) {
       const nm = String(b?.name || '').trim().toLowerCase();
@@ -40953,11 +40947,7 @@ label {
       if (nm.includes('gaurvani')) return '#DC2626';
       return '#4F46E5';
     }
-    function canManageMonthlySchedule() {
-      const r = APP.user?.role;
-      return can('manage_batches') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord'].includes(r) || (DB.batches || []).some(b => ownsBatch(b.id));
-    }
-
+    function canManageMonthlySchedule(){return getScheduleCoreBatches().length>0;}
     function getScheduleRecords(ym) {
       return [...DB.activities,...scheduleCancelled.values()].filter(a => a.kind==='activity' && a.type==='Class' && a.id.startsWith('ms_'+ym+'_'));
     }
@@ -41504,168 +41494,24 @@ label {
       render();
     }
 
-    function viewPreaching() {
-      const s = STATS();
-      const allBatches = DB.batches || [];
-      // Level definitions
-      const levels = [
-        { key: 'l1', num: 1, label: 'Level 1', sub: 'Foundation', color: '#4F46E5', badge: 'b-indigo' },
-        { key: 'l2', num: 2, label: 'Level 2', sub: 'Development', color: '#059669', badge: 'b-green' },
-        { key: 'l3', num: 3, label: 'Level 3', sub: 'Committed', color: '#D97706', badge: 'b-mustard' },
-        { key: 'l4', num: 4, label: 'Level 4', sub: 'Discipleship', color: '#DC2626', badge: 'b-danger' },
-      ];
-      // Member count per batch
-      function batchMemberCount(bid) {
-        return DB.devotees.filter(d => d.batch === bid || (Array.isArray(d.batches) && d.batches.includes(bid))).length;
+
+    function viewPreaching(){
+      const actions=canManageMonthlySchedule()?'<div class="preach-actions"><button class="btn sm" data-act="open-monthly-schedule">Schedule</button><button class="btn sm" data-act="share-monthly-schedule-photo">Share Schedule</button></div>':'';
+      const title=head('BACE Preaching','Batch Hub','',actions,'lg-page-head has-dash-actions page-head-inline');
+      if(!batchLoaded)return title+(batchError?emptyState('Could not load Preaching','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'<p role="status">Loading batches…</p>');
+      function row(b){
+        const allowed=batchAccess(b.id),next=allowed?preachNext(b.id):null;
+        const detail=allowed?'<small>'+(next?esc(fmtD(next.date)+(next.time?' · '+next.time:'')):'No upcoming class')+' · '+batchMembers(b.id).length+' members</small>':'';
+        const body='<span><strong>'+esc(b.name)+'</strong>'+detail+'</span>';
+        return allowed?'<a class="preach-row" href="#/batch/'+encodeURIComponent(b.id)+'">'+body+'<span aria-hidden="true">›</span></a>':'<div class="preach-row">'+body+'</div>';
       }
-      // Batch tile - sleek, compact, 3 columns strictly preserved on mobile
-      function batchTile(b) {
-        const members = batchMemberCount(b.id);
-        const lvlInfo = levels.find(l => l.num === (b.level || 1)) || levels[0];
-        const coord = b.coordinator ? nameOf(b.coordinator) : (b.incharge ? nameOf(b.incharge) : 'Surya Narayana Das');
-        const sched = b.day ? `${esc(b.day)}${b.time ? ' · ' + esc(b.time) : ''}` : (b.schedule ? esc(b.schedule) : 'Weekly');
-        return `<a href="#/batch/${b.id}" class="card batch-tile-card" style="text-decoration:none;color:inherit;display:block;padding:11px 14px;border-left:3.5px solid ${lvlInfo.color};transition:all .18s ease">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <div style="min-width:0;flex:1">
-          <div style="font-weight:800;font-size:14.5px;font-family:var(--f-head);color:var(--ink);line-height:1.25;min-width:0;white-space:normal;overflow-wrap:anywhere">${esc(b.name)}</div>
-          <div style="font-size:11.5px;color:var(--ink-3);margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere">Coordinator: <span style="color:var(--ink-2);font-weight:600">${esc(coord)}</span></div>
-        </div>
-        <span style="font-size:18px;color:var(--ink-3);opacity:0.65;line-height:1;flex-shrink:0" aria-hidden="true">›</span>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line-2);font-size:11.5px;color:var(--ink-3)">
-        <span>📅 ${sched}</span>
-        <span style="background:var(--paper-2);border:1px solid var(--line-2);color:var(--ink-2);font-weight:700;font-size:11px;padding:2px 8px;border-radius:999px">${members} ${members === 1 ? 'member' : 'members'}</span>
-      </div>
-    </a>`;
-      }
-      return head('📖 BACE Preaching', 'Batch Hub', '',
-        `<div style="display:flex;align-items:center;gap:8px">
-          <button type="button" class="btn sm" data-act="open-monthly-schedule" title="Monthly Schedule">📅 Schedule</button>
-          <button type="button" class="btn pri sm icon-only" data-act="share-monthly-schedule-photo" title="Share Schedule PNG" style="display:inline-flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
-        </div>`, 'lg-page-head has-dash-actions page-head-inline') +
-        `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;padding:0 2px">
-    <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:0.4px;display:flex;align-items:center;gap:6px">
-      <span>📚 Levels & Batches</span>
-      <span class="badge b-indigo" style="font-size:10px;padding:1px 6px">${allBatches.length} total</span>
-    </div>
-  </div>
-  <div class="preach-levels-wrap" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
-    ${levels.map(l => {
-          const lBatches = allBatches.filter(b => Number(b.level || 1) === l.num);
-          const isOpen = !!(APP.preachLevelOpen && APP.preachLevelOpen[l.num]);
-          return `<div class="card preach-level-card ${isOpen ? 'is-open' : ''}" data-level="${l.num}" style="box-shadow:inset 4px 0 0 ${l.color};border-radius:14px;overflow:hidden">
-        <div class="preach-level-header" data-act="toggle-preach-level" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;padding:13px 15px 13px 18px;cursor:pointer;gap:10px">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0">
-            <span style="width:9px;height:9px;border-radius:50%;background:${l.color};flex-shrink:0;box-shadow:0 0 0 3px ${l.color}22"></span>
-            <div style="display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap">
-              <span style="font-weight:800;font-size:15.5px;font-family:var(--f-head);color:var(--ink);letter-spacing:0.01em">${esc(l.label)}</span>
-              <span style="font-size:14.5px;color:var(--ink-2);font-weight:700">· ${esc(l.sub)}</span>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-            <span style="min-width:24px;height:22px;padding:0 7px;border-radius:999px;background:${l.color}18;color:${l.color};font-size:11.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${lBatches.length}</span>
-            <span class="preach-level-arrow">${isOpen ? '▴' : '▾'}</span>
-          </div>
-        </div>
-        <div class="preach-level-body-wrap">
-          <div class="preach-level-body">
-            <div class="preach-level-body-inner">
-              ${lBatches.length ? `
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px">
-                  ${lBatches.map(batchTile).join('')}
-                </div>
-              ` : `
-                <div style="padding:16px;text-align:center;color:var(--ink-3);font-size:12px">No batches in this level yet</div>
-              `}
-            </div>
-          </div>
-        </div>
-      </div>`;
-        }).join('')}
-  </div>
-  ${can('preaching') ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-    <button class="btn sm pri" data-act="go" data-r="#/contacts">🌱 Contacts (${s.contacts || 0})</button>
-    <button class="btn sm" data-act="go" data-r="#/followups">⏰ Follow-ups${(s.fuOverdue || 0) ? ` (${s.fuOverdue} overdue)` : ''}</button>
-  </div>` : ''}`;
-    }
-
-    function renderMentorshipHierarchyTree() {
-      const mentors = (DB.devotees || []).filter(d => (d.role === 'admin' || (d.roles && d.roles.includes('preaching_coord')) || (d.name || '').includes('Surya'))).slice(0, 2);
-      const leadMentor = mentors[0] || { name: 'Surya Narayana Das', phone: '919876543210' };
-      const leadPhone = (leadMentor.phone || '').replace(/[^0-9]/g, '');
-      const leadWa = leadPhone.length === 10 ? '91' + leadPhone : leadPhone;
-
-      const batches = DB.batches || [];
-      const l1Batches = batches.filter(b => (b.level || 1) === 1);
-      const l2Batches = batches.filter(b => b.level === 2);
-      const l3Batches = batches.filter(b => b.level === 3);
-
-      return `
-        <div class="mht-tree" style="display:flex;flex-direction:column;gap:14px">
-          <!-- Root Node: Lead Mentor -->
-          <div style="background:var(--surface);border:1.5px solid rgba(255,122,0,0.3);border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-            <div style="display:flex;align-items:center;gap:10px">
-              <span class="av m" style="background:linear-gradient(135deg,var(--saffron),var(--saffron-2));color:#fff;border-radius:10px">🪷</span>
-              <div>
-                <div style="font-weight:800;font-size:14px;color:var(--ink)">${esc(leadMentor.name)}</div>
-                <div style="font-size:11px;color:var(--accent);font-weight:600">Lead Preaching Mentor · Guide</div>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px">
-              ${leadWa ? `<button class="btn sm" onclick="event.stopPropagation();window.open('https://wa.me/${leadWa}?text=${encodeURIComponent('Hare Krishna Prabhu! 🙏')}','_blank')" style="background:rgba(37,211,102,0.12);color:#25D366;border-color:rgba(37,211,102,0.3);padding:4px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px">${waIcon(13)} WhatsApp</button>` : ''}
-              <span class="badge b-amber" style="font-size:10.5px">${batches.length} Batches</span>
-            </div>
-          </div>
-
-          <!-- Tree Branch Connectors -->
-          <div style="padding-left:18px;border-left:2px dashed rgba(255,122,0,0.35);margin-left:14px;display:flex;flex-direction:column;gap:10px">
-            <!-- Level 3: Advanced Youth Mentors -->
-            <div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-                <span style="font-weight:700;font-size:12.5px;color:var(--indigo);display:flex;align-items:center;gap:6px">
-                  <span>🎓 Level 3 · Senior Guidance</span>
-                  <span class="badge b-indigo" style="font-size:10px">${l3Batches.length} batches</span>
-                </span>
-              </div>
-              <div style="font-size:11.5px;color:var(--ink-2)">
-                ${l3Batches.map(b => `<a href="#/batch/${b.id}" style="display:inline-block;margin:2px 4px 2px 0;background:var(--paper-2);padding:3px 8px;border-radius:6px;border:1px solid var(--line-2)"><b>${esc(b.name)}</b> <span style="color:var(--ink-3)">(${batchMemberCount(b.id)} devotees)</span></a>`).join('') || '<span style="color:var(--ink-3)">No Level 3 batches assigned yet</span>'}
-              </div>
-            </div>
-
-            <!-- Level 2: Batch Facilitators -->
-            <div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-                <span style="font-weight:700;font-size:12.5px;color:var(--green);display:flex;align-items:center;gap:6px">
-                  <span>🤝 Level 2 · Facilitators</span>
-                  <span class="badge b-green" style="font-size:10px">${l2Batches.length} batches</span>
-                </span>
-              </div>
-              <div style="font-size:11.5px;color:var(--ink-2)">
-                ${l2Batches.map(b => `<a href="#/batch/${b.id}" style="display:inline-block;margin:2px 4px 2px 0;background:var(--paper-2);padding:3px 8px;border-radius:6px;border:1px solid var(--line-2)"><b>${esc(b.name)}</b> <span style="color:var(--ink-3)">(${batchMemberCount(b.id)} devotees)</span></a>`).join('') || '<span style="color:var(--ink-3)">No Level 2 batches assigned yet</span>'}
-              </div>
-            </div>
-
-            <!-- Level 1: Foundation Seekers -->
-            <div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-                <span style="font-weight:700;font-size:12.5px;color:var(--saffron);display:flex;align-items:center;gap:6px">
-                  <span>🌱 Level 1 · Foundation Seekers</span>
-                  <span class="badge b-amber" style="font-size:10px">${l1Batches.length} batches</span>
-                </span>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
-                ${l1Batches.map(b => {
-        const mCount = batchMemberCount(b.id);
-        return `<a href="#/batch/${b.id}" class="card" style="padding:6px 10px;border-radius:8px;font-size:11.5px;text-decoration:none;border-left:3px solid var(--saffron);background:var(--paper-2);display:inline-flex;align-items:center;gap:6px">
-                    <span style="font-weight:700;color:var(--ink)">${esc(b.name)}</span>
-                    <span class="badge sm" style="font-size:9.5px;background:var(--saffron-soft);color:var(--saffron)">${mCount} devs</span>
-                  </a>`;
-      }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
+      const levels=['Foundation','Development','Committed','Discipleship'].map((label,i)=>{
+        const n=i+1,active=activeBatches().filter(b=>Number(b.level)===n), inactive=DB.batches.filter(b=>Number(b.level)===n&&b.status==='Inactive');
+        const hidden=inactive.length?'<details class="preach-inactive"><summary>Inactive batches</summary>'+inactive.map(row).join('')+'</details>':batchInactiveLevels.includes(n)?'<p class="tiny preach-inactive">Inactive batches</p>':'';
+        return '<details class="card preach-level" style="--level:'+['#5347ae','#087b63','#a45507','#a53053'][i]+'" open><summary>Level '+n+' · '+label+'</summary><div class="preach-inner">'+active.map(row).join('')+hidden+'</div></details>';
+      }).join('');
+      return title+'<div class="preach-home">'+levels+(permittedBatches('report').length?'<a class="btn sm preach-hub-link" href="#/preaching-reports">Reports Hub</a>':'')+
+        (permittedBatches('edit').length?'<details class="preach-inactive"><summary>More</summary><div class="preach-actions"><a class="btn sm" href="#/contacts">Contacts</a><a class="btn sm" href="#/followups">Follow-ups</a></div></details>':'')+'</div>';
     }
 
     function viewBatches() {
@@ -41719,7 +41565,7 @@ label {
     ${stat('Classes', m.classes.length, 'in the record', { em: '📖', r: '#/classes' })}
     ${stat('Events', events.length, 'upcoming programmes', { em: '✨', r: '#/classes' })}
     ${stat('Follow-ups', m.fus.pending, `${m.fus.overdue} overdue`, { em: '⏰', tint: m.fus.overdue > 0, act: 'go', r: '#/followups' })}
-    ${stat('Budget used', m.util + '%', money(b.budget.spent) + ' of ' + money(b.budget.allocated), { em: '🧾', r: '#/reports' })}</div>
+    ${stat('Budget used', m.util + '%', money(b.budget?.spent) + ' of ' + money(b.budget?.allocated), { em: '🧾', r: '#/reports' })}</div>
    ${teamSection({ incharge: b.incharge, coordinator: b.coordinator, facilitators: facIds, volunteers: (b.volunteers || []), canEdit: ownsBatch(b.id), editAct: 'edit-batch', editId: b.id })}
    <div class="grid g-2-1" style="margin-bottom:15px">
     <div style="display:flex;flex-direction:column;gap:15px">
@@ -41932,12 +41778,12 @@ label {
         </div>
       </div>`, `<span class="badge b-purple" style="font-size:11px">6-Stage Funnel</span>`, 'batch_funnel', false)}
       ${section('🧾 Budget', `<div class="card-b click" data-act="open-budget" data-kind="batch" data-id="${b.id}" style="cursor:pointer" title="Click to update collected budget & expenses">
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span class="muted">Budget Overview</span><b>${pct(b.budget.spent, b.budget.allocated)}% spent</b></div>
-        ${prog(pct(b.budget.spent, b.budget.allocated), pct(b.budget.spent, b.budget.allocated) > 95 ? 'var(--danger)' : 'var(--mustard)')}
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span class="muted">Budget Overview</span><b>${pct(b.budget?.spent, b.budget?.allocated)}% spent</b></div>
+        ${prog(pct(b.budget?.spent, b.budget?.allocated), pct(b.budget?.spent, b.budget?.allocated) > 95 ? 'var(--danger)' : 'var(--mustard)')}
         <div class="grid g3" style="gap:8px;margin-top:10px">
-          <div><div class="tiny">Collected</div><b style="font-family:var(--f-head);font-size:15px;color:var(--green)">${money(b.budget.allocated)}</b></div>
-          <div><div class="tiny">Expenses</div><b style="font-family:var(--f-head);font-size:15px;color:var(--danger)">${money(b.budget.spent)}</b></div>
-          <div><div class="tiny">Remaining</div><b style="font-family:var(--f-head);font-size:15px;color:var(--ink)">${money(b.budget.allocated - b.budget.spent)}</b></div>
+          <div><div class="tiny">Collected</div><b style="font-family:var(--f-head);font-size:15px;color:var(--green)">${money(b.budget?.allocated)}</b></div>
+          <div><div class="tiny">Expenses</div><b style="font-family:var(--f-head);font-size:15px;color:var(--danger)">${money(b.budget?.spent)}</b></div>
+          <div><div class="tiny">Remaining</div><b style="font-family:var(--f-head);font-size:15px;color:var(--ink)">${money(b.budget?.allocated - b.budget?.spent)}</b></div>
         </div>
         <div class="tiny muted" style="margin-top:8px;display:flex;align-items:center;gap:4px">
           ${ic('edit')} Tap anywhere on budget to edit collection & expenses
@@ -42054,188 +41900,24 @@ label {
       render();
     }
 
-    function batchDashboardBodyCompact(b) {
-      if (!b) return emptyState('No batch', 'You are not assigned to a batch yet.', '');
-      const m = batchMetrics(b.id);
-      const batchTab = APP.tab?.batchView || 'overview';
-      const today = batchActs(b.id).filter(a => a.date === iso(TODAY));
-      const nextClass = batchActs(b.id).filter(a => a.type === 'Class' && a.date >= iso(TODAY)).sort((x, y) => x.date < y.date ? -1 : 1)[0];
-      const allBatchEvents = batchActs(b.id).filter(a => a.type === 'Event');
-      const events = allBatchEvents.filter(a => a.date >= iso(TODAY) && a.status !== 'Completed' && a.status !== 'Cancelled').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
-      const facList = (b.facilitators && b.facilitators.length) ? b.facilitators.map(dv).filter(Boolean) : getBatchFacilitators(b.id);
-      const trend = m.perClass.slice(-6).map(p => ({
-        label: fmtD(p.c.date).slice(0, 6), v: p.pctv,
-        tip: `${p.c.name}\n${fmtLong(p.c.date)}\nAttendance: ${p.pctv}%\nPresent: ${p.present}/${p.total}`
-      }));
 
-      const tabsBar = `
-        <div class="dev-segmented-tabs tabs" style="margin-bottom:14px">
-          <button class="${batchTab === 'overview' ? 'on' : ''}" data-act="tab" data-k="batchView" data-v="overview">📋 Overview</button>
-          <button class="${batchTab === 'stats' ? 'on' : ''}" data-act="tab" data-k="batchView" data-v="stats">📊 Stats</button>
-        </div>
-      `;
-
-      if (batchTab === 'stats') {
-        const memberAtts = m.members.map(d => devoteeBatchAttPct(d, b.id));
-        const regCnt = memberAtts.filter(x => x >= 75).length;
-        const modCnt = memberAtts.filter(x => x >= 50 && x < 75).length;
-        const careCnt = memberAtts.filter(x => x < 50).length;
-        const totMem = Math.max(m.members.length, 1);
-        const regPct = Math.round((regCnt / totMem) * 100);
-        const modPct = Math.round((modCnt / totMem) * 100);
-        const carePct = Math.max(0, 100 - regPct - modPct);
-
-        const roundsArr = m.members.map(d => Number(d.sadhana?.rounds ?? 0));
-        const avgRounds = roundsArr.length ? (roundsArr.reduce((s, r) => s + r, 0) / roundsArr.length).toFixed(1) : '0.0';
-        const fuTotal = Math.max(m.fus.total, 1);
-        const fuDonePct = Math.round((m.fus.done / fuTotal) * 100);
-
-        return tabsBar + `
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
-            <div class="card" style="padding:12px 10px;text-align:center">
-              <div style="font-size:20px;font-weight:800;font-family:var(--f-head);color:var(--ink)">${m.members.length}</div>
-              <div style="font-size:11px;color:var(--ink-3);font-weight:600">Members</div>
-            </div>
-            <div class="card" style="padding:12px 10px;text-align:center">
-              <div style="font-size:20px;font-weight:800;font-family:var(--f-head);color:var(--indigo)">${m.attendance}%</div>
-              <div style="font-size:11px;color:var(--ink-3);font-weight:600">Avg Att.</div>
-            </div>
-            <div class="card" style="padding:12px 10px;text-align:center">
-              <div style="font-size:20px;font-weight:800;font-family:var(--f-head);color:var(--teal)">${m.classes.length}</div>
-              <div style="font-size:11px;color:var(--ink-3);font-weight:600">Classes</div>
-            </div>
-          </div>
-
-          ${section('📈 Attendance Trend', `<div class="card-b">
-            ${trend.length ? lineChart(trend, { unit: '%' }) : '<div class="tiny muted" style="text-align:center;padding:18px 0">Record attendance to view trend</div>'}
-            <div style="display:flex;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px solid var(--line-2);font-size:12px">
-              <span>Best: <b style="color:var(--green)">${m.best}%</b></span>
-              <span>Lowest: <b style="color:var(--danger)">${m.low}%</b></span>
-            </div>
-          </div>`)}
-
-          ${section('👥 Member Regularity', `<div class="card-b">
-            <div style="display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--paper-2);margin-bottom:10px">
-              ${regCnt ? `<div style="width:${regPct}%;background:var(--green)"></div>` : ''}
-              ${modCnt ? `<div style="width:${modPct}%;background:var(--amber)"></div>` : ''}
-              ${careCnt ? `<div style="width:${carePct}%;background:var(--danger)"></div>` : ''}
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:11.5px">
-              <div><b style="color:var(--green)">${regCnt}</b> Regular<div class="tiny muted">≥75%</div></div>
-              <div><b style="color:var(--amber)">${modCnt}</b> Moderate<div class="tiny muted">50–74%</div></div>
-              <div><b style="color:var(--danger)">${careCnt}</b> Care<div class="tiny muted">&lt;50%</div></div>
-            </div>
-          </div>`)}
-
-          <div class="grid g2" style="gap:12px;margin-bottom:14px">
-            ${section('⏰ Follow-up Health', `<div class="card-b">
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
-                <span>Completion</span><b>${fuDonePct}%</b>
-              </div>
-              ${prog(fuDonePct, 'var(--green)')}
-              <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:12px">
-                <span>Done: <b>${m.fus.done}</b></span>
-                <span>Pending: <b style="color:var(--amber)">${m.fus.pending}</b></span>
-                <span>Overdue: <b style="color:var(--danger)">${m.fus.overdue}</b></span>
-              </div>
-            </div>`)}
-            ${section('📿 Sadhana & Budget', `<div class="card-b">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                <span style="font-size:12px;color:var(--ink-2)">Avg Chanting</span>
-                <b style="font-size:15px;color:var(--saffron)">${avgRounds} rds/day</b>
-              </div>
-              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
-                <span>Budget Used</span><b>${m.util}%</b>
-              </div>
-              ${prog(m.util, m.util > 95 ? 'var(--danger)' : 'var(--mustard)')}
-            </div>`)}
-          </div>
-        `;
-      }
-
-      const coordName = nameOf(b.coordinator);
-      const classCards = [
-        ...today.map(a => `<div class="li" style="padding:10px 12px;display:flex;align-items:center;gap:10px" data-act="open-activity" data-id="${a.id}">
-          <span class="badge b-indigo">Today</span>
-          <div style="min-width:0;flex:1">
-            <div style="font-weight:700;font-size:13.5px;color:var(--ink)">${esc(a.name)}</div>
-            <div style="font-size:11.5px;color:var(--ink-3)">${a.start || ''}–${a.end || ''} · ${esc(a.location || 'BACE')}</div>
-          </div>
-          ${sbadge(a.status)}
-        </div>`),
-        ...(nextClass && !today.some(t => t.id === nextClass.id) ? [`<div class="li" style="padding:10px 12px;display:flex;align-items:center;gap:10px" data-act="open-activity" data-id="${nextClass.id}">
-          <span class="badge b-grey">Next</span>
-          <div style="min-width:0;flex:1">
-            <div style="font-weight:700;font-size:13.5px;color:var(--ink)">${esc(nextClass.name)}</div>
-            <div style="font-size:11.5px;color:var(--ink-3)">${fmtD(nextClass.date)} · ${esc(nextClass.location || 'BACE')}</div>
-          </div>
-          <span style="font-size:16px;color:var(--ink-3)">›</span>
-        </div>`] : [])
-      ];
-
-      return tabsBar + `
-        <div class="card" style="padding:12px 14px;margin-bottom:12px">
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin-bottom:8px">Team</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <span class="badge b-indigo">👤 ${esc(coordName)}</span>
-            ${facList.map(f => `<span class="badge b-green">🧑‍🏫 ${esc(f.name)}</span>`).join('')}
-          </div>
-        </div>
-
-        ${section('📅 Next Class', classCards.length ? `<div class="list">${classCards.join('')}</div>`
-          : `<div class="card-b" style="text-align:center;color:var(--ink-3);font-size:13px">No upcoming class scheduled</div>`)}
-
-        ${events.length ? section('✨ Upcoming Events', `<div class="list">${events.slice(0, 3).map(ev => `
-          <div class="li" style="padding:10px 12px;display:flex;align-items:center;gap:10px" data-act="open-activity" data-id="${ev.id}">
-            <div style="min-width:0;flex:1">
-              <div style="font-weight:700;font-size:13.5px;color:var(--ink)">${esc(ev.name)}</div>
-              <div style="font-size:11.5px;color:var(--ink-3)">${fmtD(ev.date)} · ${esc(ev.location || '')}</div>
-            </div>
-            <span style="font-size:16px;color:var(--ink-3)">›</span>
-          </div>`).join('')}</div>`) : ''}
-
-        <div class="grid g2" style="gap:12px;margin-bottom:12px">
-          <a href="#/followups" class="card" style="padding:12px 14px;text-decoration:none;color:inherit;display:block">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-              <span style="font-weight:700;font-size:13.5px;color:var(--ink)">⏰ Follow-ups</span>
-              <span style="font-size:14px;color:var(--ink-3)">→</span>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <span class="badge b-amber">${m.fus.pending} Pending</span>
-              ${m.fus.overdue ? `<span class="badge b-danger">${m.fus.overdue} Overdue</span>` : `<span class="badge b-green">0 Overdue</span>`}
-            </div>
-          </a>
-
-          <div class="card ${ownsBatch(b.id) ? 'click' : ''}" ${ownsBatch(b.id) ? `data-act="open-budget" data-kind="batch" data-id="${b.id}"` : ''} style="padding:12px 14px">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-              <span style="font-weight:700;font-size:13.5px;color:var(--ink)">🧾 Budget</span>
-              <b style="font-size:12px;color:var(--ink-2)">${m.util}%</b>
-            </div>
-            ${prog(m.util, m.util > 95 ? 'var(--danger)' : 'var(--mustard)')}
-            <div style="display:flex;justify-content:space-between;margin-top:7px;font-size:11.5px;color:var(--ink-3)">
-              <span>Col: <b style="color:var(--green)">${money(b.budget.allocated)}</b></span>
-              <span>Exp: <b style="color:var(--danger)">${money(b.budget.spent)}</b></span>
-            </div>
-          </div>
-        </div>
-
-        <button type="button" class="btn" data-act="open-batch-reports-dual" data-id="${b.id}" style="width:100%;justify-content:space-between;padding:12px 16px;border-radius:12px;font-weight:700">
-          <span>📑 Reports (Students &amp; Batch)</span>
-          <span>→</span>
-        </button>
-      `;
-    }
-    function viewBatch(id) {
-      const b = batch(id); if (!b) return emptyState('Batch not found', '', '<a class="btn" href="#/batches">Back to batches</a>');
-      APP.crumbLeaf = b.name;
-      const m = batchMetrics(b.id);
-      const sched = `${b.day || 'Weekly'}${b.time ? ' · ' + b.time : ''} · ${nameOf(b.coordinator)}`;
-      const actions = `<div style="display:flex;align-items:center;gap:8px">
-        ${ownsBatch(b.id) ? `<button type="button" class="btn pri sm icon-only" data-act="go-batch-attendance" data-b="${b.id}" title="Attendance" aria-label="Attendance">✅</button>` : ''}
-        <button type="button" class="btn sm" data-act="batch-dir-filter" data-id="${b.id}" title="Members" aria-label="Members" style="display:inline-flex;align-items:center;gap:5px"><span>👥</span><span>${m.members.length}</span></button>
-      </div>`;
-      return head('📖 Level ' + (b.level || 1), b.name, sched, actions, 'lg-page-head batch-page-head has-dash-actions page-head-inline') +
-        batchDashboardBodyCompact(b);
+    function viewBatch(id){
+      const b=batch(id);if(!b?.access?.view)return emptyState('Batch unavailable','This batch is restricted to assigned preaching staff.','<a class="btn" href="#/preaching">Back to Preaching</a>');
+      APP.crumbLeaf=b.name;
+      const next=preachNext(b.id), editing=b.access.edit===true, members=preachAttendance.get(b.id)?.members||[], tab=APP.tab.batchView==='members'?'members':'overview';
+      const act=editing?(next?'<button class="btn pri" data-act="go-batch-attendance" data-b="'+esc(b.id)+'" data-ref="'+esc(next.id)+'">Mark attendance</button>':'<button class="btn pri" data-act="open-schedule" data-batch="'+esc(b.id)+'" data-type="Class">Schedule class</button>'):'';
+      const tabs='<div class="dev-segmented-tabs preach-actions"><button class="'+(tab==='overview'?'on':'')+'" data-act="tab" data-k="batchView" data-v="overview">Overview</button>'+
+        (editing?'<button data-act="go-batch-attendance" data-b="'+esc(b.id)+'">Attendance</button>':'')+'<button class="'+(tab==='members'?'on':'')+'" data-act="tab" data-k="batchView" data-v="members">Members</button></div>';
+      const data=preachAttendance.get(b.id);
+      if(!data&&!APP._booting)void loadPreachAttendance(b.id);
+      const stats=data?.ready?computePreachReport(b.id,iso(TODAY).slice(0,7))?.batch:null;
+      const tiles=preachTiles([['Classes held',stats?.held??'—'],['Turnout',stats?.rate==null?'—':stats.rate+'%'+(stats.provisional?' provisional':'')],['Follow-ups due',stats?.followupsDue??'—']]);
+      const events=batchActs(b.id).filter(a=>a.type==='Event'&&a.date>=iso(TODAY)&&a.status!=='Cancelled');
+      const more='<details class="preach-inactive"><summary>More</summary><p>Facilitators: '+(getBatchFacilitators(b.id).map(d=>esc(d.name)).join(', ')||'Not assigned')+'</p>'+
+        (b.access.configure?'<button class="btn sm" data-act="edit-batch" data-id="'+esc(b.id)+'">Batch settings</button>':'')+'</details>';
+      const people=members.length?'<div class="card">'+members.map(d=>'<div class="preach-row">'+esc(d.name)+'</div>').join('')+'</div>' : (data?.ready?'<p>No members recorded.</p>':'<p role="status">Loading members…</p>');
+      return head('BACE Preaching · Level '+b.level,b.name,next?'Next class · '+fmtD(next.date)+(next.time?' · '+next.time:''):'No upcoming class scheduled',act,'lg-page-head batch-page-head')+tabs+
+        (tab==='members'?people:tiles+(events.length?section('Upcoming events','<div class="list">'+events.map(e=>'<button class="li" data-act="open-activity" data-id="'+esc(e.id)+'">'+esc(e.name)+' · '+esc(fmtD(e.date))+'</button>').join('')+'</div>'):'')+more);
     }
 
     /* ---------------- contacts & pipeline ---------------- */
@@ -42413,12 +42095,145 @@ label {
           empty: emptyState('Nothing here', 'No classes or events match this filter.', '<button class="btn" data-act="open-schedule" data-type="Event" style="margin-right:6px">✨ Create event / camp</button><button class="btn pri" data-act="open-schedule" data-type="Class">Schedule class</button>')
         })}`;
     }
-    function viewBatchAttendance() {
-      const bid = APP.filters.attBatch || (APP.user.batch || DB.batches[0].id);
-      return head('✅ BACE Preaching', 'Batch attendance', 'Tap once per devotee, then save. That is the whole workflow.',
-        `<button class="btn" data-act="open-schedule" data-batch="${bid}" data-type="Event" style="margin-right:6px">✨ Create event / camp</button><button class="btn pri" data-act="open-schedule" data-batch="${bid}" data-type="Class">${ic('plus')}Schedule class</button>`) +
-        batchAttendancePanel() + `<div style="height:15px"></div>` + attendanceMatrix();
+
+    const preachAttendance=new Map();
+    const preachAttURL=id=>'/api/attendance/preaching/'+encodeURIComponent(id);
+    function loadPreachAttendance(id,force=false){
+      if(!batchAccess(id))return;
+      const token=batchToken();if(!token)return;
+      const old=preachAttendance.get(id);if(old?.loading||old?.saving||(!force&&old))return;
+      const state=old||{sessions:[],draft:new Map()};state.loading=true;state.failed=false;preachAttendance.set(id,state);
+      void (async()=>{
+        try{
+          const res=await fetch(preachAttURL(id),{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+          const out=await res.json();
+          if(token!==batchToken()||preachAttendance.get(id)!==state)return;
+          if(!res.ok||!out.success||!Array.isArray(out.sessions))throw Error('Attendance unavailable');
+          if(state.draft.size){state.outdated=out.sessions.some(x=>x.sessionId===state.draftSession&&x.revision!==state.draftRevision);}
+          state.sessions=out.sessions;state.members=Array.isArray(out.members)?out.members:[];state.ready=true;
+        }catch{state.failed=true;}
+        finally{state.loading=false;if(preachAttendance.get(id)===state&&!APP.modal&&/^#\/(batch|batch-attendance|preaching-reports)\b/.test(APP.route))render();}
+      })();
     }
+
+    function preachLegacyCount(bid,state){
+      if(!batchAccess(bid,'edit')||!state?.ready)return 0;
+      const ids=new Set(preachSessions(bid).map(a=>a.id));
+      const people=new Set((state.members||[]).map(d=>d.id));
+      const known=new Set(state.sessions.flatMap(s=>(s.marks||[]).map(m=>s.sessionId+'|'+m.devotee)));
+      try{
+        const old=JSON.parse(localStorage.getItem('bace_attendance_store')||'[]');
+        if(!Array.isArray(old))return 0;
+        const unique=new Set();
+        for(const row of old){
+          if(ids.has(row?.ref)&&people.has(row.devotee)&&['Present','Absent','Late','Excused','On Time'].includes(row.status)&&!known.has(row.ref+'|'+row.devotee))unique.add(row.ref+'|'+row.devotee);
+        }
+        return unique.size;
+      }catch{return 0;}
+    }
+    const preachSessions=id=>batchActs(id).filter(a=>['Class','Event'].includes(a.type)&&!['Cancelled','Missed'].includes(a.status)).sort((a,b)=>b.date.localeCompare(a.date));
+    function viewBatchAttendance(){
+      const allowed=permittedBatches('edit');
+      const bid=allowed.find(b=>b.id===APP.filters.attBatch)?.id||allowed[0]?.id;
+      if(!bid)return emptyState('Attendance unavailable','Only assigned preaching staff can mark attendance.','<a class="btn" href="#/preaching">Back to Preaching</a>');
+      APP.filters.attBatch=bid;
+      const state=preachAttendance.get(bid);if(!state)loadPreachAttendance(bid);
+      const all=preachSessions(bid),cid=all.find(x=>x.id===APP.filters.attClass)?.id||all[0]?.id, rows=state?.members||[];
+      const options=(items,k)=>items.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===k?'selected':'')+'>'+esc(x.name+(x.date?' · '+fmtD(x.date):''))+'</option>').join('');
+      const toolbar='<div class="toolbar preach-actions"><label>Batch <select data-act="att-batch">'+options(allowed,bid)+'</select></label>'+
+        (cid?'<label>Session <select data-act="att-class">'+options(all,cid)+'</select></label>':'')+'</div>';
+      const heading=head('BACE Preaching',batch(bid).name+' · Attendance','','<a class="btn sm" href="#/batch/'+encodeURIComponent(bid)+'">Back to batch</a>')+toolbar;
+      if(!cid)return heading+emptyState('No class scheduled','','<button class="btn pri" data-act="open-schedule" data-batch="'+esc(bid)+'" data-type="Class">Schedule class</button>');
+      if(!state?.ready||state.failed)return heading+(state?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading attendance</button>':'<p role="status">Loading attendance…</p>');
+      const saved=state.sessions.find(x=>x.sessionId===cid);
+      const marks=new Map((saved?.marks||[]).map(x=>[x.devotee,x.status]));
+      const st=(d)=>state.draftSession===cid&&state.draft.has(d.id)?state.draft.get(d.id):marks.get(d.id)||marks.get(d._id)||'';
+      const list=rows.map(d=>'<div class="preach-att-row"><strong>'+esc(d.name)+'</strong><div class="preach-att-controls"><button class="btn sm '+(st(d)==='Present'?'pri':'')+'" aria-label="Mark '+esc(d.name)+' present" aria-pressed="'+(st(d)==='Present')+'" data-act="preach-att-present" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" data-d="'+esc(d.id)+'">✓</button><select aria-label="Attendance for '+esc(d.name)+'" data-act="preach-att-select" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" data-d="'+esc(d.id)+'">'+['','Present','Late','Excused','Absent'].map(x=>'<option value="'+x+'" '+(st(d)===x?'selected':'')+'>'+(x||'Not marked')+'</option>').join('')+'</select></div></div>').join('');
+      const pending=state.draftSession===cid&&state.draft.size;
+      const recovery=preachLegacyCount(bid,state);
+      return heading+(recovery?'<p role="status" class="tiny">'+recovery+' older attendance mark'+(recovery===1?' is':'s are')+' saved only in this browser for known sessions. Kept unchanged; not included in shared totals.</p>':'')+(state.outdated?'<p role="alert">Attendance changed on another device. Review the latest marks before saving.</p><button class="btn sm" data-act="preach-att-discard" data-id="'+esc(bid)+'">Discard my draft</button>':(state.draft.size&&state.draftSession!==cid?'<p>Another session has unsaved marks. Return there to save them.</p>':''))+
+        '<div class="card">'+(list||'<p class="preach-row">No members recorded.</p>')+'</div><div class="preach-actions"><button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!pending||state.saving||state.outdated?'disabled':'')+'>'+(state.saving?'Saving…':pending?'Save attendance':'No unsaved marks')+'</button></div>';
+    }
+    function stagePreachAttendance(t,value){
+      const {b,ref,d}=t.dataset,state=preachAttendance.get(b);
+      if(!batchAccess(b,'edit')||!state?.ready||state.saving||state.outdated||!preachSessions(b).some(x=>x.id===ref)||!state.members.some(x=>x.id===d))return;
+      if(state.draft.size&&state.draftSession!==ref){toast('Save your other session first.');return;}
+      if(!state.draft.size){state.draftSession=ref;state.draftRevision=state.sessions.find(x=>x.sessionId===ref)?.revision||0;}
+      state.draft.set(d,value);const scroll=window.scrollY;render();window.scrollTo(0,scroll);
+    }
+    async function savePreachAttendance(bid,ref){
+      const s=preachAttendance.get(bid),token=batchToken();
+      if(!token||!batchAccess(bid,'edit')||!s?.ready||s.saving||s.outdated||s.draftSession!==ref||!s.draft.size)return;
+      s.saving=true;render();
+      try{
+        const res=await fetch(preachAttURL(bid)+'/'+encodeURIComponent(ref),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({revision:s.draftRevision,marks:[...s.draft].map(([devotee,status])=>({devotee,status}))}),signal:AbortSignal.timeout(15000)});
+        const out=await res.json();if(token!==batchToken()||preachAttendance.get(bid)!==s)return;
+        if(res.status===409)s.outdated=true;
+        if(!res.ok||!out.success||!out.session)throw Error(out.message||out.error||'Attendance save not confirmed.');
+        s.sessions=s.sessions.filter(x=>x.sessionId!==ref).concat(out.session);s.draft.clear();toast('Attendance saved.');
+      }catch(e){if(token===batchToken())toast(e.message||'Attendance save not confirmed.');}
+      finally{s.saving=false;if(preachAttendance.get(bid)===s)render();}
+    }
+
+    function preachTiles(rows){return '<div class="preach-metrics">'+rows.map(([k,v])=>'<div class="card"><strong>'+esc(String(v))+'</strong><small>'+esc(k)+'</small></div>').join('')+'</div>';}
+    function computePreachReport(id,month){
+      const api=window.BACEPreachingReports,state=preachAttendance.get(id),b=batch(id);
+      if(!api||!b?.access?.report||!state?.ready||state.failed||!/^\d{4}-\d{2}$/.test(month))return null;
+      const [y,m]=month.split('-').map(Number),last=new Date(y,m,0).getDate();
+      if(m<1||m>12)return null;
+      const roster=Array.isArray(state.members)?state.members:batchMembers(id);
+      const members=roster.map(d=>({...d,membershipPeriods:d.membershipPeriods||api.membershipPeriods(d,b)}));
+      const sessions=batchActs(id).map(a=>({...a,facilitatorName:a.speaker||a.responsible||nameOf(a.facilitator||a.owner)}));
+      const attendance=state.sessions.flatMap(s=>(s.marks||[]).map(x=>({...x,ref:s.sessionId})));
+      const followups=DB.followups.filter(f=>f.batch===id);
+      return api.build({sessions,members,attendance,followups,from:month+'-01',to:month+'-'+last,today:iso(TODAY)});
+    }
+    function preachTable(headers,rows){
+      return '<div class="tbl-wrap"><table class="tbl"><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+
+        rows.map(row=>'<tr>'+row.map((x,i)=>'<td data-l="'+esc(headers[i])+'">'+esc(String(x??'—'))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+    }
+    const preachRate=x=>x.rate==null?'—':x.rate+'%'+(x.provisional?' provisional':'');
+    function preachBars(points){
+      return '<div class="preach-bars">'+points.map(([name,value])=>'<div><span>'+esc(name)+'</span><div class="preach-bar"><i style="width:'+Math.min(100,Math.max(0,Number(value)||0))+'%"></i></div><strong>'+(value==null?'—':Math.round(value)+'%')+'</strong></div>').join('')+'</div>';
+    }
+    function preachReportBody(data,tab,print=false){
+      if(tab==='students'){
+        if(!data.students.length)return '<p>No students recorded for this report.</p>';
+        const table=preachTable(['Student','Present / eligible','Attendance','Unmarked'],data.students.map(x=>[x.name,x.present+' / '+x.eligible,preachRate(x),x.unmarked]));
+        return table+data.students.map(x=>{
+          const detail=preachBars(x.trend.map(v=>[v.month,v.rate]))+(x.sessions.length?preachTable(['Date','Class','Mark'],x.sessions.map(v=>[v.date,v.title,v.status])):'<p>No eligible sessions recorded.</p>');
+          return print?'<section class="preach-print-student"><h3>'+esc(x.name)+'</h3>'+detail+'</section>':
+            '<details class="card preach-level"><summary>'+esc(x.name)+'</summary><div class="preach-inner">'+detail+'</div></details>';
+        }).join('');
+      }
+      const x=data.batch;
+      return preachTiles([['Held / planned',x.held+' / '+x.planned],['Students reached',x.uniqueReached],['Attendance',preachRate(x)],['Follow-ups due',x.followupsDue??'—']])+
+        '<p>Present '+x.present+' / '+x.eligible+' eligible places · '+x.unmarked+' unmarked'+(x.unknownEligibility?' · '+x.unknownEligibility+' with unverified membership dates':'')+'</p>'+
+        '<h3>Weekly turnout</h3>'+preachBars(x.weekly.map(w=>['Week of '+w.date,w.rate]))+
+        '<h3>Activities held</h3>'+(x.activities.length?preachTable(['Date','Topic','Type','Facilitator','Turnout'],x.activities.map(a=>[a.date,a.title,a.type,a.facilitator,a.turnout])):'<p>No completed activities recorded.</p>')+
+        '<h3>Next steps</h3><ul>'+(x.unmarked?'<li>Finish outstanding attendance marks.</li>':'')+(x.followupsDue?'<li>Review due follow-ups.</li>':'')+(x.held<x.planned?'<li>Review planned classes not confirmed as held.</li>':'')+'</ul>';
+    }
+    function viewNewPreachingReports(){
+      const options=permittedBatches('report'),heading=head('BACE Preaching','Reports Hub','','<a class="btn sm" href="#/preaching">Back to Preaching</a>');
+      if(!options.length)return heading+emptyState('Reports unavailable','Reports are scoped to your assigned batches.','');
+      const state=APP.newPreachReport||{id:'',month:iso(TODAY).slice(0,7),tab:'students'};
+      if(!options.some(x=>x.id===state.id))return heading+'<div class="preach-report-grid">'+options.map(b=>'<button class="card" data-act="new-preach-open" data-id="'+esc(b.id)+'"><strong>'+esc(b.name)+'</strong><small>Level '+b.level+'</small></button>').join('')+'</div>';
+      const id=state.id,cache=preachAttendance.get(id);if(!cache)loadPreachAttendance(id);
+      const data=computePreachReport(id,state.month);
+      const tools='<div class="preach-actions"><button class="btn sm" data-act="new-preach-back">Change batch</button><label>Month <input type="month" data-act="new-preach-month" value="'+esc(state.month)+'"></label></div>'+
+        '<div class="dev-segmented-tabs preach-actions"><button class="'+(state.tab==='students'?'on':'')+'" data-act="new-preach-tab" data-v="students">Student Report</button><button class="'+(state.tab==='batch'?'on':'')+'" data-act="new-preach-tab" data-v="batch">Batch Report</button></div>';
+      return heading+'<div class="preach-report-main"><h2>'+esc(batch(id).name)+'</h2>'+tools+(data?'<button class="btn pri sm" data-act="new-preach-pdf">PDF preview</button>'+preachReportBody(data,state.tab):
+        cache?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(id)+'">Retry loading reports</button>':'<p role="status">Loading report data…</p>')+'</div>';
+    }
+    function previewNewPreachingReport(){
+      const s=APP.newPreachReport,b=s&&batch(s.id),data=s&&computePreachReport(s.id,s.month);
+      if(!b?.access?.report||!data)return;
+      const title=b.name+' · '+(s.tab==='students'?'Student Report':'Batch Report');
+      openReportPreview(getStandardReportHTMLHeader({pageTitle:esc(title),previewTitle:esc(title),reportTitle:esc(title),kicker:'ISKCON BACE JIA SARAI',durationStr:esc(s.month),extraStyles:PREACH_PRINT_CSS})+
+        preachReportBody(data,s.tab,true)+getStandardReportHTMLFooter('ISKCON BACE Jia Sarai · For authorized review'));
+    }
+    const PREACH_PRINT_CSS='.preach-metrics{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.preach-metrics small{display:block}.preach-bars>div{display:grid;grid-template-columns:84px 1fr 42px;gap:8px;margin:4px 0}.preach-bar{height:8px;background:#eee;border-radius:4px}.preach-bar i{display:block;height:100%;background:#6b51b8}.preach-print-student{break-inside:avoid;margin:12px 0}';
+
     /* =========================================================================
        📈 BACE PREACHING REPORTS & LIVE BATCH ANALYTICS ENGINE
        ========================================================================= */
@@ -42602,72 +42417,68 @@ label {
       })();
     }
 
-    function saveBatchesToStorage(bToSync) {
-      try {
-        const data = (DB.batches || []).map(b => ({
-          id: b.id, _id: b._id, name: b.name, level: b.level, desc: b.desc, freq: b.freq,
-          day: b.day, time: b.time, start: b.start, status: b.status,
-          incharge: b.incharge, coordinator: b.coordinator,
-          facilitators: b.facilitators || [], volunteers: b.volunteers || [],
-          budget: b.budget
-        }));
-        localStorage.setItem('bace_batches_store', JSON.stringify(data));
-      } catch (e) { console.warn('saveBatchesToStorage error:', e) }
-      if (bToSync) {
-        const targetId = bToSync._id || bToSync.id || bToSync.customId || bToSync.name;
-        fetch('/api/batches/' + encodeURIComponent(targetId), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bToSync)
-        }).then(r => {
-          if (r.status === 404) {
-            return fetch('/api/batches', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(bToSync)
-            });
-          }
-        }).catch(() => {});
-      }
-    }
-    async function loadBatchesFromBackend() {
-      try {
-        const res = await fetch('/api/batches');
-        if (!res.ok) return;
-        const json = await res.json();
-        if (json && json.success && Array.isArray(json.batches) && json.batches.length > 0) {
-          DB.batches = json.batches.map(b => ({
-            ...b,
-            id: b.customId || b._id || b.id
-          }));
-          saveBatchesToStorage();
-          if (typeof render === 'function') render();
-        }
-      } catch (e) { }
-    }
 
-    function loadBatchesFromStorage() {
-      try {
-        const raw = localStorage.getItem('bace_batches_store');
-        if (!raw) return;
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          list.forEach(saved => {
-            const b = (DB.batches || []).find(x => x.id === saved.id);
-            if (b) {
-              Object.assign(b, saved);
-            } else {
-              DB.batches.push(saved);
-            }
-          });
-        }
-        (DB.batches || []).forEach(b => {
-          if (Array.isArray(b.facilitators)) {
-            b.facilitators = b.facilitators.filter(f => f !== 'd1');
-          }
-        });
-      } catch (e) { console.warn('loadBatchesFromStorage error:', e) }
+    let batchSession=null,batchRead=null,batchLoaded=false,batchError=false,batchWrite=false,batchInactiveLevels=[];
+    const batchToken=()=>APP.user?localStorage.getItem('bace_token'):null;
+    function alignBatchSession(){
+      const token=batchToken();
+      if(batchSession!==token){
+        batchSession=token;batchLoaded=false;batchRead=null;batchError=false;batchInactiveLevels=[];DB.batches=[];
+        APP.newPreachReport=null;preachAttendance.clear();localStorage.removeItem('bace_batches_store');
+      }
+      return token;
     }
+    const scopedPreachFetch=(url,options={})=>{const h=new Headers(options.headers||{}),t=localStorage.getItem('bace_token');if(t)h.set('Authorization','Bearer '+t);return fetch(url,{...options,headers:h});};
+    async function loadBatchesFromBackend(quiet=false){
+      const token=alignBatchSession();if(!token)return;
+      if(batchRead)return batchRead;
+      const job=(async()=>{
+        try{
+          const res=await fetch('/api/batches',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+          const data=await res.json();
+          if(token!==batchToken()||token!==batchSession)return;
+          if(!res.ok||!data.success||!Array.isArray(data.batches))throw Error('Batch list unavailable');
+          const rows=data.batches.map(b=>({...b,id:b.customId||b.id||b._id}));
+          const levels=(data.inactiveLevels||[]).map(Number);
+          const changed=batchError||!batchLoaded||JSON.stringify([rows,levels])!==JSON.stringify([DB.batches,batchInactiveLevels]);
+          DB.batches=rows;batchInactiveLevels=levels;batchLoaded=true;batchError=false;
+          for(const id of preachAttendance.keys())if(!batchAccess(id))preachAttendance.delete(id);
+          if(APP.newPreachReport&&!batchAccess(APP.newPreachReport.id,'report'))APP.newPreachReport=null;
+          if(changed&&!quiet&&!APP._booting){
+            const activeId=APP.modal?.ctx?.id;
+            if(activeId && !batchAccess(activeId) && /(?:batch|preaching)/.test(APP.route||''))APP.modal='';
+            render();
+          }
+        }catch{
+          if(token!==batchToken())return;
+          DB.batches=[];batchInactiveLevels=[];batchLoaded=false;batchError=true;preachAttendance.clear();
+          if(!quiet&&!APP._booting)render();
+        }
+      })();
+      batchRead=job;try{await job;}finally{if(batchRead===job)batchRead=null;}
+    }
+    async function saveBatchesToStorage(b){
+      const token=alignBatchSession();
+      if(!b||!token||batchWrite||!batchAccess(b.id,'configure'))return false;
+      batchWrite=true;
+      try{
+        const data={...b};delete data.budget;delete data.access;
+        const storedId=v=>{const d=v&&dv(v);return d?._id||v||'';};
+        for(const k of ['coordinator','incharge','secretary'])if(typeof data[k]==='string')data[k]=storedId(data[k]);
+        for(const k of ['facilitators','volunteers'])if(Array.isArray(data[k]))data[k]=data[k].map(storedId);
+        if(!batchAccess(b.id,'manage'))for(const key of ['status','level','coordinator','incharge','facilitators','volunteers','secretary'])delete data[key];
+        const res=await fetch('/api/batches/'+encodeURIComponent(b._id||b.id),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
+        const out=await res.json();
+        if(token!==batchToken())return false;
+        if(!res.ok||!out.success)throw Error(out.message||out.error||'Save not confirmed');
+        if(batchRead)await batchRead;
+        await loadBatchesFromBackend(true);toast('Batch settings saved.');return true;
+      }catch(e){toast(e.message||'Save not confirmed');return false;}
+      finally{batchWrite=false;}
+    }
+    const batchAccess=(id,perm='view')=>batch(id)?.access?.[perm]===true;
+    const permittedBatches=(perm='view')=>activeBatches().filter(b=>batchAccess(b.id,perm));
+    const preachNext=id=>batchActs(id).filter(a=>a.type==='Class'&&a.date>=iso(TODAY)&&!['Completed','Cancelled','Missed'].includes(a.status)).sort((a,b)=>a.date.localeCompare(b.date))[0];
 
     /* Reports have one authoritative copy per department/batch, type and period. */
     let reportSyncToken = null, reportSyncState = 'idle', reportSyncRequest = null, reportSyncWrite = false;
@@ -42858,7 +42669,7 @@ label {
     /* Follow-ups MongoDB API Sync */
     async function fetchFollowupsFromBackend() {
       try {
-        const res = await fetch('/api/followups');
+        const res = await scopedPreachFetch('/api/followups');
         if (!res.ok) return;
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data)) {
@@ -42885,7 +42696,7 @@ label {
             saveFollowupsToStorage();
             if (APP.route && (APP.route.startsWith('#/followup') || APP.route.startsWith('#/batch'))) render();
           } else if (DB.followups && DB.followups.length > 0) {
-            syncAllFollowupsToBackend();
+            // Never upload cached follow-ups when shared data is empty.
           }
         }
       } catch (e) {
@@ -42895,7 +42706,7 @@ label {
 
     async function syncFollowupSaveToBackend(fu) {
       try {
-        await fetch('/api/followups', {
+        await scopedPreachFetch('/api/followups', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(fu)
@@ -42905,7 +42716,7 @@ label {
 
     async function syncFollowupDeleteToBackend(fuId) {
       try {
-        await fetch('/api/followups/' + encodeURIComponent(fuId), {
+        await scopedPreachFetch('/api/followups/' + encodeURIComponent(fuId), {
           method: 'DELETE'
         });
       } catch (e) { }
@@ -42914,7 +42725,7 @@ label {
     async function syncAllFollowupsToBackend() {
       try {
         if (!DB.followups || !DB.followups.length) return;
-        await fetch('/api/followups/sync', {
+        await scopedPreachFetch('/api/followups/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ followups: DB.followups })
@@ -43626,14 +43437,7 @@ label {
   ${getStandardReportHTMLFooter('Official ISKCON Jia Sarai Documentation · Confidential')}
 `;
 
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.open();
-        win.document.write(printDoc);
-        win.document.close();
-      } else {
-        toast('Popup blocker prevented opening the report preview', '⚠️');
-      }
+      openReportPreview(printDoc);
     }
 
 
@@ -43772,20 +43576,13 @@ label {
   ${getStandardReportHTMLFooter('Confidential Devotee Pastoral Care Documentation · ISKCON BACE Jia Sarai')}
 `;
 
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.open();
-        win.document.write(printDoc);
-        win.document.close();
-      } else {
-        toast('Popup blocker prevented opening the care report preview', '⚠️');
-      }
+      openReportPreview(printDoc);
     }
 
 
 
     function viewPreachingReports() {
-      const bid = APP.filters.repBatch || DB.batches[0].id;
+      const bid = APP.filters.repBatch || DB.batches[0]?.id;
       const b = batch(bid), m = batchMetrics(bid, APP.range.from, APP.range.to);
       const bIncharge = b.incharge || 'd1';
       const bCoordinator = b.coordinator || b.facilitators?.[0] || 'd1';
@@ -43850,12 +43647,12 @@ label {
 
     <div style="display:flex;flex-direction:column;gap:15px">
       ${section('🧾 Budget', `<div class="card-b click" data-act="open-budget" data-kind="batch" data-id="${bid}" style="cursor:pointer" title="Click to update collected budget & expenses">
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span class="muted">Budget Overview</span><b>${pct(b.budget.spent, b.budget.allocated)}% spent</b></div>
-        ${prog(pct(b.budget.spent, b.budget.allocated), pct(b.budget.spent, b.budget.allocated) > 95 ? 'var(--danger)' : 'var(--mustard)')}
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span class="muted">Budget Overview</span><b>${pct(b.budget?.spent, b.budget?.allocated)}% spent</b></div>
+        ${prog(pct(b.budget?.spent, b.budget?.allocated), pct(b.budget?.spent, b.budget?.allocated) > 95 ? 'var(--danger)' : 'var(--mustard)')}
         <div class="grid g3" style="gap:8px;margin-top:10px">
-          <div><div class="tiny">Collected</div><b style="font-family:var(--f-head);font-size:15px;color:var(--green)">${money(b.budget.allocated)}</b></div>
-          <div><div class="tiny">Expenses</div><b style="font-family:var(--f-head);font-size:15px;color:var(--danger)">${money(b.budget.spent)}</b></div>
-          <div><div class="tiny">Remaining</div><b style="font-family:var(--f-head);font-size:15px;color:var(--ink)">${money(b.budget.allocated - b.budget.spent)}</b></div>
+          <div><div class="tiny">Collected</div><b style="font-family:var(--f-head);font-size:15px;color:var(--green)">${money(b.budget?.allocated)}</b></div>
+          <div><div class="tiny">Expenses</div><b style="font-family:var(--f-head);font-size:15px;color:var(--danger)">${money(b.budget?.spent)}</b></div>
+          <div><div class="tiny">Remaining</div><b style="font-family:var(--f-head);font-size:15px;color:var(--ink)">${money(b.budget?.allocated - b.budget?.spent)}</b></div>
         </div>
         <div class="tiny muted" style="margin-top:8px;display:flex;align-items:center;gap:4px">
           ${ic('edit')} Tap anywhere on budget to edit collection & expenses
@@ -47455,7 +47252,7 @@ label {
         FLD('reportFreq', 'Default reporting frequency', 'select', { v: d?.reportFreq || 'Weekly', opts: ['Daily', 'Weekly', 'Monthly', 'Per request', 'As required'], half: 1 }),
         FLD('status', 'Status', 'select', { v: d?.status || 'Active', opts: ['Active', 'Inactive', 'Archived'], half: 1 }),
         FLD('allocated', 'Collected budget (₹)', 'number', { v: d?.budget.allocated || 0, half: 1 }),
-        FLD('spent', 'Budget spent (₹)', 'number', { v: d?.budget.spent || 0, half: 1 })
+
       ], 'save-dept', { id }, 'Departments are archived, never deleted — historical reports stay intact.');
     }
     function openBatchForm(id) {
@@ -47475,11 +47272,11 @@ label {
         FLD('day', 'Meeting day', 'select', { v: b?.day || 'Thu', opts: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], half: 1 }),
         FLD('time', 'Class time', 'text', { v: b?.time || '7:00 pm', half: 1 }),
         FLD('start', 'Start date', 'date', { v: b?.start || iso(TODAY), half: 1 }),
-        FLD('allocated', 'Budget allocated (₹)', 'number', { v: b?.budget.allocated || 0, half: 1 }),
-        FLD('spent', 'Budget spent (₹)', 'number', { v: b?.budget.spent || 0, half: 1 }),
+
+
         FLD('status', 'Status', 'select', { v: b?.status || 'Active', opts: ['Active', 'Inactive', 'Archived'] })
       ], 'save-batch', { id }, '',
-        b ? `<div style="display:flex;gap:7px;margin-right:auto"><button class="btn sm" data-act="edit-batch-facilitators" data-id="${b.id}">🧑‍🏫 Facilitators (${facIds.length})</button><button class="btn sm" data-act="edit-batch-team" data-id="${b.id}">${ic('people')}Volunteers (${volIds.length})</button></div>` : null);
+        b?.access?.manage ? `<div style="display:flex;gap:7px;margin-right:auto"><button class="btn sm" data-act="edit-batch-facilitators" data-id="${b.id}">🧑‍🏫 Facilitators (${facIds.length})</button><button class="btn sm" data-act="edit-batch-team" data-id="${b.id}">${ic('people')}Volunteers (${volIds.length})</button></div>` : null);
     }
     function openGroupForm(id) {
       const g = id ? group(id) : null;
@@ -47703,14 +47500,14 @@ label {
           case 'inventory': return guard('inventory', viewInventory);
           case 'sops': return viewSops();
           case 'actions': return viewAssign();
-          case 'preaching': return guard('preaching', viewPreaching);
-          case 'batches': return guard('preaching', viewBatches);
-          case 'batch': return guard('preaching', () => viewBatch(arg));
+          case 'preaching': return viewPreaching();
+          case 'batches': return viewPreaching();
+          case 'batch': return viewBatch(arg);
           case 'contacts': return guard('preaching', viewContacts);
           case 'followups': return guard('preaching', viewFollowups);
           case 'classes': return guard('preaching', viewClasses);
-          case 'batch-attendance': return guard('batch-attendance', viewBatchAttendance);
-          case 'preaching-reports': return guard('reports', viewReports);
+          case 'batch-attendance': return viewBatchAttendance();
+          case 'preaching-reports': return viewNewPreachingReports();
           case 'care': go('#/'); return '';// Phase 2
           case 'friends': go('#/'); return '';// Phase 2
           case 'groups': go('#/'); return '';// Phase 2
@@ -47749,6 +47546,7 @@ label {
       }
     }
     function render() {
+      alignBatchSession();
       if (APP._booting || programmeCapture) return;
       prepareProgrammeSession();
       if(programmeState==='idle' && programmeScreen() && APP.user && programmeToken)void loadSharedProgrammes();
@@ -47925,6 +47723,7 @@ label {
       }
     }
     function go(r, keepModal = false) {
+      if(APP.user && /^#\/(preaching|batches|batch|preaching-reports)\b/.test(r)) void loadBatchesFromBackend();
       APP.route = r;
       if (!keepModal) APP.modal = '';
       APP.mobileDrawerOpen = false;
@@ -48827,6 +48626,17 @@ label {
           go('#/devotees');
           break;
         }
+
+        case 'preaching-retry':stop();void loadBatchesFromBackend();break;
+        case 'new-preach-open':stop();if(batchAccess(id,'report')){APP.newPreachReport={id,month:iso(TODAY).slice(0,7),tab:'students'};render();}break;
+        case 'new-preach-back':stop();APP.newPreachReport=null;render();break;
+        case 'new-preach-tab':stop();if(APP.newPreachReport){APP.newPreachReport.tab=t.dataset.v==='batch'?'batch':'students';render();}break;
+        case 'new-preach-pdf':stop();previewNewPreachingReport();break;
+        case 'preach-att-retry':stop();loadPreachAttendance(id,true);render();break;
+        case 'preach-att-present':stop();stagePreachAttendance(t,t.getAttribute('aria-pressed')==='true'?'':'Present');break;
+        case 'preach-att-save':stop();void savePreachAttendance(t.dataset.b,t.dataset.ref);break;
+        case 'preach-att-discard':stop();{const s=preachAttendance.get(id);if(s){s.draft.clear();s.outdated=false;loadPreachAttendance(id,true);render();}break;}
+
         case 'open-batch-reports-dual': stop(); {
           openBatchReportsDualModal(id, 'students');
           break;
@@ -49616,47 +49426,21 @@ label {
           toast(m.selected.length + ' volunteer(s) added'); APP.modal = ''; render(); break
         }
         /* ---- batches ---- */
-        case 'add-batch': openBatchForm(null); break;
-        case 'edit-batch': stop(); openBatchForm(id); break;
-        case 'save-batch': {
-          const v = collect(), ctx = APP.modal.ctx;
-          if (!v.name.trim()) { toast('A batch needs a name', '⚠️'); break }
-          if (ctx.id) {
-            const b = batch(ctx.id); Object.assign(b, {
-              name: v.name, desc: v.desc, level: +v.level, incharge: v.incharge || '', coordinator: v.coordinator,
-              freq: v.freq, day: v.day, time: v.time, start: v.start, status: v.status, budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 }
-            });
-            if (v.facilitators !== undefined) {
-              b.facilitators = Array.isArray(v.facilitators) ? v.facilitators : (v.facilitators ? [v.facilitators] : []);
-            }
-            saveBatchesToStorage(b); logAudit('Batch updated', b.name); toast('Batch updated')
-          }
-          else {
-            const facList = v.facilitators ? (Array.isArray(v.facilitators) ? v.facilitators : [v.facilitators]) : [];
-            const b = {
-              id: uid('b'), name: v.name, desc: v.desc, level: +v.level, day: v.day, time: v.time, freq: v.freq, status: v.status,
-              incharge: v.incharge || 'd1', coordinator: v.coordinator, facilitators: facList, start: v.start, budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 }
-            };
-            DB.batches.push(b);
-            DB.threads.push({ id: uid('th'), type: 'batch', name: b.name + ' chat', members: [b.coordinator], ref: b.id, messages: [], pinnedNote: null });
-            saveBatchesToStorage(b); logAudit('Batch created', v.name); toast('Batch created with its own group chat')
-          }
-          APP.modal = ''; render(); break
+        case 'add-batch': toast('Use the existing batch records for this rollout.'); break;
+        case 'edit-batch': stop(); if(batchAccess(id,'configure'))openBatchForm(id); break;
+
+        case 'save-batch': stop(); {
+          const v=collect(), b=batch(APP.modal.ctx.id);
+          if(!b?.access?.configure||!v.name.trim())break;
+          const next={...b,name:v.name,desc:v.desc,level:+v.level,incharge:v.incharge||'',coordinator:v.coordinator,freq:v.freq,day:v.day,time:v.time,start:v.start,status:v.status};
+          if(!b.access.manage){for(const field of ['level','incharge','coordinator','status','facilitators','volunteers'])delete next[field];}
+          if(b.access.manage&&v.facilitators!==undefined)next.facilitators=Array.isArray(v.facilitators)?v.facilitators:(v.facilitators?[v.facilitators]:[]);
+          void saveBatchesToStorage(next).then(ok=>{if(ok){APP.modal='';render();}});break;
         }
-        case 'remove-batch': stop(); {
-          const b = batch(id);
-          if (!b) break;
-          if (!confirm(`Delete "${b.name}" batch?`)) break;
-          const targetId = b._id || b.id || b.customId || b.name;
-          DB.batches = (DB.batches || []).filter(x => x.id !== b.id && (!b._id || x._id !== b._id));
-          saveBatchesToStorage();
-          fetch('/api/batches/' + encodeURIComponent(targetId), { method: 'DELETE' }).catch(() => {});
-          logAudit('Batch deleted', b.name);
-          toast(`${b.name} deleted`, '🗑️');
-          render();
-          break;
-        }
+        case 'remove-batch': stop();toast('Archive the batch to preserve its records.');break;
+
         case 'edit-batch-facilitators': stop(); {
+          if(!batchAccess(id,'manage'))break;
           const b = batch(id);
           if (!b) { toast('Batch not found', '⚠️'); break }
           const hFacs = getHierarchyFacilitators();
@@ -49676,17 +49460,9 @@ label {
           });
           break
         }
-        case 'save-batch-facilitators': {
-          const m = APP.modal; const b = batch(m.ctx.id);
-          if (b) {
-            b.facilitators = m.selected;
-            saveBatchesToStorage();
-            logAudit('Batch facilitators updated', `${b.name} — ${m.selected.length} facilitator(s)`);
-            toast(`Facilitators updated — ${m.selected.length} assigned`);
-          }
-          APP.modal = ''; render(); break
-        }
+        case 'save-batch-facilitators':stop();{ const m=APP.modal,b=batch(m.ctx.id);if(b?.access?.manage)void saveBatchesToStorage({...b,facilitators:m.selected}).then(ok=>{if(ok){APP.modal='';render();}});break;}
         case 'edit-batch-team': stop(); {
+          if(!batchAccess(id,'manage'))break;
           const b = batch(id);
           if (!b) { toast('Batch not found', '⚠️'); break }
           openPicker({
@@ -49697,11 +49473,7 @@ label {
           });
           break
         }
-        case 'save-batch-team': {
-          const m = APP.modal; const b = batch(m.ctx.id);
-          if (b) { b.volunteers = m.selected; saveBatchesToStorage(); logAudit('Batch team updated', b.name); toast('Team updated — ' + m.selected.length + ' volunteer(s)'); }
-          APP.modal = ''; render(); break
-        }
+        case 'save-batch-team':stop();{ const m=APP.modal,b=batch(m.ctx.id);if(b?.access?.manage)void saveBatchesToStorage({...b,volunteers:m.selected}).then(ok=>{if(ok){APP.modal='';render();}});break;}
         case 'edit-dept-team': stop(); {
           const dp = dept(id);
           if (!dp) { toast('Department not found', '⚠️'); break }
@@ -50122,7 +49894,7 @@ label {
             timeline: [{ date: v.firstContact, title: 'First contact', desc: v.firstInteraction || 'Recorded in the system.', tone: 'saffron' }]
           };
           DB.contacts.push(c);
-          fetch('/api/contacts', {
+          scopedPreachFetch('/api/contacts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(c)
@@ -50132,7 +49904,7 @@ label {
             last: v.firstContact, due: iso(dayOff(2)), status: 'Pending', priority: 'High', notes: 'Created automatically with the contact.'
           };
           DB.followups.push(fuObj);
-          fetch('/api/followups', {
+          scopedPreachFetch('/api/followups', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(fuObj)
@@ -50144,7 +49916,7 @@ label {
           if (!canManagePreachingOutreach()) { toast('Not authorized', '🔒'); break; }
           const c = contact(id); const s = t.dataset.s;
           c.stage = s; c.last = iso(TODAY); c.timeline.unshift({ date: iso(TODAY), title: 'Moved to ' + s, desc: 'Stage changed by ' + nameOf(APP.user.devotee) + '.', tone: 'indigo' });
-          fetch('/api/contacts', {
+          scopedPreachFetch('/api/contacts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(c)
@@ -51195,6 +50967,7 @@ label {
           break;
         }
         case 'open-monthly-schedule': stop(); {
+          if(!canManageMonthlySchedule())break;
           APP.monthlyScheduleSaved = false;
           openMonthlyScheduleModal();
           break;
@@ -51353,6 +51126,7 @@ label {
         }
         case 'ms-save': stop(); void saveSharedMonthlySchedule(); break;
         case 'share-monthly-schedule-photo': stop(); {
+          if(!canManageMonthlySchedule())break;
           openShareMonthlyScheduleModal(APP.monthlyScheduleMonth);
           break;
         }
@@ -52337,7 +52111,7 @@ label {
         }
         case 'save-attendance': {
           saveAttendanceToStorage();
-          const bId = APP.filters.attBatch || (APP.user.batch || (DB.batches && DB.batches[0] ? DB.batches[0].id : ''));
+          const bId = APP.filters.attBatch || (APP.user.batch || (DB.batches && DB.batches[0] ? DB.batches[0]?.id : ''));
           if (bId) {
             const bActs = batchActs(bId).filter(a => a.type === 'Class' || a.type === 'Event');
             const bActIds = new Set(bActs.map(a => a.id));
@@ -52374,7 +52148,7 @@ label {
           }
           break
         }
-        case 'go-batch-attendance': stop(); APP.filters.attBatch = t.dataset.b; go('#/batch-attendance'); break;
+        case 'go-batch-attendance': stop(); if(batchAccess(t.dataset.b,'edit')){ APP.filters.attBatch=t.dataset.b; APP.filters.attClass=t.dataset.ref||null; go('#/batch-attendance'); } break;
         case 'rotate-qr': stop(); {
           const s = DB.qrSessions[DB.qrSessions.length - 1]; s.code = String(ri(100000, 999999));
           toast('QR rotated — the old code is now invalid', '🔄'); render(); break
@@ -53379,6 +53153,8 @@ label {
         case 'bm-filter-att': APP.batchMemFilter = APP.batchMemFilter || {}; APP.batchMemFilter.att = t.value; render(); break;
         case 'bm-filter-rounds': APP.batchMemFilter = APP.batchMemFilter || {}; APP.batchMemFilter.rounds = t.value; render(); break;
         case 'bm-filter-fac': APP.batchMemFilter = APP.batchMemFilter || {}; APP.batchMemFilter.facilitator = t.value; render(); break;
+        case 'new-preach-month': if(APP.newPreachReport&&/^\d{4}-\d{2}$/.test(t.value)){APP.newPreachReport.month=t.value;render();}break;
+        case 'preach-att-select':stagePreachAttendance(t,t.value);break;
         case 'att-batch': APP.filters.attBatch = t.value; APP.filters.attClass = null; try { localStorage.setItem('bace_att_batch', t.value) } catch (e) { } render(); break;
         case 'att-class': APP.filters.attClass = t.value; try { localStorage.setItem('bace_att_class', t.value) } catch (e) { } render(); break;
         case 'att-status-filter': APP.filters.attStatusFilter = t.value; render(); break;
@@ -53751,7 +53527,7 @@ label {
       }
     });
     loadDepartmentsFromStorage();
-    loadBatchesFromStorage();
+    // Never load old browser copies of batch data.
     loadSopsFromStorage();
     loadDevoteesFromStorage();
     loadPreachingFilters();
@@ -53920,6 +53696,7 @@ label {
               profileCompleted: isActuallyApproved ? true : !!u.profileCompleted
             };
             localStorage.setItem('bace_user', JSON.stringify(APP.user));
+            void loadBatchesFromBackend();
             render();
             return;
           }
@@ -53987,7 +53764,7 @@ label {
 
     async function loadContactsFromBackend() {
       try {
-        const res = await fetch('/api/contacts');
+        const res = await scopedPreachFetch('/api/contacts');
         if (!res.ok) return;
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data)) {
@@ -54050,7 +53827,8 @@ label {
       const maxWaitMs = APP.user ? 4500 : 1800;
       const tasks = [
         loadDepartmentsFromBackend(true),
-        loadBatchesFromBackend(),
+        loadBatchesFromBackend(true),
+        ...(APP.user && localStorage.getItem('bace_token') ? [loadSharedProgrammes(true)] : []),
         syncDevoteesFromServer(true),
         loadRostersFromBackend(),
         loadNoticesFromBackend(),
@@ -54075,6 +53853,7 @@ label {
     if (APP.route === '#/sops') void loadSharedSops();
     if (reportRoutes()) void loadSharedReports();
     document.addEventListener('visibilitychange', () => {
+      if(!document.hidden && APP.user && !APP.modal) void loadBatchesFromBackend();
       if (!document.hidden && APP.user && !APP.modal && (APP.route||'').split('?')[0]==='#/devotees') void syncDevoteesFromServer(true);
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend(true);
       if (!document.hidden && APP.route === '#/sops') void loadSharedSops();
@@ -54088,6 +53867,39 @@ label {
     setInterval(() => { if(!document.hidden && APP.user && !APP.modal && (APP.route||'').split('?')[0]==='#/devotees' && !document.activeElement?.matches('input,select,textarea'))void syncDevoteesFromServer(); },60000);
     setInterval(() => { if (!document.hidden) loadNotificationsFromBackend(false); }, 180000);
 
+    setInterval(()=>{if(APP.user&&!document.hidden) void loadBatchesFromBackend();},20000);
+    window.addEventListener('online',()=>{if(APP.user)void loadBatchesFromBackend();refreshOpenPreachingData();});
+
+// Native date controls plus a visible button that opens the exact existing clock picker.
+function installPreachFieldIcons(){
+  const classify=el=>{
+    if(el.type==='date'||el.type==='month'||el.type==='datetime-local')return 'date';
+    if(el.type==='time'||el.hasAttribute('data-time-picker')||(el.dataset.act==='ms-ed-input'&&el.dataset.f==='time')||(['time','start','end'].includes((el.name||'').toLowerCase())&&el.type==='text'))return 'time';
+  };
+  function enhance(){
+    for(const el of document.querySelectorAll('input:not([data-bace-picker-ui])')){
+      if(el.closest('#bace-time-picker-scrim'))continue;
+      const k=classify(el); if(!k)continue;
+      el.dataset.bacePickerUi='1';
+      const button=document.createElement('button');button.type='button';button.className='bace-field-picker';
+      button.setAttribute('aria-label',k==='time'?'Open clock':'Open calendar');
+      button.innerHTML=k==='time'?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>':'<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10h16M8 4v4m8-4v4"/></svg>';
+      button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(el.disabled||el.readOnly)return; if(k==='time'&&window.openBaceTimePicker)window.openBaceTimePicker(el);else{el.focus();try{el.showPicker?.();}catch{}}});
+      if(el.disabled||el.readOnly)button.disabled=true;el.after(button);
+    }
+  }
+  const mo=new MutationObserver(enhance);mo.observe(document.body,{childList:true,subtree:true});enhance();
+}
+installPreachFieldIcons();
+
+    function refreshOpenPreachingData(){
+      if(document.hidden||!APP.user||APP.modal)return;
+      const route=(APP.route||'').split('/');
+      const id=route[1]==='preaching-reports'?APP.newPreachReport?.id:route[1]==='batch-attendance'?APP.filters.attBatch:route[1]==='batch'?route[2]:null;
+      if(id)loadPreachAttendance(id,true);
+    }
+    setInterval(refreshOpenPreachingData,20000);
+    document.addEventListener('visibilitychange',refreshOpenPreachingData);
     // Replay gold shine sweep when clicking golden buttons or cards
     document.addEventListener('pointerdown', (e) => {
       const target = e.target.closest('.btn.pri, button.pri, .roster-seg-btn.active, .mob-tab-btn.on, .mobile-today-btn, .fab, .nectar-card-wrapper, .dash-seg-btn.active');

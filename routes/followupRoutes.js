@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const { Followup } = require('../models');
+const { both,guard }=require('./outreachAccess');
+router.use(...guard);
 
 // @route   GET /api/followups
 // @desc    Get all follow-ups
@@ -12,7 +14,7 @@ router.get('/', async (req, res, next) => {
     if (req.query.status) filter.status = req.query.status;
     if (req.query.assigned) filter.assigned = req.query.assigned;
 
-    const followups = await Followup.find(filter).sort({ due: 1, createdAt: -1 }).lean();
+    const followups = await Followup.find(both(filter,req.outreach.followups)).sort({ due: 1, createdAt: -1 }).lean();
 
     // Map to normalized frontend format
     const formatted = followups.map(f => ({
@@ -40,6 +42,7 @@ router.get('/', async (req, res, next) => {
       data: formatted
     });
   } catch (err) {
+    if(err.code===11000)return res.status(409).json({message:'This record changed; reload and retry.'});
     next(err);
   }
 });
@@ -70,11 +73,12 @@ router.post('/', async (req, res, next) => {
       batch: payload.batch || ''
     };
 
-    const doc = await Followup.findOneAndUpdate(
-      { customId },
-      { $set: docData },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
+    if(!docData.assigned&&!req.outreach.global&&docData.kind==='Preaching')docData.assigned=req.outreach.person[0]||'';
+    if(!req.outreach.allows(docData,'followup'))return res.sendStatus(403);
+    const prior=await Followup.findOne({customId}).lean();
+    if(prior&&!req.outreach.allows(prior,'followup'))return res.sendStatus(404);
+    const doc=prior?await Followup.findOneAndUpdate(both({_id:prior._id,updatedAt:prior.updatedAt},req.outreach.followups),{$set:docData},{new:true,runValidators:true}):await Followup.create(docData);
+    if(!doc)return res.status(409).json({message:'This record changed; reload and retry.'});
 
     res.status(201).json({
       success: true,
@@ -96,6 +100,7 @@ router.post('/', async (req, res, next) => {
       }
     });
   } catch (err) {
+    if(err.code===11000)return res.status(409).json({message:'This record changed; reload and retry.'});
     next(err);
   }
 });
@@ -109,11 +114,15 @@ router.put('/:id', async (req, res, next) => {
       ? { $or: [{ _id: id }, { customId: id }] }
       : { customId: id };
 
+    const prior=await Followup.findOne(both(query,req.outreach.followups)).lean();
+    if(!prior)return res.sendStatus(404);
     const updateFields = { ...req.body };
     delete updateFields._id;
+    delete updateFields.customId;
+    if(!req.outreach.allows({...prior,...updateFields},'followup'))return res.sendStatus(403);
 
     const doc = await Followup.findOneAndUpdate(
-      query,
+      both(query,{updatedAt:prior.updatedAt},req.outreach.followups),
       { $set: updateFields },
       { new: true }
     );
@@ -142,6 +151,7 @@ router.put('/:id', async (req, res, next) => {
       }
     });
   } catch (err) {
+    if(err.code===11000)return res.status(409).json({message:'This record changed; reload and retry.'});
     next(err);
   }
 });
@@ -155,13 +165,15 @@ router.delete('/:id', async (req, res, next) => {
       ? { $or: [{ _id: id }, { customId: id }] }
       : { customId: id };
 
-    const doc = await Followup.findOneAndDelete(query);
+    const doc = await Followup.findOneAndDelete(both(query,req.outreach.followups));
+    if(!doc)return res.sendStatus(404);
     res.json({
       success: true,
       message: 'Follow-up deleted',
       deletedId: id
     });
   } catch (err) {
+    if(err.code===11000)return res.status(409).json({message:'This record changed; reload and retry.'});
     next(err);
   }
 });
@@ -173,13 +185,16 @@ router.post('/sync', async (req, res, next) => {
     const list = Array.isArray(req.body.followups) ? req.body.followups : [];
     const saved = [];
 
+    if(list.length>250)return res.sendStatus(400);
     for (const item of list) {
       const customId = item.customId || item.id;
-      if (!customId) continue;
+      if (!customId || !req.outreach.allows(item,'followup')) continue;
+      const prior=await Followup.findOne({customId}).lean();
+      if(prior)continue; // Legacy device sync only backfills authorized new IDs; it never overwrites server records.
       const doc = await Followup.findOneAndUpdate(
         { customId },
         {
-          $set: {
+          $setOnInsert: {
             customId,
             kind: item.kind || 'Preaching',
             subject: item.subject,
@@ -204,6 +219,7 @@ router.post('/sync', async (req, res, next) => {
       count: saved.length
     });
   } catch (err) {
+    if(err.code===11000)return res.status(409).json({message:'This record changed; reload and retry.'});
     next(err);
   }
 });

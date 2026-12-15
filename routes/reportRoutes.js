@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { createHash } = require('node:crypto');
 const { protect } = require('../middleware/auth');
+const { rights, scopes }=require('../middleware/preachingAccess');
 const { Department, Batch } = require('../models');
 const router = express.Router();
 const schema = new mongoose.Schema({
@@ -29,11 +30,11 @@ async function scopeFor(kind, ref) {
   return (isBatch(kind) ? Batch : Department).findOne(scopeFilter(ref)).lean();
 }
 function permitted(user, devotee, kind, scope) {
+  if (isBatch(kind)) return rights(user,devotee,scope).edit;
   if (approve(user, kind)) return true;
   if (!devotee?._id || !scope) return false;
   const did = idOf(devotee);
-  if (isBatch(kind)) return idOf(scope.coordinator) === did ||
-    (idOf(devotee.batch) === idOf(scope) && ['Coordinator','Secretary'].includes(devotee.batchRole));
+
   return idOf(scope.head) === did || String(scope.head || '') === String(devotee.customId || did) ||
     idOf(scope.incharge) === did || (validRef(devotee.customId) && scope.incharge === devotee.customId) ||
     (user.role === 'dept_head' && idOf(devotee.dept) === idOf(scope));
@@ -70,10 +71,12 @@ router.get('/', async (req,res,next) => {
     const filter = dev?._id ? { $or: [{_id:{$in:[dev.batch,dev.dept].filter(Boolean)}}, ...(validRef(dev.customId) ? [{head:dev.customId},{incharge:dev.customId}] : []),{head:String(dev._id)},{incharge:String(dev._id)}] } : null;
     const [departments,batches] = await Promise.all([
       approve(req.user,'department') || !filter ? [] : Department.find(filter).lean(),
-      approve(req.user,'preaching') || !dev?._id ? [] : Batch.find({$or:[{coordinator:dev._id}, ...(dev.batch ? [{_id:dev.batch}] : [])]}).lean()
+      Batch.find().lean()
     ]);
-    const group = (kind, scopes) => approve(req.user,kind) ? {kind} : {kind,scope:{$in:scopes.filter(s=>permitted(req.user,dev,kind,s)).map(idOf)}};
-    const docs = await Report.find({$or:[group('department',departments),group('preaching',batches),group('narrative',batches)]})
+    const batchIds=scopes(req.user,dev,batches,'report');
+    const allowedDepartments=approve(req.user,'department')?{kind:'department'}:
+     {kind:'department',scope:{$in:departments.filter(s=>permitted(req.user,dev,'department',s)).map(idOf)}};
+    const docs=await Report.find({$or:[allowedDepartments,{kind:{$in:['preaching','narrative']},scope:{$in:batchIds}}]})
       .sort({periodKey:-1,_id:1}).lean();
     res.json({success:true,reports:docs.map(publicRecord)});
   } catch(err) { next(err); }
@@ -114,6 +117,10 @@ router.post('/:id/approve', async (req,res,next) => {
     const d = await Report.findById(id).lean();
     if (!d) return res.sendStatus(404);
     if (!approve(req.user,d.kind)) return res.sendStatus(403);
+    if(isBatch(d.kind)) {
+      const batch=await scopeFor(d.kind,d.scope);
+      if(!batch||!rights(req.user,req.devotee,batch).report)return res.sendStatus(404);
+    }
     const updated = await Report.findOneAndUpdate({_id:id,revision,status:'Submitted'},{$set:{status:'Approved'},$inc:{revision:1}},{new:true}).lean();
     if (!updated) return res.status(409).json({message:'This report changed on another device.'});
     return res.json({success:true,report:publicRecord(updated)});

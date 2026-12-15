@@ -11,7 +11,7 @@ const Model={
    const d={...old,...u.$set,revision:old.revision+1};docs.set(f._id,d);return d;})
 };
 const dept={_id:'db-dept',customId:'dp3',head:'d1'}, other={_id:'db-other',customId:'dp4'};
-const batch={_id:'db-batch',customId:'b1',coordinator:'db-coord'};
+const batch={_id:'db-batch',customId:'b1',coordinator:'db-coord',status:'Active'};
 const scope=(entries)=>({findOne:f=>query(()=>entries.find(x=>matches(x,f))),find:()=>query(()=>entries)});
 const ok=(role)=>({role,approvalStatus:'approved'});
 const users={
@@ -19,6 +19,7 @@ const users={
  unrelated:[ok('devotee'),{_id:'db-user'}], pending:[{role:'admin',approvalStatus:'pending_approval'}]
 };
 Module._load=function(id,parent,...rest){
+ if(parent?.filename?.endsWith('preachingAccess.js') && id==='./auth')return {getAdminEmails:()=>[],isBaceAdminEmail:()=>false,isSuryaEmail:()=>false};
  if(parent?.filename?.endsWith('reportRoutes.js')){
   if(id==='mongoose')return{Schema,models:{SharedReport:Model}};
   if(id==='../models')return{Department:scope([dept,other]),Batch:scope([batch])};

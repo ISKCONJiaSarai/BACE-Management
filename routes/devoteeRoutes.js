@@ -5,6 +5,8 @@ const mongoose = require('mongoose');
 const { Devotee, User, Batch, Department, CareGroup } = require('../models');
 const { protect, requireAdminOrAreaLeader, requireDevoteeImportPermission } = require('../middleware/auth');
 
+const { byRef, validRef, rights, requireApproved }=require('../middleware/preachingAccess');
+
 const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function resolveDevoteeRelations(data) {
@@ -165,7 +167,11 @@ const isAdminDevotee = (doc) => {
 
 // @route   GET /api/devotees
 // @desc    Get all devotees (with optional query filters, excluding BACE Administrator)
-router.get('/', async (req, res) => {
+router.get('/', (req,res,next)=>{
+  if(req.query.batch===undefined)return next();
+  if(!validRef(req.query.batch))return res.sendStatus(400);
+  requireApproved[0](req,res,()=>requireApproved[1](req,res,()=>requireApproved[2](req,res,next)));
+}, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   try {
     const { status, level, dept, batch, search } = req.query;
@@ -178,7 +184,11 @@ router.get('/', async (req, res) => {
     if (status) filter.status = status;
     if (level !== undefined) filter.level = Number(level);
     if (dept) filter.dept = dept;
-    if (batch) filter.batch = batch;
+    if (batch) {
+      const doc=await Batch.findOne(byRef(batch)).lean();
+      if(!doc||!rights(req.user,req.devotee,doc).view)return res.sendStatus(404);
+      filter.batch=doc._id;
+    }
     if (search) {
       filter.$and = [
         {
@@ -226,7 +236,7 @@ router.get('/:id', async (req, res) => {
     const query = getDevoteeQuery(req.params.id);
     const devotee = await Devotee.findOne(query)
       .populate('dept')
-      .populate('batch')
+      .populate('batch', 'name level')
       .populate('careGroup')
       .populate('facilitator', 'name phone')
       .populate('mentor', 'name phone')
@@ -249,7 +259,7 @@ router.get('/:id/vcard', async (req, res) => {
     const query = getDevoteeQuery(req.params.id);
     const devotee = await Devotee.findOne(query)
       .populate('dept')
-      .populate('batch');
+      .populate('batch', 'name level');
 
     if (!devotee || isAdminDevotee(devotee)) {
       return res.status(404).json({ success: false, message: 'Devotee not found' });
@@ -286,7 +296,7 @@ router.get('/:id/vcard', async (req, res) => {
 
 // @route   POST /api/devotees
 // @desc    Create a new devotee
-router.post('/', async (req, res) => {
+router.post('/', ...requireApproved, requireAdminOrAreaLeader, async (req, res) => {
   try {
     if (isAdminDevotee(req.body) || req.body.role === 'admin') {
       return res.status(400).json({ success: false, message: 'Cannot create BACE Administrator devotee profile' });
@@ -331,36 +341,20 @@ router.post('/', async (req, res) => {
 
 // @route   PUT /api/devotees/:id
 // @desc    Update a devotee
-router.put('/:id', async (req, res) => {
+router.put('/:id', ...requireApproved, async (req, res) => {
   try {
     const query = getDevoteeQuery(req.params.id);
     let existing = await Devotee.findOne(query);
 
-    // Fallback match by email or name if ID not found
-    if (!existing && (req.body.email || req.body.name)) {
-      existing = await Devotee.findOne({
-        $or: [
-          ...(req.body.email ? [{ email: req.body.email.toLowerCase().trim() }] : []),
-          ...(req.body.name ? [{ name: new RegExp('^' + escapeRegex(req.body.name.trim()) + '$', 'i') }] : [])
-        ]
-      });
-    }
-
-    if (!existing || isAdminDevotee(existing)) {
-      // Seamless creation if devotee doesn't exist yet
-      if (isAdminDevotee(req.body) || req.body.role === 'admin') {
-        return res.status(400).json({ success: false, message: 'Cannot create BACE Administrator devotee profile' });
-      }
-      const resolvedData = await resolveDevoteeRelations(req.body);
-      const devotee = await Devotee.create(resolvedData);
-      if (devotee.email) {
-        const userEmail = devotee.email.toLowerCase().trim();
-        await User.updateMany(
-          { $or: [{ devotee: devotee._id }, { email: userEmail }] },
-          { $set: { devotee: devotee._id, approvalStatus: 'approved', profileCompleted: true } }
-        );
-      }
-      return res.status(201).json({ success: true, data: devotee, createdViaPut: true });
+    if (!existing || isAdminDevotee(existing)) return res.sendStatus(404);
+    const wants = Object.keys(req.body||{});
+    const privileged = rights(req.user,req.devotee).manage || req.user.role==='area_leader';
+    if (!privileged) {
+      const selfie = String(req.devotee?._id || '')===String(existing._id) && wants.length===1 && wants[0]==='photoUrl';
+      if (!selfie) return res.sendStatus(403);
+      if(typeof req.body.photoUrl!=='string'||req.body.photoUrl.length>2_000_000)return res.sendStatus(400);
+      const updated=await Devotee.findByIdAndUpdate(existing._id,{$set:{photoUrl:req.body.photoUrl}},{new:true,runValidators:true});
+      return res.json({success:true,data:updated});
     }
 
     if (req.body.role === 'admin' || req.body.appointment === 'BACE Administrator' || req.body.appointment === 'System Administrator') {
@@ -453,7 +447,7 @@ router.delete('/:id', protect, requireDeleteDevoteePermission, async (req, res) 
 
 // @route   POST /api/devotees/:id/assign-role
 // @desc    Assign hierarchy role(s) to devotee and update user account privileges immediately
-router.post('/:id/assign-role', protect, requireAdminOrAreaLeader, async (req, res) => {
+router.post('/:id/assign-role', ...requireApproved, requireAdminOrAreaLeader, async (req, res) => {
   try {
     const query = getDevoteeQuery(req.params.id);
     const devotee = await Devotee.findOne(query);
@@ -516,7 +510,7 @@ router.post('/:id/assign-role', protect, requireAdminOrAreaLeader, async (req, r
 
 // @route   POST /api/devotees/bulk
 // @desc    Bulk insert / sync devotees (e.g. from frontend DB seed)
-router.post('/bulk', async (req, res) => {
+router.post('/bulk', ...requireApproved, requireAdminOrAreaLeader, async (req, res) => {
   try {
     const { devotees } = req.body;
     if (!Array.isArray(devotees)) {
@@ -534,7 +528,7 @@ router.post('/bulk', async (req, res) => {
 // @route   POST /api/devotees/import-csv
 // @desc    Import/upload devotees from CSV with upsert (update existing names, add new, no repetitions)
 // @access  Protected: Batch Coordinator (for assigned batch), Area Leader, Admin
-router.post('/import-csv', protect, requireDevoteeImportPermission, async (req, res) => {
+router.post('/import-csv', ...requireApproved, requireDevoteeImportPermission, async (req, res) => {
   try {
     const { devotees, targetBatchId } = req.body;
 
@@ -707,8 +701,8 @@ router.post('/import-csv', protect, requireDevoteeImportPermission, async (req, 
 
         // UPDATE existing devotee (No repetitions!)
         if (row.phone) existing.phone = String(row.phone).trim();
-        if (row.email && !existing.email) existing.email = String(row.email).toLowerCase().trim();
-        else if (row.email) existing.email = String(row.email).toLowerCase().trim();
+        if (!isRestrictedCoordinator && row.email && !existing.email) existing.email = String(row.email).toLowerCase().trim();
+        else if (!isRestrictedCoordinator && row.email) existing.email = String(row.email).toLowerCase().trim();
 
         if (row.residence) existing.residence = String(row.residence).trim();
         if (row.address) existing.address = String(row.address).trim();
@@ -727,7 +721,7 @@ router.post('/import-csv', protect, requireDevoteeImportPermission, async (req, 
         if (row.presentStudiesOrJob) existing.presentStudiesOrJob = String(row.presentStudiesOrJob).trim();
         if (row.emergency) existing.emergency = String(row.emergency).trim();
         if (row.attendancePct !== undefined && row.attendancePct !== '') existing.attendancePct = Math.min(100, Math.max(0, Number(row.attendancePct)));
-        if (row.appointment && row.appointment !== 'BACE Administrator' && row.appointment !== 'System Administrator') {
+        if (!isRestrictedCoordinator && row.appointment && row.appointment !== 'BACE Administrator' && row.appointment !== 'System Administrator') {
           existing.appointment = String(row.appointment).trim();
         }
 
@@ -771,7 +765,7 @@ router.post('/import-csv', protect, requireDevoteeImportPermission, async (req, 
           name: rawName,
           gender: resolvedGender,
           phone: row.phone ? String(row.phone).trim() : '',
-          email: row.email ? String(row.email).toLowerCase().trim() : undefined,
+          email: !isRestrictedCoordinator && row.email ? String(row.email).toLowerCase().trim() : undefined,
           residence: row.residence ? String(row.residence).trim() : '',
           address: row.address ? String(row.address).trim() : '',
           attendanceMode: row.attendanceMode ? String(row.attendanceMode).trim() : 'Offline at BACE',
@@ -788,7 +782,7 @@ router.post('/import-csv', protect, requireDevoteeImportPermission, async (req, 
           presentStudiesOrJob: row.presentStudiesOrJob ? String(row.presentStudiesOrJob).trim() : '',
           emergency: row.emergency ? String(row.emergency).trim() : '',
           attendancePct: row.attendancePct !== undefined && row.attendancePct !== '' ? Math.min(100, Math.max(0, Number(row.attendancePct))) : 85,
-          appointment: (row.appointment && row.appointment !== 'BACE Administrator') ? String(row.appointment).trim() : null,
+          appointment: (!isRestrictedCoordinator && row.appointment && row.appointment !== 'BACE Administrator') ? String(row.appointment).trim() : null,
           joined: (row.joined && !isNaN(new Date(row.joined).getTime())) ? new Date(row.joined) : new Date(),
           sadhana: {
             rounds: row.rounds !== undefined && row.rounds !== '' ? Math.min(64, Math.max(0, Number(row.rounds))) : 0,

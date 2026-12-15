@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const h=fs.readFileSync('public/index.html','utf8');
-const actions=h.slice(h.indexOf('    // Programmes, recurring templates'),h.indexOf('    function saveBatchesToStorage'));
+const actions=h.slice(h.indexOf('    // Programmes, recurring templates'),h.indexOf('    let batchSession='));
 let token='leader', pending, answer, messages=[],calls=[];
 const s={ APP:{user:{id:'me'},route:'#/assign',filters:{},modal:{kind:'form'},draft:{}},
  DB:{activities:[],assignments:[],templates:[],notifications:[],audit:[]},localStorage:{getItem:()=>token},

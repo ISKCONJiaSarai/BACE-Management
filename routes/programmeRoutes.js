@@ -1,6 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const { protect } = require('../middleware/auth');
+const { scopes }=require('../middleware/preachingAccess');
 const { Department, Batch } = require('../models');
 const router = express.Router();
 const schema = new mongoose.Schema({
@@ -85,25 +86,24 @@ function assignmentsFor(raw,id){
 }
 async function permissions(req) {
   const u=req.user, d=req.devotee, who=new Set(ids(d)), userId=ref(u);
-  if(top.has(u.role))return {all:true,who,userId,canManage:()=>true};
-  const whoList=[...who];
+  const all=top.has(u.role), whoList=[...who];
   const deptFilters=[...(d?.dept?[{_id:ref(d.dept)}]:[]),...(whoList.length?[{head:{$in:whoList}},{incharge:{$in:whoList}}]:[])];
-  const batchFilters=[...(d?.batch?[{_id:ref(d.batch)}]:[]),...(d?._id?[{coordinator:d._id}]:[])];
   const [departments,batches]=await Promise.all([
-    deptFilters.length?Department.find({$or:deptFilters}).lean():[],
-    batchFilters.length?Batch.find({$or:batchFilters}).lean():[]
+    all||!deptFilters.length?[]:Department.find({$or:deptFilters}).lean(),
+    Batch.find().lean()
   ]);
   const ds=departments.filter(x=>who.has(ref(x.head)) || who.has(x.incharge) || (u.role==='dept_head' && near(x,d?.dept))).map(ref);
-  const bs=batches.filter(x=>who.has(ref(x.coordinator)) || (['preaching_coord','coordinator'].includes(u.role) && near(x,d?.batch))).map(ref);
+  const bs=scopes(u,d,batches,'edit'), visibleBatches=scopes(u,d,batches);
   function canManage(x){
+    if(x.batch)return bs.includes(x.batch);
+    if(all)return true;
     if(x.dept)return u.role==='internal_manager'||ds.includes(x.dept);
-    if(x.batch)return u.role==='preaching_manager'||bs.includes(x.batch);
     return x.creator===userId && ['internal_manager','preaching_manager','coordinator'].includes(u.role);
   }
-  return {who,userId,canManage,ds,bs,ownDept:ref(d?.dept),ownBatch:ref(d?.batch),internal:u.role==='internal_manager',preaching:u.role==='preaching_manager'};
+  return {all,who,userId,canManage,ds,visibleBatches,internal:u.role==='internal_manager'};
 }
 function publicView(d,p){
-  const full=p.all||p.canManage(d), r=d.record;
+  const full=p.canManage(d), r=d.record;
   if(full)return {id:d._id,revision:d.revision,record:r,assignments:d.assignments,canEdit:true};
   const own=d.assignments.filter(a=>p.who.has(a.devotee));
   const summary = Object.fromEntries(['id','kind','type','name','title','cat','date','endDate','start','end','location','status','dept','batch','recurrence','due','need','vols','expected'].map(k=>[k,r[k]]));
@@ -111,14 +111,15 @@ function publicView(d,p){
   return {id:d._id,revision:d.revision,record:{...summary,desc:'',priority:'Medium',actionItems:[],skills:[],budget:{allocated:0,spent:0}},assignments:own,canEdit:false};
 }
 function listQuery(p){
-  if(p.all)return {archived:false};
-  return {archived:false,$or:[
+  const batchFilter={batch:{$in:p.visibleBatches}};
+  const management=[{batch:''},{batch:null}];
+  if(p.all)return {archived:false,$or:[batchFilter,...management]};
+  return {archived:false,$or:[batchFilter,{$and:[{$or:management},{$or:[
     {creator:p.userId},{'assignments.devotee':{$in:[...p.who]}},
-    {dept:{$in:p.ds}},{batch:{$in:p.bs}},
-    ...(p.internal?[{dept:{$ne:''}}]:[]),...(p.preaching?[{batch:{$ne:''}}]:[]),
-    ...(p.ownBatch?[{batch:p.ownBatch,'record.type':{$in:['Class','Event']}}]:[]),
-    {dept:'',batch:'','record.kind':'activity','record.type':{$in:['Class','Event']}}
-  ]};
+    {dept:{$in:p.ds}},
+    ...(p.internal?[{dept:{$ne:''}}]:[]),
+    {dept:'','record.kind':'activity','record.type':{$in:['Class','Event']}}
+  ]}]}]};
 }
 async function readScope(record,session){
   const d=record.dept?await Department.findOne(scopeQuery(record.dept)).session(session).lean():null;
@@ -149,6 +150,7 @@ router.post('/changes',async(req,res,next)=>{
       const out=[];
       for(const x of changes){
         const old=await Entry.findById(x.id).session(session).lean();
+        if(old?.batch&&!p.visibleBatches.includes(old.batch))throw failure(404,'This activity was not found.');
         if(old?.archived|| (old?.revision||0)!==x.revision)throw failure(409,'Another device changed this entry.');
         if(x.remove){
           if(!old||!p.canManage(old))throw failure(403,'You cannot remove this activity.');
@@ -160,6 +162,8 @@ router.post('/changes',async(req,res,next)=>{
         const assignments=assignmentsFor(x.assignments,x.id);
         if(old?.record.schedule && !record.schedule && record.type==='Class') record.schedule=old.record.schedule;
         const scope=await readScope(record,session);
+        if(scope.batch&&!p.canManage(scope))throw failure(403,'You cannot change this batch activity.');
+        if(old&&(old.batch||scope.batch)&&old.batch!==scope.batch)throw failure(403,'Cannot move a batch activity to a different scope.');
         const scheduleSlot=record.schedule ? x.id.match(/^ms_\d{4}-\d{2}_[1-6]_/)[0]+scope.batch : null;
         const creator=old?.creator||p.userId;
         let update={...scope,creator,record,assignments,archived:false,scheduleSlot};

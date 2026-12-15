@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const h=fs.readFileSync('public/index.html','utf8');
 const methods=h.slice(h.indexOf('    function getScheduleRecords'),h.indexOf('    function openMonthlyScheduleModal'));
-const programmes=h.slice(h.indexOf('    // Programmes, recurring templates'),h.indexOf('    function saveBatchesToStorage'));
+const programmes=h.slice(h.indexOf('    // Programmes, recurring templates'),h.indexOf('    let batchSession='));
 const ym='2026-12', week={idx:1,start:'2026-12-01',end:'2026-12-06'};
 const batchMap={b1:{id:'b1',_id:'mongo-one',name:'Test Sabha'}, b2:{id:'b2',_id:'mongo-two',name:'Second Sabha'}};
 const rows=[{id:'ms_2026-12_1_legacy',revision:2,canEdit:true,record:{id:'ms_2026-12_1_legacy',kind:'activity',

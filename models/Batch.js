@@ -35,7 +35,7 @@ const BatchSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Active', 'Completed', 'Paused'],
+    enum: ['Active', 'Inactive', 'Archived', 'Completed', 'Paused'],
     default: 'Active'
   },
   coordinator: {
@@ -52,6 +52,9 @@ const BatchSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Devotee'
   }],
+  incharge: { type: mongoose.Schema.Types.ObjectId, ref: 'Devotee', default: null },
+  volunteers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Devotee' }],
+  revision: { type: Number, default: 0 },
   budget: {
     allocated: { type: Number, default: 0 },
     spent: { type: Number, default: 0 }
