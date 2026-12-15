@@ -41957,12 +41957,6 @@ label {
       const report=data?.ready?computePreachReport(b.id,iso(TODAY).slice(0,7)):null;
       const stats=report?.batch||null;
       const monthLabel=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric'}).format(TODAY);
-      const rate=stats?.rate;
-      const totMarks=stats?(stats.onTime+stats.late+stats.absent+stats.excused+stats.unmarked):0;
-      const seg=(n,col)=>totMarks&&n?'<i style="width:'+(n/totMarks*100).toFixed(1)+'%;background:'+col+'"></i>':'';
-      const ringDash=rate==null?0:Math.max(0,Math.min(100,rate));
-      const arcSvg=ringDash>0?'<circle class="bace-ov-arc" cx="40" cy="40" r="32" fill="none" stroke="var(--tone)" stroke-width="8" stroke-linecap="round" pathLength="100" stroke-dasharray="'+ringDash+' 100"/>':'';
-      const ovHero='<section class="bace-ov-hero"><div class="bace-ov-ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="32" fill="none" stroke="var(--paper-2)" stroke-width="8"/>'+arcSvg+'</svg><div class="bace-ov-ring-val"><b>'+(rate==null?'–':rate+'%')+'</b><small>'+esc(monthLabel.slice(0,3))+'</small></div></div><div class="bace-ov-split"><div class="bace-ov-split-bar" aria-hidden="true">'+seg((stats?.onTime||0)+(stats?.late||0),'#18806a')+seg(stats?.excused||0,'#d99b26')+seg(stats?.absent||0,'#c74a67')+seg(stats?.unmarked||0,'#94a3b8')+'</div><div class="bace-ov-legend"><span><em><i style="background:#18806a"></i>Present</em><b>'+((stats?.onTime||0)+(stats?.late||0))+'</b></span><span><em><i style="background:#d99b26"></i>Excused</em><b>'+(stats?.excused||0)+'</b></span><span><em><i style="background:#c74a67"></i>Absent</em><b>'+(stats?.absent||0)+'</b></span><span><em><i style="background:#94a3b8"></i>Unmarked</em><b>'+(stats?.unmarked||0)+'</b></span></div></div></section>';
       const stuList=report?.students||[];
       const regulars=stuList.filter(s=>s.rate!=null&&s.rate>=75).length;
       const needsCare=stuList.filter(s=>s.rate!=null&&s.rate<50).length;
@@ -41974,10 +41968,27 @@ label {
       const turnVal=stats?.rate==null?'–':stats.rate+'%';
       const turnSub=report&&needsCare?(needsCare+' need care'):((stats?.followupsDue??0)+' follow-ups');
       const ovStats='<div class="bace-ov-stats">'+statCard('📖','Classes',heldVal,heldSub)+statCard('👥','Enrolled',enrolled,enrSub)+statCard('📈','Turnout',turnVal,turnSub)+'</div>';
+      const ovPieSlices=stats?[
+        {label:'On time',value:stats.onTime||0,color:'#10B981',valKey:'onTime'},
+        {label:'Late',value:stats.late||0,color:'#F59E0B',valKey:'late'},
+        {label:'Excused',value:stats.excused||0,color:'#6366F1',valKey:'excused'},
+        {label:'Absent',value:stats.absent||0,color:'#EF4444',valKey:'absent'},
+        {label:'Unmarked',value:stats.unmarked||0,color:'#94A3B8',valKey:'unmarked'}
+      ]:[];
+      const ovTiers=[
+        {label:'Regular',sub:'≥75%',count:stuList.filter(s=>s.rate!=null&&s.rate>=75).length,color:'#10B981',valKey:'high'},
+        {label:'Moderate',sub:'50–74%',count:stuList.filter(s=>s.rate!=null&&s.rate>=50&&s.rate<75).length,color:'#3B82F6',valKey:'mid'},
+        {label:'Low',sub:'<50%',count:stuList.filter(s=>s.rate!=null&&s.rate<50).length,color:'#F59E0B',valKey:'low'},
+        {label:'Unmarked',sub:'no marks',count:stuList.filter(s=>s.rate==null).length,color:'#EF4444',valKey:'critical'}
+      ];
+      const ovCharts='<div class="dev-dash-grid" style="margin-bottom:12px">'+
+        '<div class="dev-dash-card"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🍩</span> Attendance Breakdown</div><div class="dev-dash-card-sub">Overall rate: <b>'+esc(turnVal)+'</b></div></div></div><div style="flex:1;display:flex;align-items:center;justify-content:center;padding:4px 0">'+devoteePieChart(ovPieSlices,{size:170,innerRadius:48})+'</div></div>'+
+        '<div class="dev-dash-card"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>📈</span> Consistency Tiers</div><div class="dev-dash-card-sub">Enrolled: <b>'+esc(String(enrolled))+' devotees</b></div></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center">'+devoteeVerticalBarChart(ovTiers,{filterKey:'preach'})+'</div></div>'+
+      '</div>';
       const weeks=(stats?.weekly||[]).filter(w=>w.present>0||w.eligible>0);
       const maxWk=Math.max(1,...weeks.map(w=>w.present||0));
-      const spark=weeks.length>1||weeks.some(w=>w.present>0)?'<section class="bace-ov-spark"><h3>Weekly turnout · '+esc(monthLabel)+'</h3><div class="bace-ov-bars">'+weeks.map((w,i)=>'<div class="bace-ov-bar-col"><b>'+esc(String(w.present||0))+'</b><div class="bace-ov-bar-track"><i style="height:'+Math.max(8,Math.round((w.present||0)/maxWk*100))+'%"></i></div><small>W'+(i+1)+'</small></div>').join('')+'</div></section>':'';
-      const statsBlock='<section class="bace-overview"><div class="bace-overview-sub"><h2>This month</h2><span>'+esc(monthLabel)+'</span></div>'+ovStats+ovHero+spark+'</section>';
+      const spark=weeks.length>1||weeks.some(w=>w.present>0)?'<div class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>📅</span> Weekly Turnout</div><div class="dev-dash-card-sub">'+esc(monthLabel)+'</div></div></div><div class="bace-ov-bars">'+weeks.map((w,i)=>'<div class="bace-ov-bar-col"><b>'+esc(String(w.present||0))+'</b><div class="bace-ov-bar-track"><i style="height:'+Math.max(8,Math.round((w.present||0)/maxWk*100))+'%"></i></div><small>W'+(i+1)+'</small></div>').join('')+'</div></div>':'';
+      const statsBlock='<section class="bace-overview"><div class="bace-overview-sub"><h2>This month</h2><span>'+esc(monthLabel)+'</span></div>'+ovStats+ovCharts+spark+'</section>';
       const facs=(Array.isArray(b.facilitators)?b.facilitators:[]).map(x=>nameOf(x)).filter(Boolean);
       const teamRows=[
         ['Coordinator',b.coordinator?nameOf(b.coordinator):''],
@@ -42497,10 +42508,30 @@ label {
           '<td data-l="Speaker / lead">'+esc(a.facilitator||'–')+'</td><td data-l="Turnout">'+esc(a.turnout==null?'–':a.attendance?a.turnout+' / '+a.attendance.eligible:String(a.turnout))+'</td>'+
           '<td data-l="Rate %">'+ratePill(a.attendance?a.attendance.rate:null)+'</td></tr>').join('');
         const actTable='<div class="tbl-wrap"><table class="tbl"><thead><tr>'+actHeaders.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+actRowsHtml+'</tbody></table></div>';
-      return kpis+breakdown+'<div class="p-report-charts"><section class="p-report-card"><h3>Attendance by class</h3>'+
-        preachBars(x.activities.filter(a=>a.attendance).map(a=>[fmtD(a.date),a.attendance]))+
-        '</section><section class="p-report-card"><h3>Attendance breakdown</h3>'+preachStatusPie(x)+
-        '</section></div>'+
+      const chartsHtml=!forPrint
+        ?'<div class="dev-dash-grid" style="margin-bottom:12px">'+
+            '<div class="dev-dash-card"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🍩</span> Attendance breakdown</div><div class="dev-dash-card-sub">Overall rate: <b>'+esc(preachRate(x))+'</b></div></div></div><div style="flex:1;display:flex;align-items:center;justify-content:center;padding:4px 0">'+devoteePieChart([
+              {label:'On time',value:x.onTime||0,color:'#10B981',valKey:'onTime'},
+              {label:'Late',value:x.late||0,color:'#F59E0B',valKey:'late'},
+              {label:'Excused',value:x.excused||0,color:'#6366F1',valKey:'excused'},
+              {label:'Absent',value:x.absent||0,color:'#EF4444',valKey:'absent'},
+              {label:'Unmarked',value:x.unmarked||0,color:'#94A3B8',valKey:'unmarked'}
+            ],{size:170,innerRadius:48})+'</div></div>'+
+            (x.perBatch?.length
+              ?'<div class="dev-dash-card"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🏆</span> Batch comparison</div><div class="dev-dash-card-sub">'+x.perBatch.length+' batches selected</div></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center">'+preachBars(x.perBatch.map(b=>[b.name,b]))+'</div></div>'
+              :'<div class="dev-dash-card"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>📈</span> Consistency tiers</div><div class="dev-dash-card-sub">'+(data.students?.length||0)+' students</div></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center">'+devoteeVerticalBarChart([
+                {label:'Regular',sub:'≥75%',count:(data.students||[]).filter(s=>s.rate!=null&&s.rate>=75).length,color:'#10B981',valKey:'high'},
+                {label:'Moderate',sub:'50–74%',count:(data.students||[]).filter(s=>s.rate!=null&&s.rate>=50&&s.rate<75).length,color:'#3B82F6',valKey:'mid'},
+                {label:'Low',sub:'<50%',count:(data.students||[]).filter(s=>s.rate!=null&&s.rate<50).length,color:'#F59E0B',valKey:'low'},
+                {label:'Unmarked',sub:'no marks',count:(data.students||[]).filter(s=>s.rate==null).length,color:'#EF4444',valKey:'critical'}
+              ],{filterKey:'preach'})+'</div></div>')+
+          '</div>'+
+          '<section class="p-report-card"><h3>📊 Attendance by class</h3>'+preachBars(x.activities.filter(a=>a.attendance).map(a=>[fmtD(a.date),a.attendance]))+'</section>'
+        :'<div class="p-report-charts"><section class="p-report-card"><h3>Attendance by class</h3>'+
+          preachBars(x.activities.filter(a=>a.attendance).map(a=>[fmtD(a.date),a.attendance]))+
+          '</section><section class="p-report-card"><h3>Attendance breakdown</h3>'+preachStatusPie(x)+
+          '</section></div>';
+      return kpis+breakdown+chartsHtml+
         '<section class="p-report-card p-report-activities"><h3>Classes &amp; programs organized</h3>'+
         (x.activities.length?actTable:'<p class="p-report-note">No completed classes or programs recorded.</p>')+'</section>';
     }
