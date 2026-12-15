@@ -76,11 +76,12 @@ async function run(){
    const choiceA = rect('[data-v=students]'), choiceB = rect('[data-v=batch]');
    if (Math.abs(choiceA.width-choiceB.width)>1 || Math.abs(choiceA.height-choiceB.height)>1 || Math.abs(choiceA.top-choiceB.top)>1) throw Error('Unequal report choice tiles');
    body().querySelector('.p-report-choices [data-v=batch]').click();
-   await wait(()=>body().innerText.includes('Activities held'));
+   await wait(()=>body().innerText.includes('Classes & programs organized'));
    if(!hub().innerText.includes('Attendance breakdown')||!hub().querySelector('.p-report-activities table')||!hub().querySelector('.p-report-content svg'))throw Error('Batch report missing the table or charts');
    body().querySelector('[data-act="new-preach-pdf"]').click();
    await wait(()=>body().querySelector('#bace-report-preview iframe')?.contentDocument?.querySelector('.p-report-activities table'));
-   if(!body().querySelector('#bace-report-preview iframe').contentDocument.querySelector('.p-report-card svg'))throw Error('Batch PDF is missing chart');
+   const pdfDoc=body().querySelector('#bace-report-preview iframe').contentDocument;
+   if(!pdfDoc.querySelector('.p-report-card svg')||!pdfDoc.querySelector('.p-report-page-break'))throw Error('Unified PDF is missing chart or Student Report page break');
    body().querySelector('#bace-report-preview [data-report-close]').click();
    body().querySelector('.p-report-back').click();
    await wait(()=>body().querySelector('[data-act="new-preach-open"]'));
