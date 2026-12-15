@@ -41079,7 +41079,7 @@ label {
       const coreBatches = getScheduleCoreBatches();
       prepareProgrammeSession();
       captureSchedule(ym);
-      APP.scheduleReady=false;
+      APP.scheduleReady=(programmeState==='ready')||(Array.isArray(DB.activities)&&DB.activities.some(a=>a.kind==='activity'));
       APP.scheduleDirty=false;
       APP.monthlyScheduleOpenWeek = 0;
       APP.msEditingSession = null;
@@ -41939,52 +41939,38 @@ label {
 
 
 
-    function preachRosterOnlyPanel(bid){
-      const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
-      if(!state?.ready||state.failed)return state?.failed?'<button class="btn" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button>':'<p role="status">Loading members.</p>';
-      const edit=batchAccess(bid,'edit'), filter=preachMemberFilters.get(bid)||{}, q=String(filter.q||'').toLocaleLowerCase();
-      const rows=(state.members||[]).filter(d=>!q||d.name.toLocaleLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
-      const toolbar='<div class="bace-roster-tools" style="grid-template-columns:minmax(0,1fr)"><input type="search" aria-label="Find a member" data-preach-search placeholder="Find a member" value="'+esc(filter.q||'')+'"></div>';
-      const list=rows.map(d=>{
-        const phone=String(d.phone||'').replace(/[^\d+]/g,''), data=' data-b="'+esc(bid)+'" data-ref="" data-d="'+esc(d.id)+'"';
-        const international=phone.startsWith('+')?phone.slice(1):phone.length===10?'91'+phone:phone;
-        const link=(href,label,icon)=>href?'<a class="bace-roster-mini" aria-label="'+label+'" title="'+label+'" href="'+esc(href)+'">'+icon+'</a>':'<span class="bace-roster-mini is-unavailable" title="No phone number">'+icon+'</span>';
-        const menu='<div class="bace-member-menu"><button type="button" data-member-pop-trigger aria-label="Member actions" title="Member actions">'+ic('more')+'</button><div class="bace-member-pop" popover tabindex="-1" aria-label="Member actions">'+
-          link(phone?'tel:'+phone:'','Call',callIcon(15))+
-          link(phone?'https://wa.me/'+international:'','WhatsApp',waIcon(15))+
-          (edit?'<button type="button" class="bace-roster-mini" aria-label="Comment for '+esc(d.name)+'" title="Comment" data-act="preach-member-note-open"'+data+'>'+ic('doc')+'</button>':'')+'</div></div>';
-        return '<div class="preach-att-row" data-preach-person="'+esc(d.name)+'"'+data+'><div class="preach-att-fg"><button type="button" class="preach-member-name" data-act="preach-member-open"'+data+'><span class="preach-member-label">'+esc(d.name)+'</span></button>'+menu+'</div></div>';
-      }).join('');
-      return '<section data-preach-panel="'+esc(bid)+'">'+toolbar+'<div class="card bace-roster-list">'+(list||'<p class="preach-row">'+(state.members?.length?'No members match these filters.':'No members recorded.')+'</p>')+'</div></section>';
-    }
     function viewBatch(id){
       const b=batch(id);if(!b?.access?.view)return emptyState('Batch unavailable','This batch is restricted to assigned preaching staff.','<a class="btn" href="#/preaching">Back to Preaching</a>');
       APP.crumbLeaf=b.name;
-      const tab=['overview','attendance','members'].includes(APP.tab.batchView)?APP.tab.batchView:'overview';
-      const tabs='<div class="dev-segmented-tabs preach-actions" aria-label="Batch views">'+[['overview','Overview'],['attendance','Attendance'],['members','Members']].map(([key,label])=>'<button class="'+(tab===key?'on':'')+'" aria-pressed="'+(tab===key)+'" data-act="tab" data-k="batchView" data-v="'+key+'">'+label+'</button>').join('')+'</div>';
+      const tab=APP.tab.batchView==='attendance'?'attendance':'overview';
+      const tabs='<div class="dev-segmented-tabs preach-actions" aria-label="Batch views">'+[['overview','Overview'],['attendance','Attendance']].map(([key,label])=>'<button class="'+(tab===key?'on':'')+'" aria-pressed="'+(tab===key)+'" data-act="tab" data-k="batchView" data-v="'+key+'">'+label+'</button>').join('')+'</div>';
       const data=preachAttendance.get(b.id);
       if(!data&&!APP._booting)void loadPreachAttendance(b.id);
-      const next=preachNext(b.id), hasSession=preachSessions(b.id).some(a=>a.type==='Class'&&a.date<=iso(TODAY));
+      const next=preachNext(b.id);
       const nextText=next?fmtD(next.date)+((next.time||next.start)?' · '+(next.time||next.start):'')+(preachSessionSpeaker(next)?' · '+preachSessionSpeaker(next):''):'No upcoming class scheduled';
-      const primaryBtn=hasSession&&batchAccess(b.id,'edit')
-        ?'<button type="button" class="btn pri" data-act="tab" data-k="batchView" data-v="attendance">'+ic('check')+'Mark attendance</button>'
-        :canManageMonthlySchedule()
-          ?'<button type="button" class="btn pri" data-act="open-monthly-schedule">'+ic('cal')+'Schedule class</button>'
-          :'';
-      const hero='<div class="bace-batch-hero"><div class="bace-batch-hero-meta"><small>Next class</small><strong>'+esc(nextText)+'</strong></div>'+primaryBtn+'</div>';
+      const scheduleBtn=!next&&canManageMonthlySchedule()?'<button type="button" class="btn pri" data-act="open-monthly-schedule">'+ic('cal')+'Schedule class</button>':'';
+      const hero='<div class="bace-batch-hero"><div class="bace-batch-hero-meta"><small>Next class</small><strong>'+esc(nextText)+'</strong></div>'+scheduleBtn+'</div>';
       const stats=data?.ready?computePreachReport(b.id,iso(TODAY).slice(0,7))?.batch:null;
       const monthLabel=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric'}).format(TODAY);
       const summary=[['Classes held',stats?.held??'–','green'],['Recent turnout',stats?.rate==null?'–':stats.rate+'%','amber'],['Open follow-ups',stats?.followupsDue??'–','indigo']];
       const tiles='<div class="bace-overview-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+summary.map(([label,value,tone])=>'<div class="bace-overview-kpi" data-tone="'+tone+'"><strong>'+esc(String(value))+'</strong><span>'+esc(label)+'</span></div>').join('')+'</div>';
       const statsBlock='<section class="bace-overview"><div class="bace-overview-sub"><h2>This month</h2><span>'+esc(monthLabel)+'</span></div>'+tiles+(stats?.provisional?'<p class="tiny">Attendance is provisional until all marks are in.</p>':'')+'</section>';
+      const facs=(Array.isArray(b.facilitators)?b.facilitators:[]).map(x=>nameOf(x)).filter(Boolean);
+      const teamRows=[
+        ['Coordinator',b.coordinator?nameOf(b.coordinator):''],
+        ['Incharge',b.incharge?nameOf(b.incharge):''],
+        ['Secretary',b.secretary?nameOf(b.secretary):''],
+        ['Facilitators',facs.length?facs.join(', '):'']
+      ].filter(([,v])=>v);
+      const teamBlock='<section class="bace-team-card"><h3>Batch Team</h3>'+(teamRows.length?'<div class="bace-team-grid">'+teamRows.map(([k,v])=>'<div class="bace-team-item"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>':'<p class="tiny" style="margin:0">No team members assigned yet.</p>')+'</section>';
       const month=iso(TODAY).slice(0,7);
       const classes=batchActs(b.id).filter(a=>a.type==='Class'&&a.date?.startsWith(month)&&!['Cancelled','Canceled','Missed'].includes(a.status)&&!a.schedule?.noClass)
         .sort((a,b)=>(a.date+(a.time||a.start||'')).localeCompare(b.date+(b.time||b.start||'')));
       const schedule='<section class="bace-batch-agenda"><h2>Classes · '+esc(monthLabel)+'</h2>'+
         (classes.length?'<ul>'+classes.map(a=>'<li><time datetime="'+esc(a.date)+'">'+esc(fmtD(a.date).slice(0,-3))+((a.time||a.start)?'<small>'+esc(a.time||a.start)+'</small>':'')+'</time><span><strong>'+esc(preachSessionTitle(a,b))+'</strong>'+
           (preachSessionSpeaker(a)?'<small>'+esc(preachSessionSpeaker(a))+'</small>':'')+'</span></li>').join('')+'</ul>':'<p class="tiny">No classes scheduled this month.</p>')+'</section>';
-      const body=tab==='attendance'?preachMembersPanel(b.id):tab==='members'?preachRosterOnlyPanel(b.id):statsBlock+schedule;
-      return head('BACE Preaching · Level '+b.level,b.name,'','','lg-page-head batch-page-head')+'<div class="bace-batch-shell">'+hero+tabs+body+'</div>';
+      const body=tab==='attendance'?preachMembersPanel(b.id):statsBlock+teamBlock+schedule;
+      return head('BACE Preaching · Level '+b.level,b.name,'','','lg-page-head batch-page-head')+'<div class="bace-batch-shell" data-level="'+esc(String(b.level||1))+'">'+hero+tabs+body+'</div>';
     }
 
     /* ---------------- contacts & pipeline ---------------- */
@@ -42285,7 +42271,7 @@ label {
       const filter=preachMemberFilters.get(bid)||{}, current=cid?(filter.status||'all'):'all';
       const labels=[['all','All'],['Present','Present'],['Absent','Absent'],['Excused','Excused'],['Late','Late'],['unmarked','Unmarked']];
       const toolbar='<div class="bace-roster-tools">'+(cid?'<select aria-label="Class" data-act="preach-class-inline" data-b="'+esc(bid)+'">'+options+'</select>':'<span class="tiny bace-no-class">No class</span>')+
-        '<input type="search" aria-label="Find a member" data-preach-search placeholder="Find a member" value="'+esc(filter.q||'')+'">'+
+        '<input type="search" aria-label="Search" data-preach-search placeholder="Search" value="'+esc(filter.q||'')+'">'+
         (cid?'<select aria-label="Filter attendance" data-preach-filter>'+labels.map(([k,l])=>'<option value="'+k+'" '+(k===current?'selected':'')+'>'+(k==='all'?'All statuses':l)+'</option>').join('')+'</select>':'<span></span>')+'</div>';
       const marks=new Map((state.sessions.find(x=>x.sessionId===cid)?.marks||[]).map(x=>[x.devotee,x.status]));
       const status=d=>state.draftSession===cid&&state.draft.has(d.id)?state.draft.get(d.id):marks.get(d.id)||'';
@@ -42613,8 +42599,11 @@ label {
           return true;
         } catch(error) {
           if(programmeToken===token && localStorage.getItem('bace_token')===token){
-            redraw=programmeState!=='error';programmeState='error';programmeLoadError=error.status || 0;
-            if(APP.scheduleModalActive?.())APP.scheduleLoadFailed?.();
+            programmeLoadError=error.status || 0;
+            if(programmeState!=='ready'){
+              redraw=programmeState!=='error';programmeState='error';
+              if(APP.scheduleModalActive?.())APP.scheduleLoadFailed?.();
+            }
           }
           return false;
         } finally {
@@ -42732,8 +42721,10 @@ label {
           }
         }catch{
           if(token!==batchToken())return;
-          DB.batches=[];batchInactiveLevels=[];batchLoaded=false;batchError=true;preachAttendance.clear();
-          if(!quiet&&!APP._booting)render();
+          if(!batchLoaded){
+            DB.batches=[];batchInactiveLevels=[];batchLoaded=false;batchError=true;preachAttendance.clear();
+            if(!quiet&&!APP._booting)render();
+          }
         }
       })();
       batchRead=job;try{await job;}finally{if(batchRead===job)batchRead=null;}
@@ -54117,7 +54108,7 @@ label {
       const maxWaitMs = APP.user ? 4500 : 1800;
       const tasks = [
         loadDepartmentsFromBackend(true),
-        loadBatchesFromBackend(true),
+        loadBatchesFromBackend(true).then(()=>{if(APP.user&&batchLoaded)for(const b of permittedBatches('view'))if(!preachAttendance.has(b.id))void loadPreachAttendance(b.id);}),
         ...(APP.user && localStorage.getItem('bace_token') ? [loadSharedProgrammes(true)] : []),
         syncDevoteesFromServer(true),
         loadRostersFromBackend(),
@@ -54181,6 +54172,44 @@ function installPreachFieldIcons(){
   const mo=new MutationObserver(enhance);mo.observe(document.body,{childList:true,subtree:true});enhance();
 }
 installPreachFieldIcons();
+function installGlobalInputClearButtons(){
+  const eligible=el=>el&&el.tagName==='INPUT'&&['text','search','email','tel','url'].includes((el.type||'text').toLowerCase())&&!el.readOnly&&!el.disabled&&!el.dataset.bacePickerUi&&!el.closest('#bace-time-picker-scrim');
+  function syncBtn(el,btn){btn.hidden=!el.value;}
+  function enhance(){
+    for(const el of document.querySelectorAll('input:not([data-bace-clear-ui])')){
+      if(!eligible(el))continue;
+      el.dataset.baceClearUi='1';
+      let wrap=el.parentElement;
+      if(!wrap||!wrap.classList.contains('bace-clear-wrap')){
+        wrap=document.createElement('span');
+        wrap.className='bace-clear-wrap';
+        el.replaceWith(wrap);
+        wrap.appendChild(el);
+      }
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='bace-clear-btn';
+      btn.setAttribute('aria-label','Clear text');
+      btn.title='Clear';
+      btn.textContent='×';
+      btn.hidden=!el.value;
+      btn.addEventListener('mousedown',e=>e.preventDefault());
+      btn.addEventListener('click',e=>{
+        e.preventDefault();e.stopPropagation();
+        el.value='';
+        syncBtn(el,btn);
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        el.dispatchEvent(new Event('change',{bubbles:true}));
+        el.focus();
+      });
+      el.addEventListener('input',()=>syncBtn(el,btn));
+      el.addEventListener('change',()=>syncBtn(el,btn));
+      wrap.appendChild(btn);
+    }
+  }
+  const mo=new MutationObserver(enhance);mo.observe(document.body,{childList:true,subtree:true});enhance();
+}
+installGlobalInputClearButtons();
 
     function refreshOpenPreachingData(){
       if(document.hidden||!APP.user||APP.modal)return;
