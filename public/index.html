@@ -15443,54 +15443,15 @@
       }
     }
 
-    [data-theme="dark"] .app-splash-screen {
-      background: #0D0F1A !important
-    }
-
-    [data-theme="dark"] .splash-title {
-      color: #F8FAFC !important
-    }
-
-    [data-theme="dark"] .splash-location {
-      color: #FF7A00 !important
-    }
-
-    [data-theme="dark"] .splash-tagline {
-      color: #94A3B8 !important
-    }
-
-    [data-theme="dark"] .splash-loader-track {
-      background: #1E293B !important
-    }
-
-    [data-theme="dark"] .splash-maha-mantra {
-      color: #F59E0B !important
-    }
-
-    @media (prefers-color-scheme: dark) {
-      .app-splash-screen {
-        background: #090D16
-      }
-
-      .splash-title {
-        color: #F8FAFC
-      }
-
-      .splash-location {
-        color: #FF7A00
-      }
-
-      .splash-tagline {
-        color: #94A3B8
-      }
-
-      .splash-loader-track {
-        background: #1E293B
-      }
-
-      .splash-maha-mantra {
-        color: #F59E0B
-      }
+    #appSplashScreen { color-scheme: light; background: #FEFAF4;
+      transition: opacity 200ms ease-out; }
+    .bace-data-placeholder { min-height: 132px; border-radius: 16px;
+      background: var(--surface-2, #f8f6fc); border: 1px solid var(--line, #eee); }
+    @media (hover: none) and (pointer: coarse) { body { background-attachment: scroll; } }
+    #appSplashScreen.is-leaving { opacity: 0; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) {
+      #appSplashScreen { transition: none; }
+      #appSplashScreen * { animation: none; }
     }
 
     /* =========================================================================
@@ -22360,9 +22321,8 @@
 </head>
 
 <body>
-  <div id="app">
-    <div class="app-splash-screen" id="appSplashScreen"
-      style="position:fixed;inset:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#FAF8F5;z-index:999999;">
+  <div id="app" inert></div>
+    <div class="app-splash-screen" id="appSplashScreen" role="status" aria-label="Opening BACE">
       <div class="splash-card"
         style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px;max-width:340px;width:100%;">
         <div class="splash-logo-wrap"
@@ -22384,7 +22344,6 @@
         </div>
       </div>
     </div>
-  </div>
   <script>
     // Development API Router: When frontend is served from VS Code Live Server (port 5500)
     // or another dev port, automatically route /api requests to the Express backend on port 5000.
@@ -22954,7 +22913,7 @@
       return DB.departments.some(other => other.id === legacyDepartmentIds[d.id] &&
         other.category === d.category && normalizedName(other) === normalizedName(d));
     }
-    const managementDepartments = () => ((departmentSyncState === "ready" || (DB.departments && DB.departments.length > 0))
+    const managementDepartments = () => ((departmentSyncState === "ready")
       ? DB.departments.filter(d => d.category !== "Preaching" && !isLegacyDepartmentCopy(d)) : []);
     function legacyDepartmentNotice() {
       const copies = DB.departments.filter(isLegacyDepartmentCopy);
@@ -23015,13 +22974,13 @@
           departmentLastChecked = Date.now();
           return true;
         } catch {
-          redraw = departmentSyncState !== "error";
-          departmentSyncState = "error";
+          redraw = departmentSyncState !== "ready" && departmentSyncState !== "error";
+          if(departmentSyncState !== "ready") departmentSyncState = "error";
           return false;
         } finally {
           clearTimeout(timer);
           departmentRequest = null;
-          if (redraw && APP.user && !APP.modal && onDepartmentScreen()) render();
+          if (redraw && APP.user && onDepartmentScreen()) queueBaceDataRender();
         }
       })();
       return departmentRequest;
@@ -28040,6 +27999,7 @@
         topActions, 'devotee-page-head has-dash-actions page-head-inline');
 
       const syncNotice = devoteeSyncNotice();
+      if(!directorySource||directorySource.token!==localStorage.getItem('bace_token'))return pageHead+(syncNotice||'<div class="bace-data-placeholder" role="status" aria-label="Opening directory"></div>');
 
       const scopedNotice = scoped ? `<div class="note hide-mobile" style="margin-bottom:14px">You can search and view the whole community directory. You can only <b>edit</b> people inside your own ${APP.user.role === 'dept_head' ? 'department' : APP.user.role === 'preaching_coord' ? 'batch' : 'mentoring list'}.</div>` : '';
 
@@ -32416,72 +32376,73 @@ label {
         });
         if (res.ok) {
           const data = await res.json();
-          console.log('MongoDB morning attendance sync successful:', data);
-          syncDevoteesFromServer();
+          if(!data.success||token!==localStorage.getItem('bace_token'))return false;
+          morningSnapshot=null;
+          void loadMorningAttendanceFromBackend(true);
+          void syncDevoteesFromServer(true);
+          return true;
         } else {
           console.warn('MongoDB morning attendance sync error status:', res.status);
         }
       } catch (err) {
         console.warn('syncMorningAttendanceToBackend error:', err);
       }
+      return false;
     }
 
     let lastMorningFetch = 0;
-    async function loadMorningAttendanceFromBackend() {
-      // 1. Instant local restore so reload has zero delay and never shows empty
-      try {
-        const cachedText = localStorage.getItem('bace_morning_text');
-        if (cachedText) {
-          const cachedDate = localStorage.getItem('bace_morning_date');
-          const parsed = parseMorningCSV(cachedText, cachedDate);
-          if (parsed && parsed.rows && parsed.rows.length) {
-            APP.morningData = parsed;
-            saveMorningAttendanceToDB(false);
+    let morningRead=null,morningSnapshot=null;
+    function loadMorningAttendanceFromBackend(force=false) {
+      const token=localStorage.getItem('bace_token');
+      if(!token)return Promise.resolve(false);
+      if(morningRead?.token===token)return morningRead.promise;
+      if(!force && morningSnapshot?.token===token && Date.now()-lastMorningFetch<4000)return Promise.resolve(true);
+      const job={token};
+      morningRead=job;
+      job.promise=(async()=>{
+        try {
+          const res=await fetch('/api/attendance/morning',{cache:'no-store',signal:AbortSignal.timeout(9000),headers:{Authorization:'Bearer '+token}});
+          if(!res.ok)return false;
+          const json=await res.json();
+          if(token!==localStorage.getItem('bace_token')||!json.success||typeof json.hasData!=='boolean')return false;
+          const raw=json.hasData?json.rawBiometricText:'';
+          if(typeof raw!=='string'||(json.hasData&&!raw.trim()))return false;
+          const signature=JSON.stringify([raw,json.hiddenDevotees,json.devotees]);
+          const changed=morningSnapshot?.token!==token||morningSnapshot.signature!==signature;
+          if(changed){
+            const hidden=Array.isArray(json.hiddenDevotees)?json.hiddenDevotees:[];
+            const oldHidden=localStorage.getItem('bace_morning_hidden_devotees');
+            localStorage.setItem('bace_morning_hidden_devotees',JSON.stringify(hidden));
+            let parsed;
+            try {
+              parsed=raw?parseMorningCSV(raw):null;
+              if(raw&&!parsed?.rows?.length)throw Error('Invalid shared attendance');
+            } catch(err){
+              if(oldHidden===null)localStorage.removeItem('bace_morning_hidden_devotees');
+              else localStorage.setItem('bace_morning_hidden_devotees',oldHidden);
+              throw err;
+            }
+            APP.morningData=parsed;
+            DB.attendance=DB.attendance.filter(a=>a.category!=='Morning programme');
+            if(parsed)saveMorningAttendanceToDB(false);
+            for(const d of (Array.isArray(json.devotees)?json.devotees:[])){
+              const local=dv(d._id)||dv(d.customId);
+              if(!local)continue;
+              if(d.morningStandardTime)local.morningStandardTime=d.morningStandardTime;
+              if(d.morningAttendance)local.morningAttendance=d.morningAttendance;
+              else if(!parsed)local.morningAttendance={};
+              if(d.sadhana)local.sadhana={...(local.sadhana||{}),...d.sadhana};
+            }
+            // Keep a legacy device-only upload on disk for manual recovery, but never merge or upload it during reads.
+            morningSnapshot={token,signature,raw};
+            if(/^#\/(mgmt|dept|attendance|att|morning|devotees|devotee|admin)\b/.test(APP.route||''))queueBaceDataRender();
           }
-        }
-      } catch (e) { }
-
-      // 2. Fetch from MongoDB backend
-      if (Date.now() - lastMorningFetch < 4000) return;
-      lastMorningFetch = Date.now();
-      try {
-        const token = localStorage.getItem('bace_token');
-        const res = await fetch('/api/attendance/morning', {
-          headers: {
-            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
-          }
-        });
-        if (!res.ok) return;
-        const json = await res.json();
-        if (Array.isArray(json.hiddenDevotees)) {
-          try { localStorage.setItem('bace_morning_hidden_devotees', JSON.stringify(json.hiddenDevotees)); } catch (e) { }
-        }
-        if (json.success && json.hasData && json.rawBiometricText) {
-          const localText = localStorage.getItem('bace_morning_text') || '';
-          const combined = mergeBiometricTexts(localText, json.rawBiometricText);
-          try {
-            localStorage.setItem('bace_morning_text', combined);
-          } catch (e) { }
-          const parsed = parseMorningCSV(combined);
-          if (parsed && parsed.rows && parsed.rows.length) {
-            APP.morningData = parsed;
-            saveMorningAttendanceToDB(false);
-          }
-          if (Array.isArray(json.devotees)) {
-            json.devotees.forEach(serverDev => {
-              const local = dv(serverDev._id) || dv(serverDev.customId) || (DB.devotees || []).find(d => d.name && d.name.toLowerCase().trim() === (serverDev.name || '').toLowerCase().trim());
-              if (local) {
-                if (serverDev.morningStandardTime) local.morningStandardTime = serverDev.morningStandardTime;
-                if (serverDev.morningAttendance) local.morningAttendance = serverDev.morningAttendance;
-                if (serverDev.sadhana) local.sadhana = { ...(local.sadhana || {}), ...serverDev.sadhana };
-              }
-            });
-          }
-          render();
-        }
-      } catch (err) {
-        console.warn('loadMorningAttendanceFromBackend error:', err);
-      }
+          lastMorningFetch=Date.now();
+          return true;
+        } catch { return false; }
+        finally { if(morningRead===job)morningRead=null; }
+      })();
+      return job.promise;
     }
 
     function downloadMorningTemplate() {
@@ -32613,7 +32574,7 @@ label {
         dev.sadhana.morningProgram = dev.morningAttendance.attendanceRate;
       });
 
-      logAudit('Morning programme attendance', `Recorded morning check-ins across ${dates.length} sessions`);
+      if(showToast)logAudit('Morning programme attendance', `Recorded morning check-ins across ${dates.length} sessions`);
       if (showToast) toast(`Saved morning attendance to database across ${dates.length} sessions!`, '✅');
     }
 
@@ -32722,6 +32683,7 @@ label {
         localStorage.setItem('bace_roster_' + key, JSON.stringify(data));
       } catch (e) { }
       if (!skipRemote && (key === 'deity' || key === 'cleaning') && data) {
+        rosterWriteEpoch++;rosterWrites++;
         fetch('/api/rosters/' + encodeURIComponent(key), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -32731,17 +32693,26 @@ label {
             slots: data.slots || {},
             dressingSchedule: data.dressingSchedule || []
           })
-        }).catch(err => console.warn('PUT /api/rosters/' + key + ' notice:', err));
+        }).then(res=>{if(!res.ok)throw Error('Roster not saved');}).catch(()=>toast('Roster change not confirmed by the server.')).finally(()=>{rosterWrites--;});
       }
     }
 
-    async function loadRostersFromBackend() {
+    let rosterRead=null,rosterWriteEpoch=0,rosterWrites=0;
+    function loadRostersFromBackend() {
+      if(rosterRead)return rosterRead;
+      if(rosterWrites)return Promise.resolve();
+      const job=readDepartmentRosters().finally(()=>{if(rosterRead===job)rosterRead=null;});
+      rosterRead=job;return job;
+    }
+    async function readDepartmentRosters() {
+      const epoch=rosterWriteEpoch;
       try {
         initDepartmentRosters();
-        const res = await fetch('/api/rosters');
+        const res = await fetch('/api/rosters',{cache:'no-store',signal:AbortSignal.timeout(9000)});
         if (!res.ok) return;
         const data = await res.json();
-        if (!data || !data.success || !Array.isArray(data.rosters)) return;
+        if (!data || !data.success || !Array.isArray(data.rosters) || rosterWriteEpoch!==epoch) return;
+        const before=JSON.stringify([APP.deityRoster,APP.cleaningRoster]);
 
         const byKey = {};
         data.rosters.forEach(r => {
@@ -32750,22 +32721,20 @@ label {
 
         ['deity', 'cleaning'].forEach(key => {
           const remote = byKey[key];
-          const localRoster = key === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-          if (remote && (Object.keys(remote.weeklySlots || {}).length > 0 || Object.keys(remote.slots || {}).length > 0)) {
-            const merged = {
-              services: (Array.isArray(remote.services) && remote.services.length) ? remote.services : localRoster.services,
-              weeklySlots: (remote.weeklySlots && Object.keys(remote.weeklySlots).length) ? remote.weeklySlots : localRoster.weeklySlots,
-              slots: (remote.slots && typeof remote.slots === 'object') ? remote.slots : (localRoster.slots || {}),
-              dressingSchedule: (Array.isArray(remote.dressingSchedule) && remote.dressingSchedule.length) ? remote.dressingSchedule : (localRoster.dressingSchedule || [])
-            };
-            if (key === 'deity') APP.deityRoster = merged;
-            else APP.cleaningRoster = merged;
-            initDepartmentRosters();
-            saveStoredRoster(key, key === 'deity' ? APP.deityRoster : APP.cleaningRoster, true);
-          } // A read must never upload device-local defaults over a missing shared roster.
+          const defaults=key==='deity'?DEFAULT_DEITY_SERVICES:DEFAULT_CLEANING_SERVICES;
+          const snapshot={
+            services:Array.isArray(remote?.services)&&remote.services.length?remote.services:structuredClone(defaults),
+            weeklySlots:remote?.weeklySlots&&typeof remote.weeklySlots==='object'?remote.weeklySlots:getDefaultWeeklySlots(key),
+            slots:remote?.slots&&typeof remote.slots==='object'?remote.slots:{},
+            dressingSchedule:Array.isArray(remote?.dressingSchedule)?remote.dressingSchedule:[]
+          };
+          if(key==='deity')APP.deityRoster=snapshot;
+          else APP.cleaningRoster=snapshot;
+          initDepartmentRosters();
+          saveStoredRoster(key,snapshot,true); // A read never uploads device-local roster data.
         });
 
-        if (typeof render === 'function') render();
+        if (before!==JSON.stringify([APP.deityRoster,APP.cleaningRoster]) && /^#\/(mgmt|dept|depts)\b/.test(APP.route||''))queueBaceDataRender();
       } catch (err) {
         console.warn('Notice: /api/rosters offline or unreachable:', err.message);
       }
@@ -40084,8 +40053,9 @@ label {
         if (!res.ok) return;
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data)) {
-          DB.contacts = json.data;
-          if (typeof render === 'function') render();
+          const changed=JSON.stringify(DB.contacts)!==JSON.stringify(json.data);
+          DB.contacts=json.data;
+          if(changed&&/^#\/(contacts|followups)\b/.test(APP.route||''))queueBaceDataRender();
         }
       } catch (e) { }
     }
@@ -41563,7 +41533,7 @@ label {
       const schedule=canManageMonthlySchedule(), reports=permittedBatches('report').length;
       const actions=schedule?'<button type="button" class="bace-hub-tool is-schedule" data-act="open-monthly-schedule" aria-label="Schedule" title="Schedule">'+ic('cal')+'<span>Schedule</span></button><button type="button" class="bace-hub-tool is-share" data-act="share-monthly-schedule-photo" title="Share calendar" aria-label="Share calendar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v4m8-4v4M4 10h16m0 2V6H4v14h8m5-2 4-3m-4 3 4 3"/><circle cx="16" cy="18" r="1"/><circle cx="21" cy="15" r="1"/><circle cx="21" cy="21" r="1"/></svg></button>':'';
       const title='<header class="page-head bace-hub-head"><h1 class="bace-hub-title">Batch Hub</h1>'+(actions?'<nav class="bace-hub-tools" aria-label="Batch tools">'+actions+'</nav>':'')+'</header>';
-      if(!batchLoaded)return title+(batchError?emptyState('Could not load Preaching','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'<p role="status">Loading batches.</p>');
+      if(!batchLoaded)return title+(batchError?emptyState('Could not load Preaching','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'<div class="bace-data-placeholder" role="status" aria-label="Opening batches"></div>');
       const pill=(icon,value,label)=>'<span class="bace-hub-pill" title="'+esc(label)+'">'+ic(icon)+'<span>'+esc(value)+'</span></span>';
       function row(b){
         const allowed=batchAccess(b.id),next=allowed?preachNext(b.id):null;
@@ -42205,21 +42175,39 @@ label {
     const preachAttendance=new Map();
     const preachAttURL=id=>'/api/attendance/preaching/'+encodeURIComponent(id);
     function loadPreachAttendance(id,force=false){
-      if(!batchAccess(id))return;
-      const token=batchToken();if(!token)return;
-      const old=preachAttendance.get(id);if(old?.loading||old?.saving||(!force&&old))return;
-      const state=old||{sessions:[],draft:new Map()};state.loading=true;state.failed=false;preachAttendance.set(id,state);
-      void (async()=>{
+      if(!batchAccess(id))return Promise.resolve(false);
+      const token=batchToken();if(!token)return Promise.resolve(false);
+      const old=preachAttendance.get(id);
+      if(old?.request)return old.request;
+      if(old?.saving||(!force&&old))return Promise.resolve(!!old?.ready);
+      const state=old||{sessions:[],draft:new Map()};
+      state.loading=!state.ready;preachAttendance.set(id,state);
+      const isCurrent=()=>token===batchToken()&&preachAttendance.get(id)===state;
+      state.request=(async()=>{
+        let changed=false;
         try{
           const res=await fetch(preachAttURL(id),{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+          if(!isCurrent())return false;
+          if(res.status===401||res.status===403){
+            state.sessions=[];state.members=[];state.ready=false;state.failed=true;state.draft.clear();
+            changed=true;void loadBatchesFromBackend();return false;
+          }
           const out=await res.json();
-          if(token!==batchToken()||preachAttendance.get(id)!==state)return;
-          if(!res.ok||!out.success||!Array.isArray(out.sessions))throw Error('Attendance unavailable');
+          if(!isCurrent())return false;
+          if(!res.ok||!out.success||!Array.isArray(out.sessions)||!Array.isArray(out.members))throw Error('Attendance unavailable');
+          changed=!state.ready||state.failed||JSON.stringify([state.sessions,state.members])!==JSON.stringify([out.sessions,out.members]);
           if(state.draft.size){state.outdated=out.sessions.some(x=>x.sessionId===state.draftSession&&x.revision!==state.draftRevision);}
-          state.sessions=out.sessions;state.members=Array.isArray(out.members)?out.members:[];state.ready=true;
-        }catch{state.failed=true;}
-        finally{state.loading=false;if(preachAttendance.get(id)===state&&!APP.modal&&/^#\/(batch|batch-attendance|preaching-reports)\b/.test(APP.route))render();}
+          state.sessions=out.sessions;state.members=out.members;state.ready=true;state.failed=false;
+          return true;
+        }catch{
+          if(isCurrent()&&!state.ready&&!state.failed){state.failed=true;changed=true;}
+          return false;
+        }finally{
+          state.request=null;state.loading=false;
+          if(changed&&isCurrent()&&/^#\/(batch|batch-attendance|preaching-reports)\b/.test(APP.route))queueBaceDataRender();
+        }
       })();
+      return state.request;
     }
 
     function preachLegacyCount(bid,state){
@@ -42532,6 +42520,7 @@ label {
         (selected?'Reports Hub':'BACE Preaching')+'</p><h1 id="p-report-title">'+esc(selected?selected.name:'Reports Hub')+'</h1></div>'+
         (selected?'<button type="button" class="p-report-back" data-act="new-preach-back" aria-label="Back to batches">'+back+'Back</button>':
         '<a class="p-report-back" href="#/preaching" aria-label="Back to Preaching">'+back+'Back</a>')+'</header>';
+      if(!batchLoaded)return heading+(batchError?'<p>Reports could not load yet.</p>':'<div class="bace-data-placeholder" role="status" aria-label="Opening reports"></div>')+'</section>';
       if(!options.length)return heading+emptyState('Reports unavailable','Reports are scoped to your assigned batches.','')+'</section>';
       const tile=(name,sub,tone,icon,attrs)=>'<button type="button" class="p-report-tile" data-tone="'+tone+'" '+attrs+'><span class="p-report-glyph">'+icon+'</span><strong>'+esc(name)+'</strong><small>'+esc(sub)+'</small></button>';
       if(!selected){
@@ -42547,7 +42536,7 @@ label {
       for(const id of ids)if(!preachAttendance.has(id))loadPreachAttendance(id);
       const validRange=validPreachMonth(state.fromMonth)&&validPreachMonth(state.toMonth)&&state.fromMonth<=state.toMonth;
       const data=validRange?(combined?computeCombinedPreachReport(state,activeCombined):computePreachReport(selected.id,state.fromMonth,state.toMonth)):null;
-      const failures=ids.filter(id=>preachAttendance.get(id)?.failed);
+      const failures=ids.filter(id=>preachAttendance.get(id)?.failed&&!preachAttendance.get(id)?.ready);
       const tab=combined?'batch':state.tab;
       const reportTile=(name,sub,tone,icon,tab)=>tile(name,sub,tone,icon,'data-act="new-preach-tab" data-v="'+tab+'" aria-pressed="'+String(state.tab===tab)+'"');
       const choices='<div class="p-report-cards p-report-choices" role="group" aria-label="Report type">'+
@@ -42691,7 +42680,7 @@ label {
           return false;
         } finally {
           if(programmeRead===task)programmeRead=null;
-          if(redraw && programmeToken===token && APP.user && !APP.modal && programmeScreen())render();
+          if(redraw && programmeToken===token && APP.user && programmeScreen())queueBaceDataRender();
         }
       })();
       programmeRead=task;
@@ -42792,21 +42781,22 @@ label {
           if(token!==batchToken()||token!==batchSession)return;
           if(!res.ok||!data.success||!Array.isArray(data.batches))throw Error('Batch list unavailable');
           const rows=data.batches.map(b=>({...b,id:b.customId||b.id||b._id}));
-          const levels=(data.inactiveLevels||[]).map(Number);
+          const levels=(data.inactiveLevels||[]).map(Number).sort((a,b)=>a-b);
           const changed=batchError||!batchLoaded||JSON.stringify([rows,levels])!==JSON.stringify([DB.batches,batchInactiveLevels]);
           DB.batches=rows;batchInactiveLevels=levels;batchLoaded=true;batchError=false;
           for(const id of preachAttendance.keys())if(!batchAccess(id))preachAttendance.delete(id);
           if(APP.newPreachReport?.id&&APP.newPreachReport.id!==PREACH_COMBINED&&!batchAccess(APP.newPreachReport.id,'report'))APP.newPreachReport=null;
-          if(changed&&!quiet&&!APP._booting){
+          if(changed&&!APP._booting){
             const activeId=APP.modal?.ctx?.id;
             if(activeId && !batchAccess(activeId) && /(?:batch|preaching)/.test(APP.route||''))APP.modal='';
-            render();
+            if(activeId && !batchAccess(activeId))render();
+            else if(batchScreen())queueBaceDataRender();
           }
         }catch{
           if(token!==batchToken())return;
-          if(!batchLoaded){
+          if(!batchLoaded&&!batchError){
             DB.batches=[];batchInactiveLevels=[];batchLoaded=false;batchError=true;preachAttendance.clear();
-            if(!quiet&&!APP._booting)render();
+            if(batchScreen())queueBaceDataRender();
           }
         }
       })();
@@ -42876,12 +42866,12 @@ label {
           reportSyncState = 'ready';
           return true;
         } catch {
-          if (reportSyncToken === token) { changed = reportSyncState !== 'error'; reportSyncState = 'error'; }
+          if (reportSyncToken === token && reportSyncState !== 'ready') { changed = reportSyncState !== 'error'; reportSyncState = 'error'; }
           return false;
         } finally {
           if (reportSyncToken === token && reportSyncRequest === request) reportSyncRequest = null;
           if (changed && token === reportToken() && APP.user && !APP.modal && reportRoutes() &&
-            !document.querySelector('[data-report-editor][data-dirty="1"]')) render();
+            !document.querySelector('[data-report-editor][data-dirty="1"]')) queueBaceDataRender();
         }
       })();
       reportSyncRequest = request;
@@ -45886,7 +45876,7 @@ label {
               if (serverDev.attendancePct !== undefined) localDev.attendancePct = serverDev.attendancePct;
               if (serverDev.sadhana) localDev.sadhana = { ...(localDev.sadhana || {}), ...serverDev.sadhana };
               if (serverDev.appointment) localDev.appointment = serverDev.appointment;
-              if (Array.isArray(serverDev.skills) && serverDev.skills.length) localDev.skills = serverDev.skills;
+              if (Array.isArray(serverDev.skills)) localDev.skills = serverDev.skills;
               normalizeDevotee(localDev);
             }
           });
@@ -46163,20 +46153,23 @@ label {
 
     function devoteeSyncNotice() {
       let message = '';
-      if (devoteeSyncState === 'loading') message = 'Updating directory…';
+      if (directorySource?.token === localStorage.getItem('bace_token') && devoteeSyncState !== 'sign-in') return '';
       if (devoteeSyncState === 'sign-in') message = 'Sign in again to load the directory.';
-      if (devoteeSyncState === 'error') message = 'Could not refresh the directory.';
+      if (devoteeSyncState === 'error') message = 'Could not load the directory. ';
       if (!message) return '';
-      return '<div class="note" role="status" style="margin:0 0 10px">' + message + '</div>';
+      const retry=devoteeSyncState==='error'?'<button class="btn sm" data-act="retry-directory">Retry</button>':'';
+      return '<div class="note" role="status" style="margin:0 0 10px">' + message + retry + '</div>';
     }
 
     async function syncDevoteesFromServer(forceImmediate) {
       if (devoteeSyncState === 'loading') return;
-      if (!forceImmediate && Date.now() - lastDevoteesSync < 10000) return;
+      if (!forceImmediate && directorySource?.token===localStorage.getItem('bace_token') && Date.now() - lastDevoteesSync < 10000) return;
       lastDevoteesSync = Date.now();
       const token = localStorage.getItem('bace_token');
       const isDirectory = () => (APP.route || '').split('?')[0] === '#/devotees';
       const mutationAtStart=directoryMutation;
+      const before=directorySource?.token===token?JSON.stringify(currentDirectoryRows()):null;
+      const beforeState=devoteeSyncState;
       // Do not sync a directory against an absent or changed session.
       if (!APP.user || !token) {
         devoteeSyncState = 'sign-in';
@@ -46184,7 +46177,7 @@ label {
         return;
       }
       devoteeSyncState = 'loading';
-      if (isDirectory()) render();
+      let repaint=false;
       const control = new AbortController();
       const timeout = setTimeout(() => control.abort(), 15000);
       try {
@@ -46194,7 +46187,10 @@ label {
           headers: { 'Authorization': 'Bearer ' + token }
         });
         if (!res.ok) {
-          devoteeSyncState = res.status === 401 || res.status === 403 ? 'sign-in' : 'error';
+          if(!APP.user||localStorage.getItem('bace_token')!==token)return;
+          if(res.status===401||res.status===403){directorySource=null;devoteeSyncState='sign-in';}
+          else devoteeSyncState='error';
+          repaint=beforeState!==devoteeSyncState||before!==null&&devoteeSyncState==='sign-in';
           return;
         }
         const json = await res.json();
@@ -46207,7 +46203,7 @@ label {
           json.data.some(d => !d || typeof d.name !== 'string' || !d._id) ||
           new Set(json.data.map(d=>String(d._id))).size!==json.data.length ||
           (Number.isInteger(json.count) && json.count !== json.data.length)) {
-          devoteeSyncState = 'error';
+          devoteeSyncState = 'error';repaint=before===null&&beforeState!=='error';
           return;
         }
         {
@@ -46278,25 +46274,25 @@ label {
               if (targetId && !localDev.customId) { localDev.customId = targetId; changed = true; }
               if (serverDev.name) localDev.name = serverDev.name;
               if (serverDev.gender) localDev.gender = serverDev.gender;
-              if (serverDev.phone && localDev.phone !== serverDev.phone) { localDev.phone = serverDev.phone; changed = true; }
-              if (serverDev.email && localDev.email !== serverDev.email) { localDev.email = serverDev.email; changed = true; }
-              if (serverDev.dob && localDev.dob !== serverDev.dob) { localDev.dob = String(serverDev.dob).slice(0, 10); changed = true; }
-              if (serverDev.emergency && localDev.emergency !== serverDev.emergency) { localDev.emergency = serverDev.emergency; changed = true; }
-              if (serverDev.photoUrl && localDev.photoUrl !== serverDev.photoUrl) { localDev.photoUrl = serverDev.photoUrl; changed = true; }
-              if (serverDev.residence) localDev.residence = serverDev.residence;
-              if (serverDev.address) localDev.address = serverDev.address;
-              if (serverDev.org) localDev.org = serverDev.org;
+              if (serverDev.phone !== undefined && localDev.phone !== serverDev.phone) { localDev.phone = serverDev.phone; changed = true; }
+              if (serverDev.email !== undefined && localDev.email !== serverDev.email) { localDev.email = serverDev.email; changed = true; }
+              if (serverDev.dob !== undefined && localDev.dob !== serverDev.dob) { localDev.dob = String(serverDev.dob || '').slice(0, 10); changed = true; }
+              if (serverDev.emergency !== undefined && localDev.emergency !== serverDev.emergency) { localDev.emergency = serverDev.emergency; changed = true; }
+              if (serverDev.photoUrl !== undefined && localDev.photoUrl !== serverDev.photoUrl) { localDev.photoUrl = serverDev.photoUrl; changed = true; }
+              if (serverDev.residence !== undefined) localDev.residence = serverDev.residence;
+              if (serverDev.address !== undefined) localDev.address = serverDev.address;
+              if (serverDev.org !== undefined) localDev.org = serverDev.org;
               if (serverDev.demographicCategory !== undefined) localDev.demographicCategory = serverDev.demographicCategory;
-              if (serverDev.occupation) localDev.occupation = serverDev.occupation;
-              if (serverDev.highestEducation) localDev.highestEducation = serverDev.highestEducation;
-              if (serverDev.presentStudiesOrJob) localDev.presentStudiesOrJob = serverDev.presentStudiesOrJob;
+              if (serverDev.occupation !== undefined) localDev.occupation = serverDev.occupation;
+              if (serverDev.highestEducation !== undefined) localDev.highestEducation = serverDev.highestEducation;
+              if (serverDev.presentStudiesOrJob !== undefined) localDev.presentStudiesOrJob = serverDev.presentStudiesOrJob;
               if (serverDev.attendancePct !== undefined) localDev.attendancePct = serverDev.attendancePct;
-              if (serverDev.attendanceMode) localDev.attendanceMode = serverDev.attendanceMode;
+              if (serverDev.attendanceMode !== undefined) localDev.attendanceMode = serverDev.attendanceMode;
               if (localDev.batch !== resolvedBatchId) { localDev.batch = resolvedBatchId; changed = true; }
               if (localDev.dept !== resolvedDeptId) { localDev.dept = resolvedDeptId; changed = true; }
               if (localDev.careGroup !== resolvedGroupId) { localDev.careGroup = resolvedGroupId; changed = true; }
-              if (resolvedFacilitatorId && localDev.facilitator !== resolvedFacilitatorId) { localDev.facilitator = resolvedFacilitatorId; changed = true; }
-              if (serverDev.batchRole && localDev.batchRole !== serverDev.batchRole) { localDev.batchRole = serverDev.batchRole; changed = true; }
+              if (serverDev.facilitator !== undefined && localDev.facilitator !== resolvedFacilitatorId) { localDev.facilitator = resolvedFacilitatorId; changed = true; }
+              if (serverDev.batchRole !== undefined && localDev.batchRole !== serverDev.batchRole) { localDev.batchRole = serverDev.batchRole; changed = true; }
               if (serverDev.status && localDev.status !== serverDev.status) { localDev.status = serverDev.status; changed = true; }
               if (serverDev.level !== undefined && localDev.level !== serverDev.level) { localDev.level = serverDev.level; changed = true; }
               if (serverDev.morningStandardTime && localDev.morningStandardTime !== serverDev.morningStandardTime) {
@@ -46304,7 +46300,7 @@ label {
               }
               if (serverDev.morningAttendance) localDev.morningAttendance = serverDev.morningAttendance;
               if (serverDev.sadhana) localDev.sadhana = { ...(localDev.sadhana || {}), ...serverDev.sadhana };
-              if (serverDev.appointment && localDev.appointment !== serverDev.appointment) {
+              if (serverDev.appointment !== undefined && localDev.appointment !== serverDev.appointment) {
                 localDev.appointment = serverDev.appointment; changed = true;
               }
               if (Array.isArray(serverDev.skills) && serverDev.skills.length) localDev.skills = serverDev.skills;
@@ -46326,42 +46322,12 @@ label {
           });
           if (DB.devotees.length !== initialCount) changed = true;
 
-          // If morning CSV text was loaded, re-parse with newly synced devotees to link profiles
-          const rawMorning = localStorage.getItem('bace_morning_text');
-          if (rawMorning) {
-            try {
-              const p = parseMorningCSV(rawMorning);
-              if (p && p.rows && p.rows.length) {
-                APP.morningData = p;
-                changed = true;
-              }
-            } catch (me) { }
-          }
-
-          // Ensure Gita for Life has its allotted facilitators if not explicitly configured
-          const takBatch = (DB.batches || []).find(x => x.id === 'b1' || x.name === 'Gita for Life' || x.name === 'Taksharya');
-          if (takBatch && (!takBatch.facilitators || !takBatch.facilitators.length || (takBatch.facilitators.length === 1 && takBatch.facilitators[0] === 'd1'))) {
-            const allottedNames = ['Bharat', 'Suresh', 'Aman Raj', 'Suraj', 'Harsh', 'Dhirendra', 'Swayam Bhagavan'];
-            const matchedIds = [];
-            allottedNames.forEach(n => {
-              const d = (DB.devotees || []).find(x => x.name && new RegExp('\\b' + n + '\\b', 'i').test(x.name) && x.name !== 'Harsh chaubey');
-              if (d && !matchedIds.includes(d.id)) matchedIds.push(d.id);
-            });
-            if (matchedIds.length >= 5) {
-              takBatch.facilitators = matchedIds;
-              saveBatchesToStorage();
-              changed = true;
-            }
-          }
-
           devoteeSyncState = 'ready';
-          if(typeof saveDevoteesToStorage === 'function') saveDevoteesToStorage();
-          if (changed) {
-            if (!isDirectory()) render();
-          }
+          repaint=before!==JSON.stringify(currentDirectoryRows());
+          if((repaint||changed)&&typeof saveDevoteesToStorage==='function')saveDevoteesToStorage();
         }
       } catch {
-        devoteeSyncState = 'error';
+        devoteeSyncState = 'error';repaint=before===null&&beforeState!=='error';
       } finally {
         clearTimeout(timeout);
         const latestToken = localStorage.getItem('bace_token');
@@ -46370,8 +46336,8 @@ label {
         } else if (APP.user && latestToken !== token) {
           devoteeSyncState = 'idle';
           if (latestToken) void syncDevoteesFromServer(true);
-        } else if (APP.user && isDirectory()) {
-          render();
+        } else if (APP.user && repaint && (isDirectory()||/^#\/(devotee|admin|batch)\b/.test(APP.route||''))) {
+          if(typeof queueBaceDataRender==='function')queueBaceDataRender();else render();
         }
       }
     }
@@ -47504,7 +47470,8 @@ label {
 
     async function updateMorningCellAttendance(devId, devName, dateStr, time24OrNull) {
       if (!canManageMorningProgram()) { toast('Not authorized', '🔒'); return; }
-      const rawPrev = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
+      if(!await loadMorningAttendanceFromBackend(true)){toast('Could not verify shared attendance. Try again.');return;}
+      const rawPrev=morningSnapshot?.raw||'';
       const normTarget = normalizeDevoteeNameForMatch(devName);
       const lines = rawPrev.split(/\r?\n/).filter(Boolean);
       const header = lines.length && /datetime|inout|enno|name/i.test(lines[0])
@@ -47535,7 +47502,7 @@ label {
       if (parsed) {
         APP.morningData = parsed;
         saveMorningAttendanceToDB(false);
-        await syncMorningAttendanceToBackend(updatedText, parsed);
+        if(!await syncMorningAttendanceToBackend(updatedText, parsed)){toast('Change not confirmed by the server. Try again.');return;}
       } else {
         APP.morningData = null;
       }
@@ -47900,16 +47867,32 @@ label {
         return emptyState('View error', 'Unable to display this view: ' + (err.message || 'Unexpected error'), '<a class="btn pri" href="#/">Back to dashboard</a>');
       }
     }
+    let baceDataFrame=0,baceDataPending=false;
+    function queueBaceDataRender(){
+      if(APP._booting)return;
+      baceDataPending=true;
+      if(baceDataFrame)return;
+      baceDataFrame=requestAnimationFrame(()=>{
+        baceDataFrame=0;
+        if(!baceDataPending||document.hidden||APP.modal||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||document.querySelector('[data-report-editor][data-dirty="1"], #bace-report-preview, [popover]:popover-open'))return;
+        baceDataPending=false;render();
+      });
+    }
+    document.addEventListener('focusout',()=>{if(baceDataPending)queueBaceDataRender();});
     function render() {
       alignBatchSession();
       if (APP._booting || programmeCapture) return;
+      baceDataPending=false;
       prepareProgrammeSession();
       if(programmeState==='idle' && programmeScreen() && APP.user && programmeToken)void loadSharedProgrammes();
       DB.devotees.forEach(normalizeDevotee);
       const app = document.getElementById('app');
       prepareReportSession();
       if (reportRoutes() && reportSyncState === 'idle' && APP.user && reportToken()) void loadSharedReports();
-      if (!APP.user) { app.innerHTML = viewLogin(); initGoogleAuth(); return }
+      if (!APP.user) {
+        if(!app.querySelector('.login-wrap') && !app.querySelector('#googleBtn')){app.innerHTML = viewLogin();initGoogleAuth();}
+        return;
+      }
 
       // Preserve page, drawer, modal, and horizontal tab bar scroll positions if open
       const prevPageScrollY = window.scrollY || document.documentElement.scrollTop || 0;
@@ -48078,7 +48061,7 @@ label {
       }
     }
     function go(r, keepModal = false) {
-      if(APP.user && /^#\/(preaching|batches|batch|preaching-reports)\b/.test(r)) void loadBatchesFromBackend();
+      const changedRoute=APP.lastRenderedRoute!==r;
       APP.route = r;
       if (!keepModal) APP.modal = '';
       APP.mobileDrawerOpen = false;
@@ -48091,13 +48074,18 @@ label {
       if (location.hash !== r) {
         location.hash = r;
       } else {
-        if (document.startViewTransition) {
+        if (changedRoute && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
           document.startViewTransition(() => render());
         } else {
           render();
         }
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if(changedRoute)window.scrollTo({ top: 0, behavior: 'instant' });
+      if(APP.user && !APP.modal){
+        refreshBaceRoute();
+        if(r==='#/camps'){void loadCampsFromBackend();void loadOutingsFromBackend();}
+        if(/^#\/(contacts|followups)\b/.test(r))void loadContactsFromBackend();
+      }
       if (APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend();
       if (r === '#/sops') void loadSharedSops();
       if (reportRoutes()) void loadSharedReports();
@@ -48983,6 +48971,7 @@ label {
         }
 
         case 'preaching-retry':stop();void loadBatchesFromBackend();break;
+        case 'retry-directory':stop();void syncDevoteesFromServer(true);break;
         case 'new-preach-open':stop();if(batchAccess(id,'report')){openPreachReport(id,'students');render();}break;
         case 'new-preach-combined':stop();if(scopedCombinedBatches().length){openPreachReport(PREACH_COMBINED,'batch');render();}break;
         case 'new-preach-back':stop();if(APP.newPreachReport)APP.newPreachReport.id='';render();break;
@@ -49085,7 +49074,8 @@ label {
           // A name in a punch file is not an approved directory profile.
           // Keep unmatched punches in the attendance import for review.
           (async () => {
-            const prevText = localStorage.getItem('bace_morning_text') || (APP.morningData && APP.morningData.rawBiometricText) || '';
+            if(!await loadMorningAttendanceFromBackend(true)){toast('Could not verify shared attendance. The upload was not saved.');return;}
+            const prevText=morningSnapshot?.raw||'';
             const mergedText = mergeBiometricTexts(prevText, pv.rawText);
             const parsed = parseMorningCSV(mergedText);
             if (parsed && parsed.rows && parsed.rows.length) {
@@ -49096,7 +49086,7 @@ label {
                 localStorage.setItem('bace_morning_date', parsed.date || iso(TODAY));
               } catch (e) { }
               saveMorningAttendanceToDB(false);
-              await syncMorningAttendanceToBackend(mergedText, parsed);
+              if(!await syncMorningAttendanceToBackend(pv.rawText, parsed)){toast('Upload not confirmed by the server. Try again.');return;}
               const sessionCount = parsed.availableDates ? parsed.availableDates.length : 1;
               toast('Saved '+parsed.rows.length+' check-ins across '+sessionCount+' session(s). No directory profiles created.');
             }
@@ -53734,24 +53724,6 @@ label {
       c.timeline.unshift({ date: iso(TODAY), title: 'Moved to ' + st, desc: 'Stage changed by ' + nameOf(APP.user.devotee) + '.', tone: 'indigo' });
       logAudit('Contact stage changed', `${c.name} → ${st}`); toast(c.name + ' moved to ' + st); render();
     });
-    window.addEventListener('hashchange', () => {
-      APP.route = location.hash || '#/';
-      if (programmeScreen()) void loadSharedProgrammes();
-      if (reportRoutes()) void loadSharedReports();
-      if (!APP.keepModalOnNextRoute) { APP.modal = ''; }
-      APP.keepModalOnNextRoute = false;
-      APP.mobileDrawerOpen = false;
-      APP.mobileNavOpen = false;
-      APP.mobileTodayOpen = false;
-      document.body.classList.remove('mobile-today-open');
-      if (!APP.todayPinned) { setTodayPanelOpen(false); }
-      if (document.startViewTransition) {
-        document.startViewTransition(() => render());
-      } else {
-        render();
-      }
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    });
     // Contain scrolling within the Today panel so mouse wheel doesn't scroll the background page
     window.addEventListener('wheel', e => {
       const tp = e.target.closest('#todayPanelBody');
@@ -53892,8 +53864,7 @@ label {
         }
       }
     });
-    loadDepartmentsFromStorage();
-    // Never load old browser copies of batch data.
+    // Shared departments and batches are read from the server.
     loadSopsFromStorage();
     loadDevoteesFromStorage();
     loadPreachingFilters();
@@ -54031,14 +54002,14 @@ label {
       if (!token) return;
       try {
         const res = await fetch('/api/auth/me', {
-          headers: { 'Authorization': 'Bearer ' + token }
+          cache:'no-store', signal:AbortSignal.timeout(8000), headers: { 'Authorization': 'Bearer ' + token }
         });
-        if (!res.ok) {
+        if (!res.ok || token!==localStorage.getItem('bace_token')) {
           // Do not clear local session on network glitch or reload; user remains logged in unless explicitly signing out!
           return;
         }
         const data = await res.json();
-        if (data.success && data.user) {
+        if (data.success && data.user && token===localStorage.getItem('bace_token')) {
           const u = data.user;
           const email = (u.email || '').toLowerCase().trim();
           const isBace = isBaceAdminEmail(email);
@@ -54062,7 +54033,7 @@ label {
               profileCompleted: isActuallyApproved ? true : !!u.profileCompleted
             };
             localStorage.setItem('bace_user', JSON.stringify(APP.user));
-            void loadBatchesFromBackend();
+            if(!APP._booting)refreshBaceRoute();
             render();
             return;
           }
@@ -54094,9 +54065,8 @@ label {
     APP.route = location.hash || '#/';
     window.addEventListener('hashchange', () => {
       const h = location.hash || '#/';
-      if (APP.route !== h) {
-        go(h);
-      }
+      if (APP.lastRenderedRoute !== h) go(h, !!APP.keepModalOnNextRoute);
+      APP.keepModalOnNextRoute=false;
     });
     async function loadCampsFromBackend() {
       try {
@@ -54180,47 +54150,75 @@ label {
               merged.push(lu);
             }
           });
-          DB.users = merged;
-          if (!APP._booting && typeof render === 'function') render();
+          const changed=JSON.stringify(DB.users)!==JSON.stringify(merged);
+          DB.users=merged;
+          if(changed&&baceRoute()==='#/admin')queueBaceDataRender();
         }
       } catch (e) {
         console.warn('loadUsersFromServer notice:', e?.message || e);
       }
     }
 
+    const baceRoute=()=> (APP.route||"#/").split("?")[0];
+    const batchScreen=()=> /^#\/(preaching|batches|batch|batch-attendance|preaching-reports|admin)\b/.test(baceRoute());
+    function refreshBaceRoute(){
+      const route=baceRoute();
+      if(batchScreen()||route==='#/devotees'||route==='#/')void loadBatchesFromBackend().then(()=>{
+        if(/^#\/(preaching|batches|preaching-reports)\b/.test(baceRoute()))for(const b of permittedBatches('view'))if(!preachAttendance.has(b.id))void loadPreachAttendance(b.id);
+      });
+      if(/^#\/(devotees|devotee|admin|batch)\b/.test(route))void syncDevoteesFromServer();
+      if(/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(route)){void loadRostersFromBackend();void loadMorningAttendanceFromBackend();}
+    }
     APP._booting = true;
     (async function bootAppWithSplash() {
-      const maxWaitMs = APP.user ? 4500 : 1800;
-      const tasks = [
-        loadDepartmentsFromBackend(true),
-        loadBatchesFromBackend(true).then(()=>{if(APP.user&&batchLoaded)for(const b of permittedBatches('view'))if(!preachAttendance.has(b.id))void loadPreachAttendance(b.id);}),
-        ...(APP.user && localStorage.getItem('bace_token') ? [loadSharedProgrammes(true)] : []),
-        syncDevoteesFromServer(true),
-        loadRostersFromBackend(),
-        loadNoticesFromBackend(),
-        loadContactsFromBackend(),
-        loadMorningAttendanceFromBackend(),
-        loadCampsFromBackend(),
-        loadOutingsFromBackend()
-      ];
-      if (localStorage.getItem('bace_token')) {
-        tasks.push(verifyUserSessionFromServer());
-        tasks.push(loadUsersFromServer());
+      const signedIn=!!localStorage.getItem('bace_token');
+      if(signedIn){
+        const hydrate=async()=>{
+          const route=baceRoute();
+          if(!APP.user)await verifyUserSessionFromServer();
+          if(!APP.user)return;
+          const batches=loadBatchesFromBackend(true);
+          const directory=syncDevoteesFromServer(true);
+          const programmes=loadSharedProgrammes(true);
+          const details=batches.then(()=>{const id=route.startsWith('#/batch/')?route.split('/')[2]:null;return id?loadPreachAttendance(id):null;});
+          const departments=loadDepartmentsFromBackend(true);
+          const session=verifyUserSessionFromServer();
+          const management=/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(route);
+          const notices=route==='#/'?loadNoticesFromBackend():null;
+          if(route==='#/camps'){void loadCampsFromBackend();void loadOutingsFromBackend();}
+          if(/^#\/(contacts|followups)\b/.test(route))void loadContactsFromBackend();
+          if(management)await Promise.allSettled([departments,loadRostersFromBackend(),directory.then(()=>loadMorningAttendanceFromBackend()),session]);
+          else if(batchScreen())await Promise.allSettled([batches,programmes,details,session,...(route==='#/admin'?[departments,directory,loadUsersFromServer()]:route.startsWith('#/batch/')?[directory]:[])]);
+          else if(/^#\/(devotees|devotee)\b/.test(route))await Promise.allSettled([directory,session]);
+          else await Promise.allSettled([batches,departments,directory,programmes,notices,session]);
+        };
+        let timer;
+        await Promise.race([hydrate().catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,5500);})]);
+        clearTimeout(timer);
       }
-      await Promise.race([
-        Promise.allSettled(tasks),
-        new Promise(resolve => setTimeout(resolve, maxWaitMs))
-      ]);
       APP._booting = false;
-      render();
-      loadNotificationsFromBackend();
+      try { render(); } catch (err) { console.error('BACE startup render:',err); }
+      const app=document.getElementById('app'),splash=document.getElementById('appSplashScreen');
+      if(app)app.inert=false;
+      if(splash){splash.setAttribute('aria-hidden','true');splash.classList.add('is-leaving');setTimeout(()=>splash.remove(),220);}
+      if(!APP.user)return;
+      setTimeout(()=>{
+        if(!APP.user)return;
+        void loadNotificationsFromBackend();
+        if(baceRoute()!=='#/admin')void loadUsersFromServer();
+        if(!/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(baceRoute()))void loadMorningAttendanceFromBackend();
+        if(baceRoute()==='#/camps'){void loadCampsFromBackend();void loadOutingsFromBackend();}
+        if(/^#\/(contacts|followups)\b/.test(baceRoute()))void loadContactsFromBackend();
+        if(!onDepartmentScreen()&&!/^#\/(att|attendance|morning)\b/.test(baceRoute()))void loadRostersFromBackend();
+        if(batchScreen())for(const b of permittedBatches("view"))if(!preachAttendance.has(b.id))void loadPreachAttendance(b.id);
+      },220);
     })();
 
     if (APP.route === '#/sops') void loadSharedSops();
     if (reportRoutes()) void loadSharedReports();
     document.addEventListener('visibilitychange', () => {
-      if(!document.hidden && APP.user && !APP.modal) void loadBatchesFromBackend();
-      if (!document.hidden && APP.user && !APP.modal && (APP.route||'').split('?')[0]==='#/devotees') void syncDevoteesFromServer(true);
+      if(!document.hidden && APP.user && !APP.modal) refreshBaceRoute();
+      if(!document.hidden && baceDataPending)queueBaceDataRender();
       if (!document.hidden && APP.user && !APP.modal && onDepartmentScreen()) void loadDepartmentsFromBackend(true);
       if (!document.hidden && APP.route === '#/sops') void loadSharedSops();
       if (!document.hidden && !APP.modal && reportRoutes()) void loadSharedReports();
@@ -54233,8 +54231,9 @@ label {
     setInterval(() => { if(!document.hidden && APP.user && !APP.modal && (APP.route||'').split('?')[0]==='#/devotees' && !document.activeElement?.matches('input,select,textarea'))void syncDevoteesFromServer(); },60000);
     setInterval(() => { if (!document.hidden) loadNotificationsFromBackend(false); }, 180000);
 
-    setInterval(()=>{if(APP.user&&!document.hidden) void loadBatchesFromBackend();},20000);
-    window.addEventListener('online',()=>{if(APP.user)void loadBatchesFromBackend();refreshOpenPreachingData();});
+    setInterval(()=>{if(APP.user&&!document.hidden&&(batchScreen()||baceRoute()==='#/devotees'))void loadBatchesFromBackend();},20000);
+    setInterval(()=>{if(APP.user&&!document.hidden&&!APP.modal&&/^#\/(mgmt|dept|depts|att|attendance|morning)\b/.test(baceRoute()))refreshBaceRoute();},60000);
+    window.addEventListener('online',()=>{if(APP.user)refreshBaceRoute();refreshOpenPreachingData();});
 
 // Native date controls plus a visible button that opens the exact existing clock picker.
 function installPreachFieldIcons(){
@@ -54298,9 +54297,9 @@ installGlobalInputClearButtons();
 
     function refreshOpenPreachingData(){
       if(document.hidden||!APP.user||APP.modal)return;
-      const route=(APP.route||'').split('/');
-      const id=route[1]==='preaching-reports'?APP.newPreachReport?.id:route[1]==='batch-attendance'?APP.filters.attBatch:route[1]==='batch'?route[2]:null;
-      if(id===PREACH_COMBINED)scopedCombinedBatches().forEach(b=>loadPreachAttendance(b.id,true));
+      const route=baceRoute().split('/');
+      const id=route[1]==='preaching-reports'?APP.newPreachReport?.id:route[1]==='batch-attendance'?(APP.filters.attBatch||permittedBatches('edit')[0]?.id):route[1]==='batch'?route[2]:null;
+      if(id===PREACH_COMBINED)scopedCombinedBatches().filter(b=>!Array.isArray(APP.newPreachReport?.combinedIds)||APP.newPreachReport.combinedIds.includes(b.id)).forEach(b=>loadPreachAttendance(b.id,true));
       else if(id)loadPreachAttendance(id,true);
     }
     setInterval(refreshOpenPreachingData,20000);

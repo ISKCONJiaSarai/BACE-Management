@@ -1,3 +1,13 @@
+// Legacy integration script: it mutates account/attendance data.
+// Never inherit the app database or run these against shared data.
+const isolated = process.env.BACE_ISOLATED_TEST_MONGODB_URI || '';
+if (process.env.BACE_ALLOW_ISOLATED_TEST_WRITES !== '1' || !/^mongodb:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/bace_test_[a-z0-9_]+$/i.test(isolated)) {
+  require('node:test').skip('legacy integration requires an explicit disposable loopback database', () => {});
+  return;
+}
+process.env.MONGODB_URI = isolated;
+process.env.MONGO_URI = isolated;
+
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const jwt = require('jsonwebtoken');

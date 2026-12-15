@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),a=require('node:assert/strict'
 const h=fs.readFileSync('public/index.html','utf8');
 const src=h.slice(h.indexOf('    let departmentSyncState'),h.indexOf('    function devoteeDisplayName'));
 let payload,online=true,lastWrite,writeFail=false;
-const base={APP:{route:'#/mgmt',user:{},modal:null},DB:{departments:[{id:'old-local',status:'Active'}]},AbortController,clearTimeout,setTimeout,Date,DEPT_SEED:[],render(){},toast(){},localStorage:{getItem:()=>null},fetch:async(url,o)=>{
+const base={APP:{route:'#/mgmt',user:{},modal:null},DB:{departments:[{id:'old-local',status:'Active'}]},AbortController,clearTimeout,setTimeout,Date,DEPT_SEED:[],render(){},queueBaceDataRender(){},toast(){},localStorage:{getItem:()=>null},fetch:async(url,o)=>{
  if(o.method){lastWrite={url,method:o.method,fields:JSON.parse(o.body||'null')};return{ok:!writeFail,json:async()=>({success:true,deleted:true})}}
  a.equal(o.cache,'no-store');return{ok:online,json:async()=>payload};
 }};
@@ -24,7 +24,7 @@ vm.runInContext(src+'\nthis.get=loadDepartmentsFromBackend;this.visible=manageme
  payload.departments[1].name='Independent Kitchen Team';
  a.equal(await base.get(true),true);
  a.equal(base.visible().length,3);
- online=false;a.equal(await base.get(true),false);a.equal(base.visible().length,0);a.match(base.notice(),/Retry/);
+ online=false;a.equal(await base.get(true),false);a.equal(base.visible().length,3);a.equal(base.notice(),"");
  online=true;payload={success:true,count:1,departments:[]};a.equal(await base.get(true),false);
  payload={success:true,count:0,departments:[]};a.equal(await base.get(true),true);a.equal(base.DB.departments.length,0);
  payload={success:true,count:1,departments:[{customId:'a',name:'A',status:'Archived'}]};

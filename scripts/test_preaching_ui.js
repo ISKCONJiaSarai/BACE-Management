@@ -27,6 +27,7 @@ const server=http.createServer((req,res)=>{
  let data=fs.readFileSync(file);
  if(f==='index.html'){
   const init='<script>window.AbortSignal.timeout=()=>new AbortController().signal;document.startViewTransition=undefined;localStorage.setItem("bace_token",new URLSearchParams(location.search).get("staff")||"guest");localStorage.setItem("bace_user",JSON.stringify({id:"test",email:"test@example.invalid",name:"Preview",role:"devotee",approvalStatus:"approved",profileCompleted:true}));</script>';
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'self' blob:");
   data=data.toString().replace(/\r\n/g,'\n').replace('</head>',init+'</head>').replace("&& location.port !== '5000'","&& false").replace("}catch{\n          if(token!==batchToken())return;\n          DB.batches=[];","}catch(err){window.localBatchError=String(err)+' '+err.stack;\n          if(token!==batchToken())return;\n          DB.batches=[];");
  }
  res.end(data);
@@ -38,6 +39,7 @@ async function run(){
  function open(path){iframe.src=path;}
  const body=()=>iframe.contentDocument.body;
  try{
+   iframe.contentWindow.localStorage.setItem('bace_theme','dark');
    open('/?staff=guest#/preaching');
    await wait(()=>body().innerText.includes('Gita for Life'));
    if(body().querySelector('a[href="#/batch/b1"]'))throw Error('Guest batch links');
@@ -46,6 +48,7 @@ async function run(){
    await wait(()=>body().innerText.includes('Batch unavailable'));
    open('/?staff=admin#/preaching');
    await wait(()=>body().querySelector('a[href="#/preaching-reports"].preach-hub-link'));
+   await wait(()=>!body().querySelector('#appSplashScreen'));
    if(body().querySelector('.bace-hub-level.is-open'))throw Error('Levels should start closed');
    const clickLevel=i=>body().querySelector('.bace-hub-toggle[data-level="'+i+'"]').click();
    clickLevel(1);if(body().querySelectorAll('.bace-hub-level.is-open').length!==1)throw Error('Tap did not expand level');
@@ -158,6 +161,26 @@ async function run(){
    await wait(()=>saved&&body().querySelector('[data-preach-swipe][data-d=person2]').dataset.preachStatus==='Absent');
    if(saved.marks.find(m=>m.devotee==='person1')?.status!=='Excused'||saved.marks.find(m=>m.devotee==='person2')?.status!=='Absent')throw Error('Save did not preserve Excused and fill untouched member');
    if(iframe.contentWindow.location.hash!=='#/batch/b1')throw Error('Attendance sent staff to a separate page');
+   // No page-tree replacement, focus loss, or false errors during unchanged/failed refreshes.
+   w.fetch=original;
+   await w.loadPreachAttendance('b1',true);
+   await new Promise(r=>setTimeout(r,80));
+   const shell=body().querySelector('.bace-batch-shell');
+   await w.loadPreachAttendance('b1',true);
+   await new Promise(r=>setTimeout(r,80));
+   if(shell!==body().querySelector('.bace-batch-shell'))throw Error('Unchanged polling replaced the batch UI');
+   w.fetch=(url,opt)=>String(url).includes('/api/attendance/preaching/')?Promise.resolve(new w.Response('{}',{status:503})):original(url,opt);
+   await w.loadPreachAttendance('b1',true);
+   await new Promise(r=>setTimeout(r,80));
+   if(shell!==body().querySelector('.bace-batch-shell'))throw Error('Temporary HTTP failure replaced last-good attendance');
+   w.fetch=original;
+   iframe.style.width='1100px';
+   open('/?staff=admin#/devotees');
+   await wait(()=>!body().querySelector('#appSplashScreen')&&body().innerText.includes('Devotee directory'));
+   const directory=body().querySelector('.view');
+   await iframe.contentWindow.syncDevoteesFromServer(true);
+   await new Promise(r=>setTimeout(r,80));
+   if(directory!==body().querySelector('.view')||body().innerText.includes('Updating directory'))throw Error('Unchanged directory flashed on desktop');
    out.textContent='BACE_PREACH_UI_PASS';
  }catch(e){out.textContent='BACE_PREACH_UI_FAIL '+String(e)+' '+iframe.contentWindow.localBatchError+' '+body().innerText.slice(0,350);}
 }

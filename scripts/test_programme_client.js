@@ -4,7 +4,7 @@ const actions=h.slice(h.indexOf('    // Programmes, recurring templates'),h.inde
 let token='leader', pending, answer, messages=[],calls=[];
 const s={ APP:{user:{id:'me'},route:'#/assign',filters:{},modal:{kind:'form'},draft:{}},
  DB:{activities:[],assignments:[],templates:[],notifications:[],audit:[]},localStorage:{getItem:()=>token},
- AbortSignal,structuredClone,render(){},toast:(m)=>messages.push(m),
+ AbortSignal,structuredClone,render(){},queueBaceDataRender(){},toast:(m)=>messages.push(m),
  fetch:async(url,opts)=>{calls.push([url,opts]);if(opts.method==='POST')return new Promise(done=>{pending=done;});return {ok:true,json:async()=>({success:true,entries:answer})};}};
 vm.createContext(s);
 vm.runInContext(actions+'\nthis.load=loadSharedProgrammes;this.save=withProgrammeChange;this.prepare=prepareProgrammeSession;',s);

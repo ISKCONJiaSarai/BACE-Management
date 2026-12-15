@@ -14,7 +14,7 @@ function make(legacy){
     localStorage:{getItem:()=>token},structuredClone,crypto:require('node:crypto'),getMonthWeeks:()=>[week],
     getMonthlyScheduleStore:()=>legacy?{[ym]:{1:[cached,{...cached,batchIds:['b1']}]}}:{},
     batch:id=>Object.values(batchMap).find(b=>id===b.id||id===b._id),
-    canManageMonthlySchedule:()=>true,toast:m=>msgs.push(m),render(){},
+    canManageMonthlySchedule:()=>true,toast:m=>msgs.push(m),render(){},queueBaceDataRender(){},
     fetch:async(url,opts)=>{if(opts.method==='POST'){sent=JSON.parse(opts.body);return new Promise(resolve=>pending=resolve);}
       return {ok:true,json:async()=>({success:true,entries:rows})};}};
   vm.createContext(s);

@@ -64,6 +64,9 @@ app.get('/api/health', (req, res) => {
 
 // API Routes
 app.use('/api', async (req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
+  res.vary('Authorization');
   if (req.method === 'GET' && req.path === '/auth/config') {
     return next();
   }

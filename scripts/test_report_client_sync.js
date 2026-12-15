@@ -3,7 +3,7 @@ const h=fs.readFileSync('public/index.html','utf8');
 const slice=(a,b)=>{const i=h.indexOf(a),j=h.indexOf(b,i);assert(i>=0&&j>i);return h.slice(i,j)};
 let token='alice', server=[{id:'r1',revision:1,periodKey:'2026-12-20',dept:'dp3',reportType:'department'}],result=200,write=false,timers=0;
 const state={APP:{user:{role:'area_leader'},route:'#/dept-reports'},DB:{reports:[{id:'stale-device-export'}]},AbortSignal,
-  localStorage:{getItem:()=>token},document:{querySelector:()=>null},render(){timers++},toast(){},
+  localStorage:{getItem:()=>token},document:{querySelector:()=>null},render(){timers++},queueBaceDataRender(){timers++},toast(){},
   fetch:async(_url,opts)=>{
     assert.equal(opts.cache,'no-store');
     assert.equal(opts.headers.Authorization,'Bearer '+token);
