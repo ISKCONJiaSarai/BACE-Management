@@ -44551,7 +44551,7 @@ label {
       <td data-l="Coordinator">${esc(nameOf(b.coordinator))}</td><td data-l="Schedule">${esc(b.day || '—')} · ${esc(b.time || '')}</td>
       <td data-l="Members">${batchMembers(b.id).length}</td>
       <td data-l="Status">${sbadge(b.status || 'Active')}</td>
-      <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-batch" data-id="${b.id}" title="Edit">${ic('edit')}</button><button class="btn sm danger" data-act="remove-batch" data-id="${b.id}" title="Delete">${ic('trash')}</button></div></td></tr>`).join('')}</tbody></table></div>`,
+      <td><div style="display:inline-flex;gap:6px;align-items:center"><button class="btn sm" data-act="edit-batch" data-id="${b.id}" title="Edit">${ic('edit')}</button>${b.access?.manage && b.status==='Active' ? '<button class="btn sm" data-act="deactivate-existing-batch" data-id="'+esc(b.id)+'">Set inactive</button>' : ''}</div></td></tr>`).join('')}</tbody></table></div>`,
           `<button class="btn sm pri" data-act="add-batch">${ic('plus')}Create batch</button>`),
         Departments: section('Department configuration', departmentSyncNotice() || `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Department</th><th>Head</th><th>Incharge</th><th>Reporting</th><th>Status</th><th></th></tr></thead><tbody>
      ${managementDepartments().sort((a, b) => {
@@ -49438,6 +49438,10 @@ label {
           void saveBatchesToStorage(next).then(ok=>{if(ok){APP.modal='';render();}});break;
         }
         case 'remove-batch': stop();toast('Archive the batch to preserve its records.');break;
+        case 'deactivate-existing-batch': stop(); {
+          const b=batch(id); if(!b?.access?.manage||b.status!=='Active'||!confirm('Set '+b.name+' to Inactive? Its records and staff assignments will stay saved.'))break;
+          void saveBatchesToStorage({id:b.id,_id:b._id,revision:b.revision,status:'Inactive'}).then(ok=>{if(ok)render();});break;
+        }
 
         case 'edit-batch-facilitators': stop(); {
           if(!batchAccess(id,'manage'))break;
