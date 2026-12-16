@@ -30,7 +30,6 @@ router.get('/:batchId',batchAccess,async(req,res,next)=>{
    id:d.customId||id(d),name:d.name,joined:d.joined,status:d.status,phone:cleanPhone(d.phone),
    sadhana:{
     rounds:Number.isFinite(d.sadhana?.rounds)?d.sadhana.rounds:0,
-    hearing:typeof d.sadhana?.hearing==='string'?d.sadhana.hearing:'',
     readingBook:typeof d.sadhana?.readingBook==='string'?d.sadhana.readingBook:''
    },
    history:(d.history||[]).filter(h=>h.type==='Batch'&&(batchKeys.includes(h.from)||batchKeys.includes(h.to)))
@@ -168,10 +167,6 @@ router.put('/:batchId/members/:memberId/sadhana',batchAccess,callMember,async(re
    if(!Number.isFinite(r)||r<0||r>64)return res.status(400).json({message:'Rounds must be between 0 and 64.'});
    set['sadhana.rounds']=Math.round(r);
   }
-  if(body.hearing!==undefined){
-   if(typeof body.hearing!=='string'||body.hearing.trim().length>200)return res.status(400).json({message:'Hearing must be 200 characters or fewer.'});
-   set['sadhana.hearing']=body.hearing.trim();
-  }
   if(body.readingBook!==undefined){
    if(typeof body.readingBook!=='string'||body.readingBook.trim().length>200)return res.status(400).json({message:'Current reading book must be 200 characters or fewer.'});
    set['sadhana.readingBook']=body.readingBook.trim();
@@ -184,7 +179,6 @@ router.put('/:batchId/members/:memberId/sadhana',batchAccess,callMember,async(re
    memberId:updated.customId||id(updated),
    sadhana:{
     rounds:Number.isFinite(updated.sadhana?.rounds)?updated.sadhana.rounds:0,
-    hearing:typeof updated.sadhana?.hearing==='string'?updated.sadhana.hearing:'',
     readingBook:typeof updated.sadhana?.readingBook==='string'?updated.sadhana.readingBook:''
    }
   });

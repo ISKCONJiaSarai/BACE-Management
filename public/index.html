@@ -28270,7 +28270,6 @@
             ${profSection('📿', 'Sadhana & Skills', [
               kvRow('Sadhana rounds', `<b>${_sRounds}</b> rounds/day`),
               kvRow('Current reading book', esc(d.sadhana?.readingBook || 'Not recorded')),
-              kvRow('Hearing', esc(d.sadhana?.hearing || 'Not recorded')),
               kvRow('Morning target', esc(_mStd)),
               kvRow('Skills', _skillsHtml)
             ].join(''), true)}
@@ -42634,13 +42633,11 @@ label {
       const s=m.sadhana||local?.sadhana||{};
       return {
         rounds:Number.isFinite(s.rounds)?s.rounds:(Number.isFinite(local?.sadhana?.rounds)?local.sadhana.rounds:null),
-        hearing:String(s.hearing??local?.sadhana?.hearing??'').trim(),
         readingBook:String(s.readingBook??local?.sadhana?.readingBook??'').trim()
       };
     }
-    function formatHearingReading(s){
-      const parts=[s.hearing,s.readingBook].filter(Boolean);
-      return parts.length?parts.join(' · '):'Not recorded';
+    function formatReadingBook(s){
+      return s.readingBook||'Not recorded';
     }
     function preachStudentProgressPanel(bid){
       const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
@@ -42667,13 +42664,13 @@ label {
       const cards=rows.length?rows.map(({m,rate,sadhana})=>{
         const attText=rate==null?'Not recorded':(Math.round(rate*10)/10+'%');
         const japaText=sadhana.rounds!=null&&sadhana.rounds>0?(sadhana.rounds+' rounds/day'):(sadhana.rounds===0?'0 rounds/day':'Not recorded');
-        const hrText=formatHearingReading(sadhana);
+        const hrText=formatReadingBook(sadhana);
         return '<div class="bace-sp-card">'
           +'<div class="bace-sp-head"><strong>'+esc(m.name)+'</strong>'+(canConfigure?'<button type="button" class="btn xs" data-act="open-student-sadhana-edit" data-b="'+esc(bid)+'" data-d="'+esc(m.id)+'">'+ic('edit')+' Edit</button>':'')+'</div>'
           +'<div class="bace-sp-metrics">'
             +'<div class="bace-sp-metric"><small>Attendance %</small><b>'+esc(attText)+'</b></div>'
             +'<div class="bace-sp-metric"><small>Japa</small><b>'+esc(japaText)+'</b></div>'
-            +'<div class="bace-sp-metric"><small>Hearing / Reading</small><b>'+esc(hrText)+'</b></div>'
+            +'<div class="bace-sp-metric"><small>Current Reading</small><b>'+esc(hrText)+'</b></div>'
           +'</div></div>';
       }).join(''):'<div class="card pad"><p class="tiny" style="margin:0">No members recorded.</p></div>';
       return '<section class="bace-sp-wrap">'+headBar+'<div class="bace-sp-sub"><span>STUDENT PROGRESS · '+esc(periodLabel)+'</span></div><div class="bace-sp-list">'+cards+'</div></section>';
@@ -42685,14 +42682,13 @@ label {
       const s=preachMemberSadhana(bid,m);
       const range=preachBatchDateRange(bid), rep=computePreachReportRange(bid,range.from,range.to);
       const rate=rep?.students?.find(x=>x.id===did)?.rate;
-      preachSadhanaModal={bid,did,name:m.name,rounds:s.rounds??0,hearing:s.hearing,readingBook:s.readingBook,rate};
+      preachSadhanaModal={bid,did,name:m.name,rounds:s.rounds??0,readingBook:s.readingBook,rate};
       APP.modal='custom';
       APP.customModalHtml='<div class="modal bace-roster-modal" data-stop="1">'
         +'<div class="modal-h"><div><div class="tiny" style="font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase">Edit Sadhana</div><h3 style="margin:2px 0 0">'+esc(m.name)+'</h3></div><button class="icon-btn" aria-label="Close" data-act="close-scrim">'+ic('x')+'</button></div>'
         +'<div class="modal-b">'
           +'<div class="field"><label>Attendance % (read-only)</label><input class="inp" type="text" readonly value="'+esc(rate==null?'Not recorded':(Math.round(rate*10)/10+'%'))+'"><small class="tiny muted">To correct Attendance %, update class marks in Mark Class.</small></div>'
           +'<div class="field"><label for="sp-edit-rounds">Japa (rounds / day)</label><input id="sp-edit-rounds" class="inp" type="number" min="0" max="64" value="'+esc(String(s.rounds??0))+'"></div>'
-          +'<div class="field"><label for="sp-edit-hearing">Hearing</label><input id="sp-edit-hearing" class="inp" type="text" maxlength="200" placeholder="e.g. Daily 30 min BG lecture" value="'+esc(s.hearing)+'"></div>'
           +'<div class="field"><label for="sp-edit-book">Current reading book</label><input id="sp-edit-book" class="inp" type="text" maxlength="200" placeholder="e.g. Bhagavad-gita As It Is" value="'+esc(s.readingBook)+'"></div>'
           +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="btn sm" data-act="close-scrim">Cancel</button><button type="button" class="btn pri sm" data-act="save-student-sadhana">Save</button></div>'
         +'</div></div>';
@@ -42701,11 +42697,11 @@ label {
     async function saveStudentSadhanaEdit(){
       const s=preachSadhanaModal, token=batchToken();
       if(!s||!token||!batchAccess(s.bid,'configure'))return;
-      const rEl=document.getElementById('sp-edit-rounds'), hEl=document.getElementById('sp-edit-hearing'), bEl=document.getElementById('sp-edit-book');
-      const rounds=Number(rEl?.value??0), hearing=String(hEl?.value||'').trim(), readingBook=String(bEl?.value||'').trim();
+      const rEl=document.getElementById('sp-edit-rounds'), bEl=document.getElementById('sp-edit-book');
+      const rounds=Number(rEl?.value??0), readingBook=String(bEl?.value||'').trim();
       if(!Number.isFinite(rounds)||rounds<0||rounds>64){toast('Rounds must be between 0 and 64.');return;}
       try{
-        const res=await fetch(preachAttURL(s.bid)+'/members/'+encodeURIComponent(s.did)+'/sadhana',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({rounds:Math.round(rounds),hearing,readingBook}),signal:AbortSignal.timeout(12000)});
+        const res=await fetch(preachAttURL(s.bid)+'/members/'+encodeURIComponent(s.did)+'/sadhana',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({rounds:Math.round(rounds),readingBook}),signal:AbortSignal.timeout(12000)});
         const out=await res.json();
         if(!res.ok||!out.success||!out.sadhana)throw Error(out.message||'Could not save sadhana.');
         const state=preachAttendance.get(s.bid);
@@ -42769,11 +42765,11 @@ label {
       const state=preachAttendance.get(bid), range=preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
       const rep=computePreachReportRange(bid,range.from,range.to), rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
       const rows=[...(state?.members||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||''));
-      const bodyHtml=rows.length?'<div class="p-a4-sec"><table><thead><tr><th>Student</th><th>Attendance %</th><th>Japa</th><th>Hearing / Reading</th></tr></thead><tbody>'
+      const bodyHtml=rows.length?'<div class="p-a4-sec"><table><thead><tr><th>Student</th><th>Attendance %</th><th>Japa</th><th>Current Reading</th></tr></thead><tbody>'
         +rows.map(m=>{
           const r=rateById.get(m.id), s=preachMemberSadhana(bid,m);
           const japa=s.rounds!=null&&s.rounds>0?s.rounds+' rounds/day':(s.rounds===0?'0 rounds/day':'Not recorded');
-          return '<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(r==null?'Not recorded':(Math.round(r*10)/10+'%'))+'</td><td>'+esc(japa)+'</td><td>'+esc(formatHearingReading(s))+'</td></tr>';
+          return '<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(r==null?'Not recorded':(Math.round(r*10)/10+'%'))+'</td><td>'+esc(japa)+'</td><td>'+esc(formatReadingBook(s))+'</td></tr>';
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>';
       openReportPreview(buildPreachingA4ReportHtml({pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml}),b.name+' · Student Progress');
     }
@@ -48186,7 +48182,6 @@ label {
         FLD('_g5', 'Sadhana & Skills', 'group'),
         FLD('sadhanaRounds', 'Sadhana rounds', 'number', { v: d?.sadhana?.rounds !== undefined ? d.sadhana.rounds : 16, half: 1, ph: '16' }),
         FLD('sadhanaReadingBook', 'Current reading book', 'text', { v: d?.sadhana?.readingBook || '', half: 1, ph: 'e.g. Bhagavad-gita As It Is' }),
-        FLD('sadhanaHearing', 'Hearing', 'text', { v: d?.sadhana?.hearing || '', half: 1, ph: 'e.g. Daily 30 min' }),
         FLD('morningStandardTime', 'Morning standard time', 'text', { v: d?.morningStandardTime || '04:30', half: 1, ph: 'e.g. 04:30, 05:00' }),
         FLD('skills', 'Skills (comma-separated)', 'text', { v: Array.isArray(d?.skills) ? d.skills.join(', ') : (d?.skills || ''), ph: 'e.g. Teaching, Kirtan, Cooking' })
       ], 'save-devotee', { id }, 'One record — every pillar links to it rather than copying it.');
@@ -50606,7 +50601,6 @@ label {
             if (!d.sadhana) d.sadhana = {};
             d.sadhana.rounds = rounds;
             if (v.sadhanaReadingBook !== undefined) d.sadhana.readingBook = String(v.sadhanaReadingBook || '').trim().slice(0, 200);
-            if (v.sadhanaHearing !== undefined) d.sadhana.hearing = String(v.sadhanaHearing || '').trim().slice(0, 200);
             normalizeDevotee(d);
 
             if (v.careGroup) { const g = group(v.careGroup); if (g && !g.members.includes(d.id)) g.members.push(d.id) }

@@ -522,7 +522,6 @@ router.post('/complete-profile', protect, async (req, res) => {
       rounds,
       morningProgram,
       readingBook,
-      hearing,
       nature,
       interests,
       skills,
@@ -552,7 +551,6 @@ router.post('/complete-profile', protect, async (req, res) => {
     if (rounds !== undefined) devoteeDoc.sadhana.rounds = Math.max(0, Math.min(64, Number(rounds) || 0));
     if (morningProgram !== undefined) devoteeDoc.sadhana.morningProgram = Math.max(0, Math.min(100, Number(morningProgram) || 0));
     if (readingBook !== undefined) devoteeDoc.sadhana.readingBook = String(readingBook || '').trim().slice(0, 200);
-    if (hearing !== undefined) devoteeDoc.sadhana.hearing = String(hearing || '').trim().slice(0, 200);
     devoteeDoc.sadhana.lastReported = new Date();
 
     if (!devoteeDoc.swabhav) devoteeDoc.swabhav = {};
@@ -895,7 +893,6 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
               existingTarget.sadhana.lastReported = new Date();
             }
             if (pendingDoc.sadhana.readingBook) existingTarget.sadhana.readingBook = pendingDoc.sadhana.readingBook;
-            if (pendingDoc.sadhana.hearing) existingTarget.sadhana.hearing = pendingDoc.sadhana.hearing;
           }
           mergedFromId = pendingDoc.customId || pendingDoc._id.toString();
         }
