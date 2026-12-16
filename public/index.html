@@ -41538,8 +41538,7 @@ label {
     const istTodayIso = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
     function viewPreaching(){
       const schedule=canManageMonthlySchedule(), reports=permittedBatches('report').length;
-      const actions=(schedule?'<button type="button" class="bace-hub-tool is-schedule" data-act="open-monthly-schedule" aria-label="Schedule" title="Schedule">'+ic('cal')+'<span>Schedule</span></button><button type="button" class="bace-hub-tool is-share" data-act="share-monthly-schedule-photo" title="Share calendar" aria-label="Share calendar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v4m8-4v4M4 10h16m0 2V6H4v14h8m5-2 4-3m-4 3 4 3"/><circle cx="16" cy="18" r="1"/><circle cx="21" cy="15" r="1"/><circle cx="21" cy="21" r="1"/></svg></button>':'')
-        +(reports?'<button type="button" class="bace-hub-tool is-reports" data-act="open-combined-export" aria-label="Combined Export" title="Combined Export">'+ic('doc')+'<span class="bace-hub-long">Combined Export</span><span class="bace-hub-short">Export</span></button>':'');
+      const actions=(schedule?'<button type="button" class="bace-hub-tool is-schedule" data-act="open-monthly-schedule" aria-label="Schedule" title="Schedule">'+ic('cal')+'<span>Schedule</span></button><button type="button" class="bace-hub-tool is-share" data-act="share-monthly-schedule-photo" title="Share calendar" aria-label="Share calendar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v4m8-4v4M4 10h16m0 2V6H4v14h8m5-2 4-3m-4 3 4 3"/><circle cx="16" cy="18" r="1"/><circle cx="21" cy="15" r="1"/><circle cx="21" cy="21" r="1"/></svg></button>':'');
       const title='<header class="page-head bace-hub-head"><h1 class="bace-hub-title"><span>Batch</span><span>Hub</span></h1>'+(actions?'<nav class="bace-hub-tools" aria-label="Batch tools">'+actions+'</nav>':'')+'</header>';
       if(!batchLoaded)return title+(batchError?emptyState('Could not load Preaching','Please try again.','<button class="btn sm" data-act="preaching-retry">Retry</button>'):'<div class="bace-data-placeholder" role="status" aria-label="Opening batches"></div>');
       const pill=(icon,value,label)=>'<span class="bace-hub-pill" title="'+esc(label)+'">'+ic(icon)+'<span>'+esc(value)+'</span></span>';
@@ -41566,7 +41565,7 @@ label {
         if(cls){todayMatch={b,cls};break;}
       }
       const todayCard=todayMatch?'<section class="bace-today-action" aria-label="Today\'s Action"><div class="bace-today-info"><small>TODAY\'S ACTION</small><strong>'+esc(todayMatch.b.name)+'</strong><span>'+esc(fmtD(todayMatch.cls.date)+(todayMatch.cls.time||todayMatch.cls.start?' · '+(todayMatch.cls.time||todayMatch.cls.start):'')+(preachSessionSpeaker(todayMatch.cls)?' · '+preachSessionSpeaker(todayMatch.cls):''))+'</span></div><button type="button" class="btn pri sm" data-act="open-today-class" data-b="'+esc(todayMatch.b.id)+'" data-ref="'+esc(todayMatch.cls.id)+'">Mark attendance</button></section>':'';
-      const footer=reports?'<div class="bace-hub-footer"><a class="bace-hub-reports-btn preach-hub-link" href="#/preaching-reports" aria-label="Reports Hub">'+ic('chart')+'<span>Reports Hub</span></a></div>':'';
+      const footer=reports?'<div class="bace-hub-footer"><button type="button" class="bace-hub-reports-btn preach-hub-link" data-act="open-combined-export" aria-label="Combined Reports">'+ic('doc')+'<span>Combined Reports</span></button></div>':'';
       return title+'<div class="bace-hub-levels">'+levels+'</div>'+todayCard+footer;
     }
 
@@ -42049,18 +42048,19 @@ label {
       const uniqueAttended=stuList.filter(s=>(s.present||0)>0).length;
       const statCard=(icon,label,val,sub)=>'<div class="bace-stat-card"><div class="bace-stat-card-top"><span>'+icon+'</span><span>'+esc(label)+'</span></div><div class="bace-stat-card-val">'+esc(String(val))+'</div><div class="bace-stat-card-sub">'+esc(String(sub))+'</div></div>';
       const heldVal=stats?String(stats.held):'–';
-      const heldSub=stats?(stats.planned?stats.held+' of '+stats.planned+' planned':periodLabel):periodLabel;
-      const turnVal=stats?.rate==null?'Unknown':stats.rate+'%';
-      const turnSub=stats?(stats.present+'/'+(stats.eligible||0)+' marks'):'from saved marks';
+      const heldSub=stats?(stats.planned?stats.held+'/'+stats.planned+' planned':'held'):'held';
+      const turnVal=stats?.rate==null?'–':stats.rate+'%';
+      const turnSub=stats?(stats.present+'/'+(stats.eligible||0)+' marks'):'marks';
       const stuVal=report?String(uniqueAttended):'–';
-      const stuSub='unique attended';
+      const stuSub='attended';
       const controlsBar='<div class="bace-ov-controls">'
-        +'<div class="bace-ov-dates"><input type="date" aria-label="From date" value="'+esc(range.from)+'" data-act="preach-ov-date" data-b="'+esc(b.id)+'" data-edge="from"><span>to</span><input type="date" aria-label="To date" value="'+esc(range.to)+'" data-act="preach-ov-date" data-b="'+esc(b.id)+'" data-edge="to"></div>'
-        +(b.access?.report?'<button type="button" class="btn pri sm" data-act="export-preach-batch-pdf" data-b="'+esc(b.id)+'">'+ic('doc')+' Export Batch PDF</button>':'')
+        +'<div class="bace-ov-dates"><input type="date" aria-label="From date" value="'+esc(range.from)+'" data-act="preach-ov-date" data-b="'+esc(b.id)+'" data-edge="from"><input type="date" aria-label="To date" value="'+esc(range.to)+'" data-act="preach-ov-date" data-b="'+esc(b.id)+'" data-edge="to"></div>'
+        +(b.access?.report?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-preach-batch-pdf" data-b="'+esc(b.id)+'">'+ic('doc')+'<span>Batch PDF</span></button>':'')
         +'</div>';
-      const ovStats='<div class="bace-ov-stats">'+statCard('📖','Classes held',heldVal,heldSub)+statCard('📈','Attendance rate',turnVal,turnSub)+statCard('👥','Students attended',stuVal,stuSub)+'</div>';
+      const ovStats='<div class="bace-ov-stats">'+statCard('📖','Classes',heldVal,heldSub)+statCard('📈','Attendance',turnVal,turnSub)+statCard('👥','Students',stuVal,stuSub)+'</div>';
       const trendCard='<div class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>📈</span> Attendance Trend</div><div class="dev-dash-card-sub">By class · '+esc(periodLabel)+'</div></div></div>'+preachAttendanceLineSvg(stats?.activities||[],false)+'</div>';
-      const breakdownCard='<div class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🍩</span> Attendance Breakdown</div><div class="dev-dash-card-sub">Overall rate: <b>'+esc(turnVal)+'</b></div></div></div>'+preachBreakdownHtml(stats,false)+'</div>';
+      const pieIconSvg='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;color:var(--accent)" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>';
+      const breakdownCard='<div class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title" style="display:flex;align-items:center;gap:6px">'+pieIconSvg+'<span>Attendance Breakdown</span></div><div class="dev-dash-card-sub">Overall: <b>'+esc(turnVal)+'</b></div></div></div>'+preachBreakdownHtml(stats,false)+'</div>';
       const heldActs=(stats?.activities||[]).filter(a=>String(a.type||'').toLowerCase()==='class');
       const heldTable='<section class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🗓️</span> Sessions Held</div><div class="dev-dash-card-sub">'+esc(periodLabel)+'</div></div></div>'
         +(heldActs.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Turnout</th></tr></thead><tbody>'
@@ -42714,27 +42714,35 @@ label {
       }catch(e){toast(e.message||'Could not save sadhana.');}
     }
     function buildPreachingA4ReportHtml({pageTitle,reportTitle,scopeLine,periodLine,bodyHtml}){
-      const logoSrc=(typeof BACE_LOGO_SRC!=='undefined'?BACE_LOGO_SRC:window.BACE_LOGO_SRC)||'/logo.png';
-      return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(pageTitle||'BACE_Report')+'</title>'
-        +'<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        +'<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">'
-        +'<style>@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Manrope,system-ui,sans-serif;color:#0f172a;background:#fff;width:210mm;max-width:210mm;min-height:297mm;margin:0 auto;padding:12mm 14mm;font-size:11.5px;line-height:1.45}'
-        +'.p-a4-head{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:12px;padding-bottom:10px;border-bottom:2px solid #e2e8f0;margin-bottom:14px}'
-        +'.p-a4-head img{width:52px;height:52px;object-fit:contain}'
-        +'.p-a4-title-wrap{text-align:center}.p-a4-kicker{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#64748b}'
-        +'.p-a4-title{margin:2px 0 0;font-family:Cinzel,serif;font-size:19px;font-weight:700;color:#0f172a}'
-        +'.p-a4-scope{margin-top:4px;font-size:12px;font-weight:700;color:#1e293b}.p-a4-period{font-size:11px;color:#475569}'
-        +'.p-a4-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}'
-        +'.p-a4-kpi{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#f8fafc}.p-a4-kpi small{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:#475569}.p-a4-kpi strong{display:block;font-size:18px;font-weight:800;margin-top:2px}'
-        +'.p-a4-sec{margin-bottom:14px;break-inside:avoid}.p-a4-sec h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#334155;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin:0 0 8px}'
-        +'table{width:100%;border-collapse:collapse;font-size:11px}thead{display:table-header-group}tr{break-inside:avoid}'
-        +'th{background:#f1f5f9;color:#1e293b;text-align:left;padding:6px 8px;border:1px solid #cbd5e1;font-weight:800}td{padding:6px 8px;border:1px solid #e2e8f0;vertical-align:top}'
-        +'.p-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#f1f5f9;color:#0f172a}'
-        +'.p-page-break{page-break-before:always;break-before:page}'
-        +'</style></head><body>'
-        +'<header class="p-a4-head"><img src="'+esc(logoSrc)+'" alt="ISKCON"><div class="p-a4-title-wrap"><div class="p-a4-kicker">ISKCON BACE · Jia Sarai</div><h1 class="p-a4-title">'+esc(reportTitle)+'</h1>'
-        +(scopeLine?'<div class="p-a4-scope">'+esc(scopeLine)+'</div>':'')+(periodLine?'<div class="p-a4-period">'+esc(periodLine)+'</div>':'')
-        +'</div><div></div></header>'+bodyHtml+'</body></html>';
+      const headerHtml = getStandardReportHTMLHeader({
+        pageTitle: pageTitle || 'BACE_Preaching_Report',
+        previewTitle: reportTitle || 'Report',
+        kicker: 'ISKCON BACE, JIA SARAI',
+        reportTitle: reportTitle || 'Preaching Report',
+        durationLabel: 'Period / Scope',
+        durationStr: periodLine || scopeLine || '',
+        badges: [{ text: '● BACE Preaching', class: 'active-badge' }],
+        metaItems: [
+          ...(scopeLine ? [{ label: 'BATCH / SCOPE', val: esc(scopeLine) }] : []),
+          ...(periodLine ? [{ label: 'PERIOD', val: esc(periodLine) }] : [])
+        ],
+        extraStyles: `
+          .p-a4-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+          .p-a4-kpi{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#f8fafc}
+          .p-a4-kpi small{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:#475569}
+          .p-a4-kpi strong{display:block;font-size:18px;font-weight:800;margin-top:2px;color:#0f172a}
+          .p-a4-sec{margin-bottom:14px;break-inside:avoid}
+          .p-a4-sec h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#334155;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin:0 0 8px}
+          table{width:100%;border-collapse:collapse;font-size:11px}
+          thead{display:table-header-group}
+          tr{break-inside:avoid}
+          th{background:#f1f5f9;color:#1e293b;text-align:left;padding:6px 8px;border:1px solid #cbd5e1;font-weight:800}
+          td{padding:6px 8px;border:1px solid #e2e8f0;vertical-align:top}
+          .p-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#f1f5f9;color:#0f172a}
+          .p-page-break{page-break-before:always;break-before:page}
+        `
+      });
+      return headerHtml + bodyHtml + '</body></html>';
     }
     async function openBatchOverviewPDF(bid){
       const b=batch(bid);if(!b?.access?.report)return;
@@ -42830,7 +42838,7 @@ label {
       if(!preachCombinedSel)preachCombinedSel={batchIds:new Set(batches.map(b=>b.id)),months:new Set([cur])};
       APP.modal='custom';
       APP.customModalHtml='<div class="modal bace-combined-modal" data-stop="1">'
-        +'<div class="modal-h"><div><div class="tiny" style="font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase">Reports</div><h3 style="margin:2px 0 0">Combined Export</h3></div><button class="icon-btn" aria-label="Close" data-act="close-scrim">'+ic('x')+'</button></div>'
+        +'<div class="modal-h"><div><div class="tiny" style="font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase">BACE Preaching</div><h3 style="margin:2px 0 0">Combined Reports</h3></div><button class="icon-btn" aria-label="Close" data-act="close-scrim">'+ic('x')+'</button></div>'
         +'<div class="modal-b">'
           +'<div class="bace-comb-lbl">Select Batches</div><div class="bace-comb-grid">'
           +batches.map(b=>'<label class="bace-comb-chk"><input type="checkbox" data-comb-batch="'+esc(b.id)+'" '+(preachCombinedSel.batchIds.has(b.id)?'checked':'')+'><span>'+esc(b.name)+'</span></label>').join('')
@@ -48349,7 +48357,7 @@ label {
           case 'followups': return guard('preaching', viewFollowups);
           case 'classes': return guard('preaching', viewClasses);
           case 'batch-attendance': return viewBatchAttendance();
-          case 'preaching-reports': return viewNewPreachingReports();
+          case 'preaching-reports': go('#/preaching'); return '';
           case 'care': go('#/'); return '';// Phase 2
           case 'friends': go('#/'); return '';// Phase 2
           case 'groups': go('#/'); return '';// Phase 2
