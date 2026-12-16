@@ -1,7 +1,7 @@
 const express=require('express');
 const {createHash}=require('node:crypto');
 const mongoose=require('mongoose');
-const {Batch,Devotee}=require('../models');
+const {Batch,Devotee,User}=require('../models');
 const {id,validRef,byRef,rights,requireApproved}=require('../middleware/preachingAccess');
 const router=express.Router();
 const schema=new mongoose.Schema({
@@ -25,9 +25,14 @@ router.get('/:batchId',batchAccess,async(req,res,next)=>{
  try{
   const sessions=await Record.find({batch:id(req.preachingBatch)}).sort({date:1,sessionId:1}).lean();
   const batchKeys=[id(req.preachingBatch),req.preachingBatch.customId].filter(Boolean);
-  const rows=await Devotee.find({batch:req.preachingBatch._id}).select('_id customId name joined status history phone').sort({name:1}).lean();
+  const rows=await Devotee.find({batch:req.preachingBatch._id}).select('_id customId name joined status history phone sadhana').sort({name:1}).lean();
   const members=rows.map(d=>({
    id:d.customId||id(d),name:d.name,joined:d.joined,status:d.status,phone:cleanPhone(d.phone),
+   sadhana:{
+    rounds:Number.isFinite(d.sadhana?.rounds)?d.sadhana.rounds:0,
+    hearing:typeof d.sadhana?.hearing==='string'?d.sadhana.hearing:'',
+    readingBook:typeof d.sadhana?.readingBook==='string'?d.sadhana.readingBook:''
+   },
    history:(d.history||[]).filter(h=>h.type==='Batch'&&(batchKeys.includes(h.from)||batchKeys.includes(h.to)))
     .map(h=>({type:'Batch',from:batchKeys.includes(h.from)?h.from:'',to:batchKeys.includes(h.to)?h.to:'',date:h.date}))
   }));
@@ -64,11 +69,15 @@ router.put('/:batchId/:sessionId',batchAccess,async(req,res,next)=>{
   res.json({success:true,session:presentable(result)});
  }catch(e){if(e.code===11000)return res.status(409).json({message:'Attendance already saved. Reload before saving.'});next(e)}
 });
+const callResponseValues=new Set(['','Coming','Not coming','No answer','Not sure']);
 const noteSchema=new mongoose.Schema({
  _id:String,batch:{type:String,required:true},member:{type:String,required:true},
- author:{type:String,required:true},sessionId:{type:String,default:null},text:{type:String,required:true,maxlength:2000}
+ author:{type:String,required:true},authorName:{type:String,default:''},sessionId:{type:String,default:null},
+ response:{type:String,enum:['','Coming','Not coming','No answer','Not sure'],default:''},
+ text:{type:String,default:'',maxlength:2000}
 },{timestamps:true});
 noteSchema.index({batch:1,member:1,createdAt:-1,_id:1});
+noteSchema.index({batch:1,sessionId:1,createdAt:-1,_id:1});
 const CallNote=mongoose.models.PreachingCallNote||mongoose.model('PreachingCallNote',noteSchema);
 function cleanPhone(value){
  if(typeof value!=='string')return '';
@@ -83,7 +92,7 @@ async function callMember(req,res,next){
   req.preachingMember=d;next();
  }catch(e){next(e)}
 }
-const noteView=(n,d)=>({id:n._id,memberId:d.customId||id(d),sessionId:n.sessionId||null,text:n.text,createdAt:n.createdAt});
+const noteView=(n,d)=>({id:n._id,memberId:d.customId||id(d),sessionId:n.sessionId||null,response:n.response||'',text:n.text||'',author:n.author,authorName:n.authorName||'',createdAt:n.createdAt});
 const notesURL='/:batchId/members/:memberId/call-notes';
 router.get(notesURL,batchAccess,callMember,async(req,res,next)=>{
  try{
@@ -96,13 +105,15 @@ router.post(notesURL,batchAccess,callMember,async(req,res,next)=>{
  const b=req.preachingBatch,bid=id(b),d=req.preachingMember,author=id(req.user);
  if(!rights(req.user,req.devotee,b).edit)return res.sendStatus(403);
  const input=req.body||{},text=typeof input.text==='string'?input.text.trim():'',sessionId=input.sessionId||null;
- if(!author||!validRef(input.id)||!text||text.length>2000||(input.sessionId!=null&&input.sessionId!==''&&!validRef(input.sessionId)))return res.sendStatus(400);
+ const response=typeof input.response==='string'?input.response.trim():'';
+ if(!author||!validRef(input.id)||!callResponseValues.has(response)||(!text&&!response)||text.length>2000||(input.sessionId!=null&&input.sessionId!==''&&!validRef(input.sessionId)))return res.sendStatus(400);
+ const authorName=String(req.devotee?.name||req.user?.username||'Staff').trim().slice(0,120);
  const _id=createHash('sha256').update(JSON.stringify([bid,id(d),author,input.id])).digest('hex');
- const fields={batch:bid,member:id(d),author,sessionId,text};
+ const fields={batch:bid,member:id(d),author,authorName,sessionId,response,text};
  async function replyIfExisting(){
   const n=await CallNote.findById(_id).lean();
   if(!n)return false;
-  if(n.text!==text||(n.sessionId||null)!==sessionId)res.status(409).json({message:'This note was already saved. Start a new note to change the text.'});
+  if((n.text||'')!==text||(n.response||'')!==response||(n.sessionId||null)!==sessionId)res.status(409).json({message:'This note was already saved. Start a new note to change the text.'});
   else res.json({success:true,note:noteView(n,d)});
   return true;
  }
@@ -110,7 +121,7 @@ router.post(notesURL,batchAccess,callMember,async(req,res,next)=>{
   if(await replyIfExisting())return;
   if(sessionId){
    const x=await mongoose.model('SharedProgramme').findOne({_id:sessionId,batch:bid,archived:false}).lean();
-   if(!x||x.record?.type!=='Class'||x.record?.status==='Cancelled'||x.record?.schedule?.noClass)return res.sendStatus(404);
+   if(!x||!['Class','Event'].includes(x.record?.type)||x.record?.status==='Cancelled'||x.record?.schedule?.noClass)return res.sendStatus(404);
   }
   const n=await CallNote.create({_id,...fields});
   res.status(201).json({success:true,note:noteView(n,d)});
@@ -118,6 +129,66 @@ router.post(notesURL,batchAccess,callMember,async(req,res,next)=>{
   if(e.code===11000){try{if(await replyIfExisting())return;}catch(err){return next(err);}}
   next(e);
  }
+});
+router.get('/:batchId/sessions/:sessionId/call-responses',batchAccess,async(req,res,next)=>{
+ try{
+  const b=req.preachingBatch,bid=id(b),sessionId=req.params.sessionId;
+  if(!rights(req.user,req.devotee,b).report)return res.sendStatus(403);
+  if(!validRef(sessionId))return res.sendStatus(400);
+  const rows=await Devotee.find({batch:b._id}).select('_id customId name').lean();
+  const memberKeyById=new Map(rows.map(r=>[id(r),r.customId||id(r)]));
+  const memberNameByKey=new Map(rows.map(r=>[r.customId||id(r),r.name||'']));
+  const notes=await CallNote.find({batch:bid,sessionId}).sort({createdAt:-1,_id:1}).limit(500).lean();
+  const missingAuthors=[...new Set(notes.filter(n=>!n.authorName&&n.author).map(n=>n.author))];
+  const authorNames=new Map();
+  if(missingAuthors.length){
+   const users=await User.find({_id:{$in:missingAuthors.filter(a=>/^[a-f0-9]{24}$/i.test(a))}}).populate('devotee','name').select('username devotee').lean();
+   for(const u of users)authorNames.set(id(u),u.devotee?.name||u.username||'Staff');
+  }
+  const latestMap=new Map();
+  const history=[];
+  for(const n of notes){
+   const mKey=memberKeyById.get(n.member)||n.member;
+   const aName=n.authorName||authorNames.get(n.author)||'Staff';
+   const item={id:n._id,memberId:mKey,memberName:memberNameByKey.get(mKey)||'',sessionId:n.sessionId,response:n.response||'',text:n.text||'',author:n.author,authorName:aName,createdAt:n.createdAt};
+   history.push(item);
+   if(!latestMap.has(mKey))latestMap.set(mKey,item);
+  }
+  res.json({success:true,latest:[...latestMap.values()],history});
+ }catch(e){next(e)}
+});
+router.put('/:batchId/members/:memberId/sadhana',batchAccess,callMember,async(req,res,next)=>{
+ try{
+  const b=req.preachingBatch,d=req.preachingMember;
+  if(!rights(req.user,req.devotee,b).configure)return res.sendStatus(403);
+  const body=req.body||{};
+  const set={};
+  if(body.rounds!==undefined){
+   const r=Number(body.rounds);
+   if(!Number.isFinite(r)||r<0||r>64)return res.status(400).json({message:'Rounds must be between 0 and 64.'});
+   set['sadhana.rounds']=Math.round(r);
+  }
+  if(body.hearing!==undefined){
+   if(typeof body.hearing!=='string'||body.hearing.trim().length>200)return res.status(400).json({message:'Hearing must be 200 characters or fewer.'});
+   set['sadhana.hearing']=body.hearing.trim();
+  }
+  if(body.readingBook!==undefined){
+   if(typeof body.readingBook!=='string'||body.readingBook.trim().length>200)return res.status(400).json({message:'Current reading book must be 200 characters or fewer.'});
+   set['sadhana.readingBook']=body.readingBook.trim();
+  }
+  if(!Object.keys(set).length)return res.status(400).json({message:'No sadhana fields provided.'});
+  set['sadhana.lastReported']=new Date();
+  const updated=await Devotee.findByIdAndUpdate(d._id,{$set:set},{new:true,runValidators:true}).select('_id customId sadhana').lean();
+  res.json({
+   success:true,
+   memberId:updated.customId||id(updated),
+   sadhana:{
+    rounds:Number.isFinite(updated.sadhana?.rounds)?updated.sadhana.rounds:0,
+    hearing:typeof updated.sadhana?.hearing==='string'?updated.sadhana.hearing:'',
+    readingBook:typeof updated.sadhana?.readingBook==='string'?updated.sadhana.readingBook:''
+   }
+  });
+ }catch(e){next(e)}
 });
 
 module.exports=router;

@@ -4,6 +4,7 @@ const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Devotee = require('../models/Devotee');
+const { getDirectoryDuplicateMap, isLegacyMorningCopy } = require('./directoryVisibility');
 const { protect, requireAdminOrAreaLeader, getAdminEmails } = require('../middleware/auth');
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -520,6 +521,8 @@ router.post('/complete-profile', protect, async (req, res) => {
       morningStandardTime,
       rounds,
       morningProgram,
+      readingBook,
+      hearing,
       nature,
       interests,
       skills,
@@ -548,6 +551,8 @@ router.post('/complete-profile', protect, async (req, res) => {
     if (!devoteeDoc.sadhana) devoteeDoc.sadhana = {};
     if (rounds !== undefined) devoteeDoc.sadhana.rounds = Math.max(0, Math.min(64, Number(rounds) || 0));
     if (morningProgram !== undefined) devoteeDoc.sadhana.morningProgram = Math.max(0, Math.min(100, Number(morningProgram) || 0));
+    if (readingBook !== undefined) devoteeDoc.sadhana.readingBook = String(readingBook || '').trim().slice(0, 200);
+    if (hearing !== undefined) devoteeDoc.sadhana.hearing = String(hearing || '').trim().slice(0, 200);
     devoteeDoc.sadhana.lastReported = new Date();
 
     if (!devoteeDoc.swabhav) devoteeDoc.swabhav = {};
@@ -614,39 +619,66 @@ function scoreDevoteeNameMatch(nameA, nameB) {
   if (!a || !b) return 0;
   if (a === b) return 1;
 
+  const levSim = (s1, s2) => {
+    const m = s1.length, n = s2.length;
+    if (!m || !n) return 0;
+    const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      }
+    }
+    return 1 - dp[m][n] / Math.max(m, n);
+  };
+
   let score = 0;
   if (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a))) {
     score = Math.max(score, 0.86);
   }
 
+  const HONORIFICS = new Set(['pr', 'prabhu', 'prabhuji', 'ji', 'das', 'dasa', 'mataji', 'devi', 'hg', 'hh']);
   const tokA = a.split(' ').filter(Boolean);
   const tokB = b.split(' ').filter(Boolean);
-  if (tokA.length && tokB.length) {
-    const setB = new Set(tokB);
+  const sigA = tokA.filter(t => !HONORIFICS.has(t));
+  const sigB = tokB.filter(t => !HONORIFICS.has(t));
+  const effA = sigA.length ? sigA : tokA;
+  const effB = sigB.length ? sigB : tokB;
+
+  if (effA.length && effB.length) {
     let shared = 0;
-    for (const t of tokA) {
-      if (setB.has(t)) shared++;
+    let hasLongShared = false;
+    const usedB = new Set();
+    for (const ta of effA) {
+      let matched = false;
+      for (let j = 0; j < effB.length; j++) {
+        if (usedB.has(j)) continue;
+        const tb = effB[j];
+        if (ta === tb || (ta.length >= 4 && tb.length >= 4 && levSim(ta, tb) >= 0.78)) {
+          usedB.add(j);
+          shared++;
+          if (Math.min(ta.length, tb.length) >= 4) hasLongShared = true;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched && effB.includes(ta)) {
+        shared++;
+        if (ta.length >= 4) hasLongShared = true;
+      }
     }
     if (shared > 0) {
-      const jaccard = shared / new Set([...tokA, ...tokB]).size;
-      const overlapMin = shared / Math.min(tokA.length, tokB.length);
-      score = Math.max(score, jaccard * 0.65 + overlapMin * 0.3);
+      const jaccard = shared / Math.max(1, effA.length + effB.length - shared);
+      const overlapMin = shared / Math.min(effA.length, effB.length);
+      score = Math.max(score, jaccard * 0.35 + overlapMin * 0.65);
+      if (hasLongShared) score = Math.max(score, 0.5);
     }
   }
 
   // Levenshtein similarity on full normalized strings
-  const m = a.length, n = b.length;
-  if (m <= 60 && n <= 60) {
-    const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
-    for (let j = 1; j <= n; j++) dp[0][j] = j;
-    for (let i = 1; i <= m; i++) {
-      for (let j = 1; j <= n; j++) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-      }
-    }
-    const lev = 1 - dp[m][n] / Math.max(m, n);
-    score = Math.max(score, lev);
+  if (a.length <= 60 && b.length <= 60) {
+    score = Math.max(score, levSim(a, b));
   }
 
   return Number(score.toFixed(3));
@@ -703,10 +735,16 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
       status: 'Pending Approval'
     }).sort({ createdAt: -1 });
 
-    // Existing non-pending devotees for name-similarity matching
-    const existingDevotees = await Devotee.find({
+    // Existing non-pending devotees for name-similarity matching (excluding legacy directory duplicates)
+    const rawExistingDevotees = await Devotee.find({
       status: { $ne: 'Pending Approval' }
-    }).select('_id customId name email phone batch dept batchRole appointment status').lean();
+    }).select('_id customId name email phone dob address residence batch dept careGroup facilitator mentor roles history batchRole appointment status createdAt morningAttendance').lean();
+    const dupCandidates = rawExistingDevotees.filter(isLegacyMorningCopy);
+    const linkedIds = new Set(dupCandidates.length
+      ? (await User.find({ devotee: { $in: dupCandidates.map(d => d._id) } }).distinct('devotee')).map(String)
+      : []);
+    const dupCopies = getDirectoryDuplicateMap(rawExistingDevotees, linkedIds);
+    const existingDevotees = rawExistingDevotees.filter(ex => !dupCopies.has(String(ex._id)));
 
     const attachMatches = (devName, currentDevId) => {
       if (!devName) return { suggestedMatch: null, similarMatches: [] };
@@ -850,10 +888,14 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
           if (pendingDoc.presentStudiesOrJob) existingTarget.presentStudiesOrJob = pendingDoc.presentStudiesOrJob;
           if (pendingDoc.morningStandardTime) existingTarget.morningStandardTime = pendingDoc.morningStandardTime;
           if (Array.isArray(pendingDoc.skills) && pendingDoc.skills.length) existingTarget.skills = pendingDoc.skills;
-          if (pendingDoc.sadhana && typeof pendingDoc.sadhana.rounds === 'number' && pendingDoc.sadhana.rounds > 0) {
+          if (pendingDoc.sadhana) {
             if (!existingTarget.sadhana) existingTarget.sadhana = {};
-            existingTarget.sadhana.rounds = pendingDoc.sadhana.rounds;
-            existingTarget.sadhana.lastReported = new Date();
+            if (typeof pendingDoc.sadhana.rounds === 'number' && pendingDoc.sadhana.rounds > 0) {
+              existingTarget.sadhana.rounds = pendingDoc.sadhana.rounds;
+              existingTarget.sadhana.lastReported = new Date();
+            }
+            if (pendingDoc.sadhana.readingBook) existingTarget.sadhana.readingBook = pendingDoc.sadhana.readingBook;
+            if (pendingDoc.sadhana.hearing) existingTarget.sadhana.hearing = pendingDoc.sadhana.hearing;
           }
           mergedFromId = pendingDoc.customId || pendingDoc._id.toString();
         }

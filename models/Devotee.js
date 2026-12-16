@@ -14,6 +14,18 @@ const SadhanaSubSchema = new mongoose.Schema({
     min: 0,
     max: 100
   },
+  hearing: {
+    type: String,
+    trim: true,
+    maxlength: 200,
+    default: ''
+  },
+  readingBook: {
+    type: String,
+    trim: true,
+    maxlength: 200,
+    default: ''
+  },
   lastReported: {
     type: Date,
     default: Date.now
