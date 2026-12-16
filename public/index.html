@@ -30588,12 +30588,17 @@
         'html[data-bace-report-preview] body{margin:10px auto;box-shadow:0 8px 28px rgba(15,23,42,.18)}' +
         'html[data-bace-report-preview] .no-print-bar{display:none}' +
         '}@media print{html[data-bace-report-preview] body{zoom:1!important;margin:0!important;box-shadow:none!important}}</style>';
-      frame.srcdoc = printDoc
-        .replace('<html>', '<html data-bace-report-preview>')
-        .replace('</head>', previewScreenStyles + '</head>');
+      const setPreviewHtml = (docHtml) => {
+        if (!docHtml) return;
+        frame.srcdoc = docHtml
+          .replace('<html>', '<html data-bace-report-preview>')
+          .replace('</head>', previewScreenStyles + '</head>');
+      };
+      if (printDoc) setPreviewHtml(printDoc);
       document.body.appendChild(dialog);
       document.body.style.overflow = 'hidden';
       dialog.showModal();
+      return { update: setPreviewHtml, close: cleanUp };
     }
 
     function getStandardReportHTMLHeader(opts) {
@@ -42627,40 +42632,35 @@ label {
     }
     const preachRate=x=>x.rate==null?'–':x.rate+'%'+(x.provisional?'*':'');
     let preachSadhanaModal=null;
-    const preachProgressSort=new Map();
-    function preachMemberSadhana(bid,m){
-      const local=dv(m.id);
-      const s=m.sadhana||local?.sadhana||{};
-      return {
-        rounds:Number.isFinite(s.rounds)?s.rounds:(Number.isFinite(local?.sadhana?.rounds)?local.sadhana.rounds:null),
-        readingBook:String(s.readingBook??local?.sadhana?.readingBook??'').trim()
-      };
-    }
-    function formatReadingBook(s){
-      return s.readingBook||'Not recorded';
-    }
+    let preachSpDetailKey='';
     function preachStudentProgressPanel(bid){
       const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
       if(!state?.ready||state.failed)return state?.failed?'<div class="card pad" style="text-align:center"><button class="btn sm" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button></div>':'<div class="bace-data-placeholder" role="status" aria-label="Opening student progress"></div>';
-      const range=preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
-      const report=computePreachReportRange(bid,range.from,range.to);
+      const todayIso=istTodayIso();
+      const report=computePreachReportRange(bid,'2020-01-01',todayIso);
       const rateById=new Map((report?.students||[]).map(s=>[s.id,s.rate]));
       const canConfigure=batchAccess(bid,'configure'), canReport=batchAccess(bid,'report');
-      const sortMode=preachProgressSort.get(bid)||'name';
       const rows=[...(state.members||[])].map(m=>({m,rate:rateById.get(m.id)??null,sadhana:preachMemberSadhana(bid,m)}));
-      rows.sort((a,b)=>{
-        if(sortMode==='attendance'){
-          const ra=a.rate==null?-1:a.rate, rb=b.rate==null?-1:b.rate;
-          if(rb!==ra)return rb-ra;
-        }
-        return (a.m.name||'').localeCompare(b.m.name||'');
-      });
-      const headBar='<div class="bace-ov-controls">'
-        +'<div class="bace-ov-dates"><input type="date" aria-label="From date" value="'+esc(range.from)+'" data-act="preach-ov-date" data-b="'+esc(bid)+'" data-edge="from"><span>to</span><input type="date" aria-label="To date" value="'+esc(range.to)+'" data-act="preach-ov-date" data-b="'+esc(bid)+'" data-edge="to"></div>'
-        +'<div style="display:flex;gap:6px;align-items:center">'
-          +'<select class="bace-strip-status" aria-label="Sort student progress" data-act="preach-progress-sort" data-b="'+esc(bid)+'"><option value="name"'+(sortMode==='name'?' selected':'')+'>By name</option><option value="attendance"'+(sortMode==='attendance'?' selected':'')+'>By attendance</option></select>'
-          +(canReport?'<button type="button" class="btn pri sm" data-act="export-student-progress-pdf" data-b="'+esc(bid)+'">'+ic('doc')+' Export Student PDF</button>':'')
-        +'</div></div>';
+      rows.sort((a,b)=>(a.m.name||'').localeCompare(b.m.name||'',undefined,{sensitivity:'base',numeric:true}));
+      const rated=rows.filter(r=>r.rate!=null);
+      const avgAtt=rated.length?Math.round(rated.reduce((s,r)=>s+r.rate,0)/rated.length*10)/10:null;
+      const regCount=rated.filter(r=>r.rate>=75).length, modCount=rated.filter(r=>r.rate>=50&&r.rate<75).length, lowCount=rated.filter(r=>r.rate<50).length, unmCount=rows.length-rated.length;
+      const japaRows=rows.filter(r=>r.sadhana.rounds!=null&&r.sadhana.rounds>=0);
+      const avgJapa=japaRows.length?Math.round(japaRows.reduce((s,r)=>s+r.sadhana.rounds,0)/japaRows.length*10)/10:null;
+      const j16=japaRows.filter(r=>r.sadhana.rounds>=16).length, j8=japaRows.filter(r=>r.sadhana.rounds>=8&&r.sadhana.rounds<16).length, jLow=japaRows.filter(r=>r.sadhana.rounds<8).length, jUnm=rows.length-japaRows.length;
+      const spStat=(key,tone,icon,lbl,val)=>'<button type="button" class="bace-sp-stat is-'+tone+(preachSpDetailKey===key?' is-on':'')+'" data-act="toggle-sp-stat" data-k="'+key+'" aria-pressed="'+(preachSpDetailKey===key)+'"><span class="bace-sp-stat-top"><span>'+icon+'</span><span>'+lbl+'</span></span><strong>'+esc(String(val))+'</strong></button>';
+      const statBar='<div class="bace-sp-stats">'
+        +spStat('students','indigo','👥','Students',rows.length)
+        +spStat('att','green','📈','Avg Att.',avgAtt==null?'–':avgAtt+'%')
+        +spStat('japa','amber','📿','Avg Japa',avgJapa==null?'–':avgJapa)
+        +'</div>';
+      const detailMap={
+        students:'<span class="bace-sp-chip is-indigo">Total: '+rows.length+'</span><span class="bace-sp-chip is-green">Regular (≥75%): '+regCount+'</span><span class="bace-sp-chip is-amber">Needs Care (&lt;50%): '+lowCount+'</span>',
+        att:'<span class="bace-sp-chip is-green">≥75%: '+regCount+'</span><span class="bace-sp-chip is-indigo">50–74%: '+modCount+'</span><span class="bace-sp-chip is-amber">&lt;50%: '+lowCount+'</span><span class="bace-sp-chip is-muted">No marks: '+unmCount+'</span>',
+        japa:'<span class="bace-sp-chip is-green">16+ rds: '+j16+'</span><span class="bace-sp-chip is-indigo">8–15 rds: '+j8+'</span><span class="bace-sp-chip is-amber">0–7 rds: '+jLow+'</span><span class="bace-sp-chip is-muted">Unrecorded: '+jUnm+'</span>'
+      };
+      const detailStrip=preachSpDetailKey&&detailMap[preachSpDetailKey]?'<div class="bace-sp-detail is-'+preachSpDetailKey+'">'+detailMap[preachSpDetailKey]+'</div>':'';
+      const headBar='<div class="bace-sp-headbar"><span class="bace-sp-sub">STUDENT PROGRESS · ALL TIME</span>'+(canReport?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-student-progress-pdf" data-b="'+esc(bid)+'">'+ic('doc')+'<span>Student PDF</span></button>':'')+'</div>';
       const cards=rows.length?rows.map(({m,rate,sadhana})=>{
         const attText=rate==null?'Not recorded':(Math.round(rate*10)/10+'%');
         const japaText=sadhana.rounds!=null&&sadhana.rounds>0?(sadhana.rounds+' rounds/day'):(sadhana.rounds===0?'0 rounds/day':'Not recorded');
@@ -42673,14 +42673,14 @@ label {
             +'<div class="bace-sp-metric"><small>Current Reading</small><b>'+esc(hrText)+'</b></div>'
           +'</div></div>';
       }).join(''):'<div class="card pad"><p class="tiny" style="margin:0">No members recorded.</p></div>';
-      return '<section class="bace-sp-wrap">'+headBar+'<div class="bace-sp-sub"><span>STUDENT PROGRESS · '+esc(periodLabel)+'</span></div><div class="bace-sp-list">'+cards+'</div></section>';
+      return '<section class="bace-sp-wrap">'+headBar+statBar+detailStrip+'<div class="bace-sp-list">'+cards+'</div></section>';
     }
     function openStudentSadhanaEdit(bid,did){
       if(!batchAccess(bid,'configure'))return;
       const m=preachAttendance.get(bid)?.members?.find(x=>x.id===did);
       if(!m)return;
       const s=preachMemberSadhana(bid,m);
-      const range=preachBatchDateRange(bid), rep=computePreachReportRange(bid,range.from,range.to);
+      const rep=computePreachReportRange(bid,'2020-01-01',istTodayIso());
       const rate=rep?.students?.find(x=>x.id===did)?.rate;
       preachSadhanaModal={bid,did,name:m.name,rounds:s.rounds??0,readingBook:s.readingBook,rate};
       APP.modal='custom';
@@ -42746,6 +42746,7 @@ label {
     }
     async function openBatchOverviewPDF(bid){
       const b=batch(bid);if(!b?.access?.report)return;
+      const prev=openReportPreview(null,b.name+' · Batch Report');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
       const range=preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
       const rep=computePreachReportRange(bid,range.from,range.to), stats=rep?.batch;
@@ -42765,25 +42766,27 @@ label {
           return '<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(raw?preachSessionTitle(raw,b):(a.title||'Class'))+'</td><td>'+esc((raw?preachSessionSpeaker(raw):a.facilitator)||'—')+'</td><td>'+esc(a.attendance?.rate!=null?Math.round(a.attendance.rate)+'%':'Not recorded')+'</td></tr>';
         }).join('')+'</tbody></table>':'<p>No classes held in this period.</p>')+'</div>'
         +(upcoming.length?'<div class="p-a4-sec"><h2>Upcoming Classes</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Time</th></tr></thead><tbody>'+upcoming.map(a=>'<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(preachSessionTitle(a,b))+'</td><td>'+esc(preachSessionSpeaker(a)||'—')+'</td><td>'+esc(a.time||a.start||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
-      openReportPreview(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Overview Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml}),b.name+' · Batch Report');
+      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Overview Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml}));
     }
     async function openStudentProgressPDF(bid){
       const b=batch(bid);if(!b?.access?.report)return;
+      const prev=openReportPreview(null,b.name+' · Student Progress');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
-      const state=preachAttendance.get(bid), range=preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
-      const rep=computePreachReportRange(bid,range.from,range.to), rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
-      const rows=[...(state?.members||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+      const state=preachAttendance.get(bid), todayIso=istTodayIso();
+      const rep=computePreachReportRange(bid,'2020-01-01',todayIso), rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
+      const rows=[...(state?.members||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{sensitivity:'base',numeric:true}));
       const bodyHtml=rows.length?'<div class="p-a4-sec"><table><thead><tr><th>Student</th><th>Attendance %</th><th>Japa</th><th>Current Reading</th></tr></thead><tbody>'
         +rows.map(m=>{
           const r=rateById.get(m.id), s=preachMemberSadhana(bid,m);
           const japa=s.rounds!=null&&s.rounds>0?s.rounds+' rounds/day':(s.rounds===0?'0 rounds/day':'Not recorded');
           return '<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(r==null?'Not recorded':(Math.round(r*10)/10+'%'))+'</td><td>'+esc(japa)+'</td><td>'+esc(formatReadingBook(s))+'</td></tr>';
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>';
-      openReportPreview(buildPreachingA4ReportHtml({pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml}),b.name+' · Student Progress');
+      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
     }
     async function openCallingReportPDF(bid,cid){
       const b=batch(bid), token=batchToken();
       if(!b?.access?.report||!cid||!token)return;
+      const prev=openReportPreview(null,b.name+' · Calling Report');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
       const state=preachAttendance.get(bid), act=batchActs(bid).find(x=>x.id===cid);
       let latest=[];
@@ -42823,7 +42826,7 @@ label {
       const bodyHtml='<div class="p-a4-sec"><h2>Calling Responses</h2>'+pieHtml+'</div>'
         +'<div class="p-a4-sec"><h2>Actual Attendance</h2>'+preachBreakdownHtml(attStats,true)+'</div>'
         +groupsHtml;
-      openReportPreview(buildPreachingA4ReportHtml({pageTitle:b.name+'_Calling_Report',reportTitle:'Calling Report',scopeLine:b.name,periodLine:sessLine,bodyHtml}),b.name+' · Calling Report');
+      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Calling_Report',reportTitle:'Calling Report',scopeLine:b.name,periodLine:sessLine,bodyHtml}));
     }
     let preachCombinedSel=null;
     function openCombinedExportPicker(){
@@ -49543,6 +49546,11 @@ label {
         case 'export-student-progress-pdf':stop();void openStudentProgressPDF(t.dataset.b);break;
         case 'open-student-sadhana-edit':stop();openStudentSadhanaEdit(t.dataset.b,t.dataset.d);break;
         case 'save-student-sadhana':stop();void saveStudentSadhanaEdit();break;
+        case 'toggle-sp-stat':stop();{
+          const k=t.dataset.k||'';
+          preachSpDetailKey=preachSpDetailKey===k?'':k;
+          render();break;
+        }
 
         case 'open-batch-reports-dual': stop(); {
           openBatchReportsDualModal(id, 'students');
