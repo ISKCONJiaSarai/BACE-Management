@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=japa-side-by-side-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=voice-transcript-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56034,6 +56034,7 @@ installGlobalInputClearButtons();
         '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling report</button>',
         '</div>',
+        '<div class="bace-ai-transcript" role="group" aria-label="Voice transcript" hidden><strong>You said</strong><p data-ai-transcript-text></p></div>',
         '<div class="bace-ai-msgs" role="status" aria-live="polite" hidden></div>',
         '<form class="bace-ai-picker" data-ai-chooser hidden><label>Report<select data-ai-kind required></select></label>',
         '<label><span data-ai-scope-label>Batch</span><select data-ai-scope required></select></label>',
@@ -56045,6 +56046,14 @@ installGlobalInputClearButtons();
       ].join('');
       document.body.append(fab, panel);
       const msgs = panel.querySelector('.bace-ai-msgs');
+      const transcript=panel.querySelector('.bace-ai-transcript');
+      const transcriptText=transcript.querySelector('[data-ai-transcript-text]');
+      function showVoiceTranscript(words){
+        const text=String(words||'').trim();
+        transcriptText.textContent=text;
+        transcript.hidden=!text;
+        transcriptText.scrollTop=0;
+      }
       const mic = panel.querySelector('[data-ai-voice]');
       const form = panel.querySelector('.bace-ai-form');
       const input = form.querySelector('input');
@@ -56246,6 +56255,7 @@ installGlobalInputClearButtons();
         fab.setAttribute('aria-expanded','false');
         animatePanel(false,immediate);
         input.value = '';
+        showVoiceTranscript('');
         chooser.hidden=true;
         tell('');
       }
@@ -56436,16 +56446,20 @@ installGlobalInputClearButtons();
           const run=new Recognition();
           run.lang=/^en(?:-|$)/i.test(navigator.language||'')?navigator.language:'en-IN';
           if('processLocally' in run)run.processLocally=false;
-          run.interimResults=false;run.maxAlternatives=1;run.continuous=false;
+          run.interimResults=true;run.maxAlternatives=1;run.continuous=false;
+          showVoiceTranscript('');
           listening = run;
           setFabVoice('listening');
           mic.setAttribute('aria-pressed','true');
           tell('Listening online.');
           run.onresult = event => {
             if (listening !== run || current !== epoch) return;
-            const words=event.results?.[0]?.[0]?.transcript;
+            const results=Array.from(event.results||[]);
+            const words=results.map(result=>result[0]?.transcript||'').join(' ').trim();
+            showVoiceTranscript(words);
+            if(!results.length||!results[results.length-1].isFinal)return;
             stopVoice();
-            handleQuestion(words);
+            if(words)handleQuestion(words);else tell('No command heard. Tap the mic to try again.');
           };
           run.onerror = event => {
             if (listening !== run) return;
@@ -56512,6 +56526,7 @@ installGlobalInputClearButtons();
       form.addEventListener('submit', event => {
         event.preventDefault();
         const question=input.value;
+        showVoiceTranscript('');
         input.value='';
         input.blur();
         handleQuestion(question);
