@@ -56066,7 +56066,7 @@ installGlobalInputClearButtons();
       const input = form.querySelector('input');
       const buttons = [...panel.querySelectorAll('[data-ai-action]')];
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      let listening = null, epoch = 0, busy = false, scope = null;
+      let listening = null, epoch = 0, busy = false, scope = null, motion = null;
       const help = new Set(['navigation','attendance','exports']);
 
       function reportBatch() {
@@ -56100,11 +56100,33 @@ installGlobalInputClearButtons();
         mic.removeAttribute('aria-pressed');
         if (run) { try { run.abort(); } catch {} }
       }
-      function closePanel() {
+      const panelOpen = () => fab.getAttribute('aria-expanded') === 'true';
+      function animatePanel(open, immediate=false) {
+        const visible=!panel.hidden;
+        const style=visible&&motion ? window.getComputedStyle(panel) : null;
+        const from=style ? {opacity:style.opacity,transform:style.transform} :
+          open ? {opacity:0,transform:'translateY(12px) scale(.96)'} : {opacity:1,transform:'none'};
+        motion?.cancel();
+        motion=null;
+        panel.inert=!open;
+        if(open)panel.hidden=false;
+        if(immediate||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||typeof panel.animate!=='function'||(!open&&!visible)){
+          panel.hidden=!open;return;
+        }
+        const animation=panel.animate([from,open?{opacity:1,transform:'none'}:{opacity:0,transform:'translateY(8px) scale(.975)'}],
+          {duration:open?235:145,easing:open?'cubic-bezier(.16,1,.3,1)':'cubic-bezier(.4,0,1,1)',fill:'both'});
+        motion=animation;
+        animation.onfinish=()=>{
+          if(motion!==animation)return;
+          panel.hidden=!open;motion=null;animation.cancel();
+        };
+      }
+      function closePanel(immediate=false) {
         epoch++;
         stopVoice();
-        panel.hidden = true;
+        if(panel.contains(document.activeElement))document.activeElement.blur();
         fab.setAttribute('aria-expanded','false');
+        animatePanel(false,immediate);
         input.value = '';
         tell('');
       }
@@ -56116,7 +56138,7 @@ installGlobalInputClearButtons();
         const next = [token,hash,reportBatch()?.id || ''].join('|');
         if (scope !== next || !visible) {
           scope = next;
-          if (!panel.hidden) closePanel();
+          if (!panel.hidden) closePanel(true);
         }
         const canReport = !!reportBatch();
         buttons.forEach(b => {
@@ -56253,10 +56275,13 @@ installGlobalInputClearButtons();
       fab.addEventListener('click', () => {
         syncVisibility();
         if (fab.style.display === 'none') return;
-        if (!panel.hidden) return closePanel();
-        panel.hidden = false;
+        if (panelOpen()) return closePanel();
         fab.setAttribute('aria-expanded','true');
+        animatePanel(true);
       });
+      document.addEventListener('pointerdown',event=>{
+        if (panelOpen()&&!panel.contains(event.target)&&!fab.contains(event.target))closePanel();
+      },{capture:true,passive:true});
       panel.querySelector('[data-ai-close]').addEventListener('click', () => { closePanel(); fab.focus(); });
       panel.addEventListener('keydown', event => { if (event.key === 'Escape') { closePanel(); fab.focus(); } });
       buttons.forEach(button => button.addEventListener('click', () => void runAction(button.dataset.aiAction)));
