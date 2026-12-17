@@ -43006,28 +43006,6 @@ label {
         return parts.join(' • ')+(items.length>parts.length?` (+${items.length-parts.length} more)`:'');
       };
 
-      // Optional natural AI summary of calling & follow-up remarks
-      let aiSummaries={};
-      if(token&&rows.length){
-        try{
-          const aiInput=rows.map(m=>{
-            const d=dv(m.id)||m;
-            const mNotes=notesByMember.get(m.id)||[];
-            const mFus=allBatchFus.filter(f=>f.subject===m.id||(m.customId&&f.subject===m.customId)||(d._id&&f.subject===String(d._id)));
-            const comments=[
-              ...mNotes.filter(n=>n.text&&n.text.trim()).map(n=>`${n.response?n.response+': ':''}${n.text.trim()}`),
-              ...mFus.filter(f=>f.notes&&f.notes.trim()).map(f=>`Follow-up (${f.status}): ${f.purpose} - ${f.notes.trim()}`)
-            ];
-            return {id:m.id,name:m.name,comments};
-          }).filter(x=>x.comments.length>0);
-          if(aiInput.length){
-            const aiRes=await fetch('/api/ai/summarize',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({batchName:b.name,students:aiInput}),signal:AbortSignal.timeout(18000)});
-            const aiOut=await aiRes.json();
-            if(aiRes.ok&&aiOut.success&&aiOut.summaries)aiSummaries=aiOut.summaries;
-          }
-        }catch{}
-      }
-
       // Compute infographic stats
       const rates=rows.map(m=>stuMap.get(m.id)?.rate).filter(r=>r!=null);
       const avgAtt=rates.length?Math.round(rates.reduce((s,v)=>s+v,0)/rates.length*10)/10:null;
@@ -43087,7 +43065,7 @@ label {
           const lastFu=mFus.slice().sort((a,b)=>(b.last||b.due||'').localeCompare(a.last||a.due||''))[0];
           const fuStr=`${fuDone} Done · ${fuPend} Pend.`+(fuOver?` (${fuOver} late)`:'')+(lastFu?.last?`\nLast: ${fmtD(lastFu.last)}`:'');
           const japa=s.rounds!=null&&s.rounds>0?s.rounds+' rds/day':(s.rounds===0?'0 rds/day':'Not recorded');
-          const remSummary=aiSummaries[m.id]||summarizeComments(mNotes,mFus);
+          const remSummary=summarizeComments(mNotes,mFus);
           return `<tr style="${idx%2?'background:#f8fafc':''}">`
             +`<td><b style="font-size:12px;color:#0f172a">${esc(m.name)}</b><div style="font-size:10px;color:#64748b;margin-top:2px">🤝 ${esc(facName)}</div></td>`
             +`<td><b style="color:${attCol}">${esc(attPct)}</b><div style="font-size:10.5px;color:#475569">${esc(attCount)} cls</div></td>`
@@ -55983,84 +55961,31 @@ installGlobalInputClearButtons();
           <button type="button" class="icon-btn" style="color:#fff" data-ai-close aria-label="Close AI assistant">✕</button>
         </div>
         <div class="bace-ai-msgs" id="bace-ai-msgs">
-          <div class="bace-ai-msg is-bot">Hare Krishna! Ask me anything about navigating the website, batch attendance, student progress, or follow-ups. (I am read-only and cannot view personal directory details or Admin Console.)</div>
+          <div class="bace-ai-msg is-bot">Hare Krishna! Choose a topic for general website help. I don’t access student records or make changes.</div>
         </div>
-        <div class="bace-ai-chips">
-          <button type="button" class="bace-ai-chip" data-ai-q="Summarize what is on this page">Summarize this page</button>
-          <button type="button" class="bace-ai-chip" data-ai-q="Which students need care or follow-up?">Who needs care?</button>
-          <button type="button" class="bace-ai-chip" data-ai-q="How do I export Calling Report & Student PDF?">Export help</button>
+        <div class="bace-ai-chips" role="group" aria-label="Choose a help topic">
+          <button type="button" class="bace-ai-chip" data-ai-topic="navigation">Website navigation</button>
+          <button type="button" class="bace-ai-chip" data-ai-topic="attendance">Attendance help</button>
+          <button type="button" class="bace-ai-chip" data-ai-topic="exports">Export help</button>
         </div>
-        <form class="bace-ai-form" id="bace-ai-form">
-          <input type="text" id="bace-ai-inp" placeholder="Ask BACE AI..." maxlength="800" autocomplete="off">
-          <button type="submit" id="bace-ai-send">Send</button>
-        </form>
       `;
 
       document.body.appendChild(fab);
       document.body.appendChild(panel);
 
-      const history = [];
       const msgsEl = panel.querySelector('#bace-ai-msgs');
-      const inpEl = panel.querySelector('#bace-ai-inp');
-      const sendBtn = panel.querySelector('#bace-ai-send');
+      const topicButtons = [...panel.querySelectorAll('[data-ai-topic]')];
 
       function syncVisibility() {
         const loggedIn = !!(typeof APP !== 'undefined' && APP.user && localStorage.getItem('bace_token'));
-        fab.style.display = loggedIn ? 'grid' : 'none';
-        if (!loggedIn) panel.hidden = true;
+        const adminPage = /admin/i.test(String(location.hash || ''));
+        const visible = loggedIn && !adminPage;
+        fab.style.display = visible ? 'grid' : 'none';
+        if (!visible) panel.hidden = true;
       }
       setInterval(syncVisibility, 1200);
+      window.addEventListener('hashchange', syncVisibility);
       syncVisibility();
-
-      function buildSafeAiContext() {
-        try {
-          const route = (typeof APP !== 'undefined' && APP.route) ? String(APP.route) : '';
-          if (route.includes('admin')) return { route: 'restricted' };
-          const ctx = { route };
-          if (typeof DB !== 'undefined' && Array.isArray(DB.batches)) {
-            ctx.permittedBatches = DB.batches.filter(b => b?.access?.view).map(b => ({ id: b.id, name: b.name, level: b.level }));
-          }
-          const m = /^#\/batch\/([^/?]+)/.exec(route);
-          if (m && typeof computePreachReportRange === 'function') {
-            const bid = decodeURIComponent(m[1]);
-            const rng = typeof preachBatchDateRange === 'function' ? preachBatchDateRange(bid) : null;
-            const rep = rng ? computePreachReportRange(bid, rng.from, rng.to) : null;
-            const state = typeof preachAttendance !== 'undefined' ? preachAttendance.get(bid) : null;
-            if (rep?.batch) {
-              ctx.activeBatch = {
-                id: bid,
-                period: rng,
-                held: rep.batch.held,
-                planned: rep.batch.planned,
-                attendanceRate: rep.batch.rate,
-                uniqueAttended: (rep.students || []).filter(s => (s.present || 0) > 0).length
-              };
-            }
-            if (state?.ready && Array.isArray(state.members)) {
-              const allRep = computePreachReportRange(bid, '2020-01-01', typeof istTodayIso === 'function' ? istTodayIso() : '2026-12-31');
-              const rateMap = new Map((allRep?.students || []).map(s => [s.id, s.rate]));
-              ctx.students = state.members.slice(0, 60).map(stu => {
-                const sad = typeof preachMemberSadhana === 'function' ? preachMemberSadhana(bid, stu) : {};
-                return {
-                  name: stu.name,
-                  attendancePct: rateMap.get(stu.id) ?? null,
-                  japaRounds: sad.rounds ?? null,
-                  readingBook: sad.readingBook || ''
-                };
-              });
-            }
-          }
-          if (typeof DB !== 'undefined' && Array.isArray(DB.followups)) {
-            ctx.followupCounts = {
-              pending: DB.followups.filter(f => f.status === 'Pending').length,
-              completed: DB.followups.filter(f => f.status === 'Completed').length
-            };
-          }
-          return ctx;
-        } catch {
-          return { route: 'unknown' };
-        }
-      }
 
       function appendMsg(text, who) {
         const div = document.createElement('div');
@@ -56071,47 +55996,36 @@ installGlobalInputClearButtons();
         return div;
       }
 
-      async function askAi(q) {
-        const text = String(q || '').trim();
-        if (!text) return;
+      async function askAi(button) {
         const token = localStorage.getItem('bace_token');
-        if (!token) return;
-        appendMsg(text, 'user');
-        inpEl.value = '';
-        sendBtn.disabled = true;
-        const thinking = appendMsg('Thinking…', 'bot');
+        if (!token || topicButtons.some(btn => btn.disabled)) return;
+        appendMsg(button.textContent, 'user');
+        topicButtons.forEach(btn => { btn.disabled = true; });
+        const thinking = appendMsg('Thinking.', 'bot');
         try {
           const res = await fetch('/api/ai/chat', {
             method: 'POST',
             headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: text, history, context: buildSafeAiContext() }),
+            body: JSON.stringify({ topic: button.dataset.aiTopic }),
             signal: AbortSignal.timeout(25000)
           });
           const out = await res.json().catch(() => ({}));
           if (!res.ok || !out.success) throw new Error(out.message || 'AI is currently unavailable.');
           thinking.textContent = out.reply;
-          history.push({ role: 'user', text }, { role: 'model', text: out.reply });
-          if (history.length > 10) history.splice(0, history.length - 10);
         } catch (err) {
           thinking.textContent = err.message || 'Could not reach BACE AI.';
         } finally {
-          sendBtn.disabled = false;
+          topicButtons.forEach(btn => { btn.disabled = false; });
           msgsEl.scrollTop = msgsEl.scrollHeight;
         }
       }
 
       fab.addEventListener('click', () => {
         panel.hidden = !panel.hidden;
-        if (!panel.hidden) inpEl.focus();
+        if (!panel.hidden) topicButtons[0]?.focus();
       });
       panel.querySelector('[data-ai-close]').addEventListener('click', () => { panel.hidden = true; });
-      panel.querySelectorAll('[data-ai-q]').forEach(btn => {
-        btn.addEventListener('click', () => void askAi(btn.dataset.aiQ));
-      });
-      panel.querySelector('#bace-ai-form').addEventListener('submit', e => {
-        e.preventDefault();
-        void askAi(inpEl.value);
-      });
+      topicButtons.forEach(btn => btn.addEventListener('click', () => void askAi(btn)));
     })();
 
   </script>
