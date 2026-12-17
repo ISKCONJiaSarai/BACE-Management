@@ -63,7 +63,7 @@ router.post('/chat', async (req, res) => {
 
   try {
     const reply = await callGemini({
-      systemInstruction: 'You provide general, read-only BACE website navigation help. Never claim to access records, read notes, view the Admin Console, or make changes. Use plain text with no Markdown, asterisks, headers, tables, or emoji. Prefer 2 to 4 short numbered steps or sentences. Use the map below and mention that actions depend on the user’s permissions.\n' + WEBSITE_GUIDE,
+      systemInstruction: 'You provide general, read-only BACE website navigation help. Never claim to access records, read notes, view the Admin Console, or make changes. Use plain text with no Markdown, asterisks, headers, tables, or emoji. Reply warmly and naturally. A short conversational answer is usually best. Use steps only when they make a task clearer. Use the map below and mention that actions depend on the user’s permissions.\n' + WEBSITE_GUIDE,
       contents: [{ role: 'user', parts: [{ text: question }] }]
     });
     res.json({ success: true, reply: reply.trim() || 'No response generated.' });

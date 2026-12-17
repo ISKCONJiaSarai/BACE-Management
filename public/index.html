@@ -56033,7 +56033,7 @@ installGlobalInputClearButtons();
         '<label data-ai-session-wrap hidden>Session<select data-ai-session></select></label>',
         '<small data-ai-picker-note></small><button type="submit">Open preview</button></form>',
         '<div class="bace-ai-controls"><button type="button" data-ai-voice aria-label="Voice command" title="Voice command">🎙</button>',
-        '<form class="bace-ai-form"><input type="text" aria-label="Type a command" placeholder="Type a command" maxlength="160" autocomplete="off"><button type="submit">Go</button></form></div>'
+        '<form class="bace-ai-form"><input type="text" aria-label="Ask about BACE" placeholder="Ask about BACE" maxlength="160" autocomplete="off"><button type="submit">Go</button></form></div>'
       ].join('');
       document.body.append(fab, panel);
       const msgs = panel.querySelector('.bace-ai-msgs');
@@ -56277,12 +56277,27 @@ installGlobalInputClearButtons();
         if (/\b(?:department|cleaning|deity|dt)\b.*\b(?:chart|photo)\b/.test(s)) return 'department-photo';
         if (/\b(?:export help|how .*export|how .*download)\b/.test(s)) return 'exports';
         if (/\b(?:combined|compare|multiple|multi-batch)\b/.test(s)&&/\b(?:batches|batch|reports?|pdfs?)\b/.test(s)) return 'combined-pdf';
+        if (/\b(?:batch|class)\b.*\bsummary\b|\bsummary\b.*\b(?:batch|class)\b/.test(s)) return 'summary';
+        if (/\bstudents?\b/.test(s)&&/\b(?:progress|pdf)\b/.test(s)) return 'student-pdf';
         if (/\b(?:reports?|summary|summari[sz]e|pdfs?|export|download)\b/.test(s)) return 'report-picker';
         if (/\battendance\b/.test(s)) return 'attendance';
         if (/\b(?:navigate|navigation|website|help|home|calendar|department|preaching)\b/.test(s)) return 'navigation';
         return null;
       }
 
+      function handleQuestion(text) {
+        if(!String(text||'').trim())return;
+        const s=String(text).toLowerCase().replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
+        let reply=null;
+        if(/^(hi+|hey+|hello+|hare krishna|namaste)( (there|bace|bace ai|prabhuji|ai))?$/.test(s))reply='Hare Krishna! How can I help with BACE today?';
+        else if(/^(how are you( doing)?|how s it going|what s up)$/.test(s))reply='I\u2019m here and ready to help. What are you working on in BACE?';
+        else if(/^(thank(s| you)( so much| very much)?|great thanks|that helps)$/.test(s))reply='You\u2019re welcome!';
+        if(reply){chooser.hidden=true;tell(reply);return;}
+        const action=parseCommand(text);
+        if(action)return void runAction(action);
+        chooser.hidden=true;
+        tell('I can help you find your way around BACE, check devotee stats, or pull up a report. What would you like to do?');
+      }
       async function runAction(action,chosen=null) {
         if (busy || panel.hidden || !APP.user) return;
         const token = localStorage.getItem('bace_token'), current = epoch;
@@ -56415,9 +56430,9 @@ installGlobalInputClearButtons();
           tell('Listening…');
           run.onresult = event => {
             if (listening !== run || current !== epoch) return;
-            const command = parseCommand(event.results?.[0]?.[0]?.transcript);
+            const words=event.results?.[0]?.[0]?.transcript;
             stopVoice();
-            void runAction(command);
+            handleQuestion(words);
           };
           run.onerror = event => {
             if (listening !== run) return;
@@ -56449,10 +56464,10 @@ installGlobalInputClearButtons();
       buttons.forEach(button => button.addEventListener('click', () => void runAction(button.dataset.aiAction)));
       form.addEventListener('submit', event => {
         event.preventDefault();
-        const action = parseCommand(input.value);
-        input.value = '';
+        const question=input.value;
+        input.value='';
         input.blur();
-        void runAction(action);
+        handleQuestion(question);
       });
       mic.addEventListener('click', () => void startVoice());
       setInterval(syncVisibility,1200);
