@@ -56062,6 +56062,7 @@ installGlobalInputClearButtons();
         '<button type="button" class="bace-ai-chip" data-ai-action="attendance">Attendance help</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="report-picker">Reports & summaries</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="exports">Export help</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="devotee-stats" hidden>Devotee stats</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary by date</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="combined-pdf" data-ai-batch-shortcut hidden>Compare batches · PDF</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling Report by session</button>',
@@ -56082,7 +56083,7 @@ installGlobalInputClearButtons();
       document.body.append(fab, panel);
       const msgs = panel.querySelector('.bace-ai-msgs');
       const mic = panel.querySelector('[data-ai-voice]');
-      const form = panel.querySelector('form');
+      const form = panel.querySelector('.bace-ai-form');
       const input = form.querySelector('input');
       const buttons = [...panel.querySelectorAll('[data-ai-action]')];
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -56246,7 +56247,8 @@ installGlobalInputClearButtons();
         }
         const canReport = !!reportBatch();
         buttons.forEach(b => {
-          if (b.dataset.aiAction==='combined-pdf') b.hidden=!allowedCombined();
+          if (b.dataset.aiAction==='devotee-stats') b.hidden=!can('directory');
+          else if (b.dataset.aiAction==='combined-pdf') b.hidden=!allowedCombined();
           else if (b.dataset.aiAction==='calling-photo') b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiAction==='department-photo') b.hidden=!departmentPhotoButton();
           else if (b.hasAttribute('data-ai-report')) b.hidden=!batchesAllowed().length;
@@ -56265,6 +56267,7 @@ installGlobalInputClearButtons();
         if (/^(?:(?:please|go|take|me|open|show|to|the) )*(?:preaching|batch hub)$/.test(s)) return 'open-preaching';
         if (/^(?:(?:please|go|take|me|open|show|to|the) )*(?:calendar)$/.test(s)) return 'open-calendar';
         if (/^(?:(?:please|go|take|me|open|show|to|the) )*(?:departments?|dept hub|department hub)$/.test(s)) return 'open-departments';
+        if (/\b(?:devotees?|directory)\b/.test(s) && /\b(?:stats|statistics|summary|overview|counts?|many|total)\b/.test(s)) return 'devotee-stats';
         if (/\b(?:calling (?:report|photo)|call report)\b/.test(s)) return 'calling-photo';
         if (/\b(?:department|cleaning|deity|dt)\b.*\b(?:chart|photo)\b/.test(s)) return 'department-photo';
         if (/\b(?:export help|how .*export|how .*download)\b/.test(s)) return 'exports';
@@ -56303,6 +56306,24 @@ installGlobalInputClearButtons();
         }
         busy = true;
         try {
+          if (action==='devotee-stats') {
+            chooser.hidden=true;
+            if(!can('directory'))return tell('Devotee stats are not available with your access.');
+            await syncDevoteesFromServer(devoteeSyncState==='error');
+            if(current!==epoch || localStorage.getItem('bace_token')!==token || !can('directory'))return;
+            if(directorySource?.token!==token || devoteeSyncState==='error' || devoteeSyncState==='sign-in')return tell(devoteeSyncState==='loading'?'Devotee stats are not ready yet. Try again in a moment.':'Could not load devotee stats. Try again.');
+            const rows=currentDirectoryRows().filter(d=>!isHiddenFromDirectory(d)&&canViewInDirectory(d));
+            const byLevel=new Map();
+            let assigned=0;
+            for(const d of rows){
+              const b=d.batch&&batch(d.batch);if(!b)continue;
+              assigned++;
+              const level=Number(b.level);
+              if(Number.isInteger(level)&&level>0)byLevel.set(level,(byLevel.get(level)||0)+1);
+            }
+            const breakdown=[...byLevel].sort(([a],[b])=>a-b).map(([level,count])=>'L'+level+': '+count).join('  |  ');
+            return tell('Devotees you can view: '+rows.length+'\nWith a batch: '+assigned+'\nWithout a batch: '+(rows.length-assigned)+(breakdown?'\nBy batch level: '+breakdown:''));
+          }
           if (help.has(action)) {
             tell('Thinking…');
             const res = await fetch('/api/ai/chat', {
