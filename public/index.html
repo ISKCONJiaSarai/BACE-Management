@@ -22635,14 +22635,21 @@
       const curRoles = [APP?.user?.role, ...(APP?.user?.roles || [])].filter(Boolean);
       const uDev = (typeof dv === 'function' && APP?.user?.devotee) ? dv(APP.user.devotee) : null;
       if (typeof devoteeRoles === 'function' && uDev) curRoles.push(...devoteeRoles(uDev));
-      const deptObj = (typeof DB !== 'undefined' && Array.isArray(DB.departments)) ? DB.departments.find(x => x.id === id) : null;
-      const isAssignedDeptHead = curRoles.includes('dept_head') && (
-        APP?.user?.dept === id ||
-        uDev?.dept === id ||
-        (uDev && deptObj && (deptObj.head === uDev.id || deptObj.incharge === uDev.id))
-      );
-      return curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'internal_manager'].includes(r)) ||
-        isAssignedDeptHead;
+      if (curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'internal_manager'].includes(r))) return true;
+      const depts = (typeof DB !== 'undefined' && Array.isArray(DB.departments)) ? DB.departments : [];
+      const deptObj = depts.find(x =>
+        String(x.id || '') === String(id) ||
+        String(x._id || '') === String(id) ||
+        String(x.customId || '') === String(id) ||
+        (id === 'dp8' && (x.module === 'cleaning' || /cleaning/i.test(x.name || ''))) ||
+        (id === 'dp3' && (x.module === 'deity' || /deity/i.test(x.name || '')))
+      ) || null;
+      const personIds = new Set([APP?.user?.devotee, uDev?.id, uDev?._id, uDev?.customId].filter(Boolean).map(String));
+      const deptIds = new Set([id, deptObj?.id, deptObj?._id, deptObj?.customId].filter(Boolean).map(String));
+      const isHeadOrIncharge = !!(deptObj && [deptObj.head, deptObj.incharge].some(x => personIds.has(String(x?._id || x || ''))));
+      const isAssignedDeptHead = curRoles.includes('dept_head') &&
+        [APP?.user?.dept, uDev?.dept].filter(Boolean).some(x => deptIds.has(String(x?._id || x || '')));
+      return isHeadOrIncharge || isAssignedDeptHead;
     };
     function approvedBaceSession(){
       return APP.user?.active !== false && APP.user?.approvalStatus === 'approved' && APP.user?.profileCompleted === true && !APP._editingPendingProfile && !!localStorage.getItem('bace_token');
