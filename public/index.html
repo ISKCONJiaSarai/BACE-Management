@@ -35861,7 +35861,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--ink)">
             Who did this service instead? (Replacement Devotee)
           </label>
-          <input type="text" id="missed-substitute-name" value="${esc(existingSub)}" placeholder="e.g. Aman Pr" autofocus style="width:100%;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--pri);border-radius:8px;font-size:14px;background:var(--surface)">
+          <div style="display:flex;align-items:center;gap:6px"><input type="text" id="missed-substitute-name" value="${esc(existingSub)}" placeholder="e.g. Aman Pr" autofocus style="flex:1;min-width:0;box-sizing:border-box;padding:9px 12px;border:1.5px solid var(--pri);border-radius:8px;font-size:14px;background:var(--surface)"><button type="button" class="btn sm" data-act="save-missed-nobody" style="flex:none;white-space:nowrap;padding:4px 8px;min-height:32px">No one</button></div>
           <div class="tiny" style="color:var(--ink-3);margin-top:5px">
             Enter the substitute devotee who stepped in to do the seva, or click below:
           </div>
@@ -35874,8 +35874,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           </div>
         </div>
       </div>
-      <div class="modal-f" style="display:flex;justify-content:space-between;gap:8px;padding:12px 16px;border-top:1px solid var(--line-2);background:var(--surface-2)">
-        <button class="btn" data-act="save-missed-nobody" style="color:var(--err);border-color:var(--line)">❌ No One Did It</button>
+      <div class="modal-f" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line-2);background:var(--surface-2)">
         <div style="display:flex;gap:8px">
           <button class="btn" data-act="close-scrim">Cancel</button>
           <button class="btn pri" data-act="save-missed-substitute">✅ Save Replacement</button>
@@ -36026,10 +36025,10 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           </div>
           <div id="today-who-wrap" style="display:${showWhoBox ? 'flex' : 'none'};flex-direction:column;gap:8px;padding-top:4px">
             ${isTwoDevService ? `
-              <input type="text" id="today-who-input" value="${esc(sub1)}" placeholder="Devotee 1" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+              <div style="display:flex;align-items:center;gap:6px"><input type="text" id="today-who-input" value="${esc(sub1)}" placeholder="Devotee 1" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)"><button type="button" class="btn sm" data-act="today-slot-no-one" style="flex:none;white-space:nowrap;padding:4px 8px;min-height:32px">No one</button></div>
               <input type="text" id="today-who-input-2" value="${esc(sub2)}" placeholder="Devotee 2" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
             ` : `
-              <input type="text" id="today-who-input" value="${esc(existingSub)}" placeholder="Devotee name" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+              <div style="display:flex;align-items:center;gap:6px"><input type="text" id="today-who-input" value="${esc(existingSub)}" placeholder="Devotee name" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)"><button type="button" class="btn sm" data-act="today-slot-no-one" style="flex:none;white-space:nowrap;padding:4px 8px;min-height:32px">No one</button></div>
             `}
             <button type="button" class="btn pri" data-act="today-slot-save-cross" style="width:100%;justify-content:center">Save</button>
           </div>
@@ -53319,13 +53318,14 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           break;
         }
         case 'save-missed-nobody': stop(); {
-          if (!APP.missedPromptData) break;
+          if (!APP.missedPromptData || !canEditRoster(APP.missedPromptData.deptKey)) break;
           const { deptKey, dateStr, sId, originalDev } = APP.missedPromptData;
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
           slot.devotees = originalDev;
           slot.status = 'missed';
+          slot.markedExplicitly = true;
           slot.isDailyOverride = true;
           saveStoredRoster(deptKey, roster);
           toast(`Marked ${originalDev} as missed ❌`, '⚠️');
@@ -53389,12 +53389,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           render();
           break;
         }
+        case 'today-slot-no-one':
         case 'today-slot-save-cross': stop(); {
           if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
           const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
           const whoEl1 = document.getElementById('today-who-input');
           const whoEl2 = document.getElementById('today-who-input-2');
-          const who = [whoEl1 ? whoEl1.value.trim() : '', whoEl2 ? whoEl2.value.trim() : ''].filter(Boolean).join(' & ');
+          const who = a === 'today-slot-no-one' ? '' : [whoEl1 ? whoEl1.value.trim() : '', whoEl2 ? whoEl2.value.trim() : ''].filter(Boolean).join(' & ');
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);

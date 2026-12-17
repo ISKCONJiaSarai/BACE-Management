@@ -30,7 +30,7 @@ const server=http.createServer((req,res)=>{
  let data=fs.readFileSync(file), rosterTest;
  if(f==='index.html'){
   const init='<script>window.AbortSignal.timeout=()=>new AbortController().signal;document.startViewTransition=undefined;localStorage.setItem("bace_token",new URLSearchParams(location.search).get("staff")||"guest");localStorage.setItem("bace_user",JSON.stringify({id:"test",email:"test@example.invalid",name:"Preview",role:"devotee",approvalStatus:"approved",profileCompleted:true}));</script>';
-  rosterTest='<script>window.rosterFixture={app:APP,renderDepartmentRosterPanel,generateRosterCanvas,generateWeeklyChartCanvas,viewAdmin,exportDevoteeReportPDF,buildDeityChartText,iso,dayOff};</script>';
+  rosterTest='<script>window.rosterFixture={app:APP,renderDepartmentRosterPanel,generateRosterCanvas,generateWeeklyChartCanvas,viewAdmin,openEditRosterSlotModal,openMissedSubstituteModal,exportDevoteeReportPDF,buildDeityChartText,iso,dayOff};</script>';
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'self' blob:");
   data=data.toString().replace(/\r\n/g,'\n').replace('</head>',init+'</head>').replace("&& location.port !== '5000'","&& false").replace("}catch{\n          if(token!==batchToken())return;\n          DB.batches=[];","}catch(err){window.localBatchError=String(err)+' '+err.stack;\n          if(token!==batchToken())return;\n          DB.batches=[];");
  }
@@ -79,6 +79,24 @@ async function run(){
    const pdf=body().querySelector('#bace-report-preview iframe').contentDocument.body.innerText;
    if(!pdf.includes('First Devotee & Second Devotee')||!pdf.includes('Done'))throw Error('Dressing assignments or completion missing from PDF preview');
    body().querySelector('[data-report-close]').click();
+   const cleaningId=C.services[0].id;
+   (roster.slots[today] ||= {})[cleaningId]={devotees:'Cleaning Fixture',status:'pending',isDailyOverride:true};
+   f.openEditRosterSlotModal('cleaning',today,cleaningId,'single-day');
+   const replacement=body().querySelector('#today-who-input');
+   if(!replacement?.nextElementSibling?.matches('button[data-act="today-slot-no-one"]'))throw Error('Small No one button missing beside the existing Cleaning input');
+   body().querySelector('#today-who-wrap').style.display='flex';
+   replacement.value='Unsaved replacement';
+   replacement.nextElementSibling.click();
+   if(roster.slots[today][cleaningId].status!=='missed'||roster.slots[today][cleaningId].devotees!=='Cleaning Fixture')throw Error('Cleaning No one did not save Missed');
+   const deity=f.app.deityRoster;
+   (deity.slots[today] ||= {}).d3={devotees:'Deity Fixture',status:'done',isDailyOverride:true};
+   f.openMissedSubstituteModal('deity',today,'d3');
+   const deityInput=body().querySelector('#missed-substitute-name');
+   if(!deityInput?.nextElementSibling?.matches('button[data-act="save-missed-nobody"]'))throw Error('Small No one button missing beside the existing Deity input');
+   deityInput.nextElementSibling.click();
+   if(deity.slots[today].d3.status!=='missed'||deity.slots[today].d3.devotees!=='Deity Fixture')throw Error('Deity No one did not save Missed');
+   if(body().querySelector('#bace-ai-panel').hidden)body().querySelector('.bace-ai-fab').click();
+   await wait(()=>!body().querySelector('#bace-ai-panel').hidden);
    const entry=body().querySelector('.bace-ai-form textarea');
    const put=t=>{entry.value=t;entry.dispatchEvent(new iframe.contentWindow.Event('input',{bubbles:true}));};
    const css=()=>iframe.contentWindow.getComputedStyle(entry);const size=()=>entry.offsetHeight;
