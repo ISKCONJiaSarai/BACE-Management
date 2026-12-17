@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-shortcut-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-bhoga-context-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -49066,6 +49066,11 @@ label {
       document.documentElement.setAttribute('data-theme', APP.theme);
 
       applyAccent(APP.route);
+      if(new URLSearchParams(location.search).get('baceCompanion')==='1'){
+        document.documentElement.classList.add('bace-ai-companion');
+        app.innerHTML='<main id="bace-companion-shell" aria-label="BACE AI"><p>Open the floating button to ask BACE AI.</p><button type="button" class="btn sm" data-act="logout">Sign out</button></main><div id="modal-host">'+modalHTML()+'</div>';
+        return;
+      }
       const body = programmeStatus() + routeView();
       const panelCollapsed = !APP.todayPanelOpen;
       const isPinned = !!APP.todayPinned;
@@ -56346,7 +56351,8 @@ installGlobalInputClearButtons();
         chooser.hidden=true;
       }
       let shortcutOpened=false;
-      const fromShortcut=new URLSearchParams(location.search).get('baceAi')==='1';
+      const shortcutParams=new URLSearchParams(location.search);
+      const fromShortcut=shortcutParams.get('baceAi')==='1'||shortcutParams.get('baceCompanion')==='1';
       function syncVisibility() {
         const token = localStorage.getItem('bace_token');
         const hash = String(location.hash || '');
@@ -56392,14 +56398,35 @@ installGlobalInputClearButtons();
         const m=/^(deity|diety|d[\s.-]*t|cleaning)(?:\s+(?:department|dept|roster))?$/.exec(q);
         return m?(m[1]==='cleaning'?'cleaning':'deity'):'';
       }
+      function preferredDutyDay(words){
+        const q=words.toLowerCase();
+        const hits=[...q.matchAll(new RegExp(dutyDayWords.source,'gi'))].filter(x=>!/\bnot\s*$/.test(q.slice(0,x.index)));
+        return hits.at(-1)?.[0]||'';
+      }
       function continueBaceQuestion(words,previous){
         const q=words.toLowerCase().trim();
         if(!previous)return words;
         const department=dutyDepartmentReply(words);
         const prior=previous.question||'';
+        const hasDutyContext=previous.kind==='duty'||(previous.kind==='clarify'&&/\b(?:who|whose|seva|duty|roster|bhoga)\b/i.test(prior));
+        const wanted=preferredDutyDay(words);
+        const dateCorrection=/\b(?:not|sorry|instead|mistake|meant)\b/i.test(words) && wanted &&
+          !/\b(?:calendar|class|report|event|attendance)\b/i.test(words);
+        if(hasDutyContext&&dateCorrection&&!/\b(?:bhoga|aarti|arati|worship|cleaning|deity|dt)\b/i.test(words)){
+          return prior.replace(new RegExp(dutyDayWords.source,'gi'),'').replace(/[?.!]+$/,'').trim()+' '+wanted;
+        }
+        if(previous.kind==='clarify'&&hasDutyContext&&
+          /\b(?:bhog(?:a|am)?|aarti|arati|worship|puja|cleaning|mopping|pot washing)\b/i.test(words)&&
+          !/^(?:why|how|where|who|what)\b/i.test(words)){
+          const confirmed=words.replace(/^(?:(?:i mean|i meant|it is|about|sorry)\b[,\s]*)+/i,'').replace(/[?.!]+$/,'');
+          const previousSlots=['morning','evening'].filter(slot=>new RegExp('\\b'+slot+'\\b','i').test(prior)).join(' and ');
+          const slots=/\b(?:morning|evening)\b/i.test(confirmed)?'':previousSlots;
+          const date=wanted||preferredDutyDay(prior);
+          return [confirmed,slots,wanted?'':date].filter(Boolean).join(' ');
+        }
         if(department&&(previous.kind==='duty'||(previous.kind==='clarify'&&
           (dutyDayWords.test(prior)||/\b(?:duty|seva|roster|department|who|whose)\b/i.test(prior))))){
-          const date=dutyDayWords.exec(prior)?.[0]||'today';
+          const date=preferredDutyDay(prior)||'today';
           // A department-only reply fills the missing department, not the date.
           const service=prior.replace(dutyDayWords,'').replace(/\b(?:show|check|which|who|whose|has|is|on|for|the|me|please|a|duty|seva|roster|department|dept|deity|diety|dt|cleaning)\b/gi,' ').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
           return 'Show '+department+' roster '+(service?service+' ':'')+date;
@@ -56436,7 +56463,10 @@ installGlobalInputClearButtons();
         if(previous?.kind==='records')return 'Do you want the count, or should I list the records?';
         if(previous?.kind==='report')return 'Did you mean the same batch or a different one? Tell me which batch and date range.';
         if(previous?.kind==='guide'&&/\b(?:it|that|this|there)\b/.test(q))return 'Which step didn’t make sense, or what do you see on your screen?';
-        if(/\b(?:who|whose|duty|seva)\b/.test(q))return 'Which service do you mean, and for what day?';
+        if(/\b(?:who|whose|duty|seva)\b/.test(q)){
+          const day=preferredDutyDay(words);
+          return day?'Which service should I check for '+day+'?':'Which service do you mean, and for what day?';
+        }
         if(/\b(?:notes?|comments?|responses?|follow[ -]?up)\b/.test(q))return 'Are these calling notes for a class? Which batch or session do you mean?';
         if(/\b(?:when|where|today|tomorrow|schedule)\b/.test(q))return 'Which class, event, or page are you asking about?';
         if(/\b(?:it|that|this|they|them)\b/.test(q))return 'What are you referring to here? A batch, a person, or something on the page?';
@@ -56527,6 +56557,7 @@ installGlobalInputClearButtons();
         const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(date+'T12:00:00Z').getUTCDay()];
         const norm=t=>String(t||'').toLowerCase().replace(/\b(?:arati|aarati|arti|aarti)\b/g,'aarti').replace(/\bbhog(?:a|am)?\b/g,'bhoga').replace(/[^a-z0-9]+/g,' ').trim();
         const q=norm(query.q);
+        const bothBhoga=/\bbhoga\b/.test(q)&&/\bmorning\b/.test(q)&&/\bevening\b/.test(q);
         const worship=key==='deity'&&/\b(?:worship|puja|pooja)\b/.test(q)&&!/\b(?:wake|rest|bhoga|aarti|cleaning)\b/.test(q);
         const services=Array.isArray(roster.services)&&roster.services.length?roster.services:(key==='deity'?DEFAULT_DEITY_SERVICES:DEFAULT_CLEANING_SERVICES);
         let selected=services.map(service=>{
@@ -56539,7 +56570,7 @@ installGlobalInputClearButtons();
         });
         const top=Math.max(0,...selected.map(x=>x.score));
         if(/\bbhoga\b/.test(q))selected=selected.filter(x=>/\bbhoga\b/.test(norm(x.service.name))&&(!/\b(?:morning|evening)\b/.test(q)||norm(x.service.name).split(' ').some(w=>/^(?:morning|evening)$/.test(w)&&q.split(' ').includes(w))));
-        if(top>0)selected=selected.filter(x=>x.score===top);
+        if(top>0){if(!bothBhoga)selected=selected.filter(x=>x.score===top);}
         else if(worship||/\b(?:bhoga|aarti|worship|wake up|mopping|dustbin)\b/.test(q))return [];
         return selected.map(({service})=>{
           const daily=roster.slots?.[date]?.[service.id],weekly=roster.weeklySlots?.[weekday]?.[service.id];

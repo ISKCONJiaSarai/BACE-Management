@@ -38,7 +38,7 @@ async function run(){
  async function wait(f){for(let i=0;i<60;i++){try{if(f())return;}catch{}await new Promise(r=>setTimeout(r,110));}throw Error('Missing '+String(f));}
  const log=()=>body().querySelector('[data-ai-history]').innerText;
  function ask(text){const form=body().querySelector('.bace-ai-form');form.querySelector('textarea').value=text;form.requestSubmit();}
- async function open(role,width){iframe.style.cssText='width:'+width+'px;height:740px';const next=iframe.src.includes('version=1')?'2':'1';iframe.src='/?staff='+role+'&version='+next+'#/calendar';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='grid'&&!body().querySelector('#appSplashScreen'));body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);}
+ async function open(role,width,companion=false){iframe.style.cssText='width:'+width+'px;height:740px';const next=iframe.src.includes('version=1')?'2':'1';iframe.src='/?staff='+role+'&version='+next+(companion?'&baceCompanion=1':'')+'#/calendar';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='grid'&&!body().querySelector('#appSplashScreen'));if(!companion)body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);}
  try{
    await open('admin',375);
    const entry=body().querySelector('.bace-ai-form textarea');
@@ -64,6 +64,9 @@ async function run(){
    ask('What about the thing?');await wait(()=>log().includes('Do you want the count'));
    const rect=body().querySelector('#bace-ai-panel').getBoundingClientRect();
    if(rect.left<0||rect.right>body().clientWidth+2)throw Error('Panel overflows desktop');
+   await open('admin',375,true);
+   if(!body().querySelector('#bace-companion-shell') || body().querySelector('.botnav'))throw Error('Companion mode shows website navigation');
+   ask('What is on my calendar today?');await wait(()=>log().includes('Today on your calendar'));
    out.textContent='BACE_PREACH_UI_PASS';
  }catch(e){out.textContent='BACE_PREACH_UI_FAIL '+String(e)+' '+body().innerText.slice(-460);}
 }

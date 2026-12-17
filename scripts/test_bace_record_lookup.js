@@ -19,6 +19,21 @@ c.mountBaceChart=(card,options)=>{chart=options;};
   a.deepEqual(Array.from(c.dutyRows(key,roster,'2026-12-17',query),x=>x.service),[label],q);
  }
  a.equal(c.dutyQuestion('How do I edit the cleaning roster?'),null);
+ vm.runInContext(part('      let conversation=null;','      function parseCommand')+'\nObject.assign(this,{continueBaceQuestion,askBaceClarification,dutyDate});',c);
+ const first='who is ring is tomorrow both evening and morning';
+ a.equal(c.askBaceClarification(first,null),'Which service should I check for tomorrow?');
+ const effective=c.continueBaceQuestion('I mean Bhoga offering',{kind:'clarify',question:first});
+ const corrected=c.continueBaceQuestion('tomorrow not today very keep on making mistake',{kind:'duty',question:effective});
+ const monday=c.continueBaceQuestion('sorry Monday not tomorrow',{kind:'duty',question:effective});
+ const ref=new Date('2026-12-17T08:00:00Z');
+ for(const phrase of [effective,corrected]){
+   const lookup=c.dutyQuestion(phrase);
+   a.equal(c.dutyDate(lookup,ref),'2026-12-18',phrase);
+   const rows=c.dutyRows('deity',{services:c.DEFAULT_DEITY_SERVICES},'2026-12-18',lookup);
+   a.deepEqual(Array.from(rows,x=>x.service),['Morning Bhoga offering','Evening Bhoga offering']);
+ }
+ a.equal(c.dutyDate(c.dutyQuestion(monday),ref),'2026-12-21');
+
  const q='show me the progress of devotees for this month morning program in small image graph';
  await c.answerMorningProgress(q);
  a.equal(reads,1);a.equal(chart.points.length,2);a.equal(chart.points[0].rate,70);a.match(outputs[0],/80% attendance/);
