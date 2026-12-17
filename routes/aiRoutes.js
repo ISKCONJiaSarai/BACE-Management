@@ -4,7 +4,7 @@ const { requireApproved } = require('../middleware/preachingAccess');
 const router = express.Router();
 router.use(...requireApproved);
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 async function callGemini({ systemInstruction, contents }) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -30,7 +30,8 @@ async function callGemini({ systemInstruction, contents }) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = data?.error?.message || `Gemini API error (${res.status})`;
+    console.warn('BACE Gemini request failed', { status: res.status, model: GEMINI_MODEL });
+    const msg = 'Gemini request failed.';
     const err = new Error(msg);
     err.status = res.status === 429 ? 429 : 502;
     throw err;
