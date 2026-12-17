@@ -41,6 +41,16 @@ async function run(){
  async function open(role,width){iframe.style.cssText='width:'+width+'px;height:740px';const next=iframe.src.includes('version=1')?'2':'1';iframe.src='/?staff='+role+'&version='+next+'#/calendar';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='grid'&&!body().querySelector('#appSplashScreen'));body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);}
  try{
    await open('admin',375);
+   const entry=body().querySelector('.bace-ai-form textarea');
+   const put=t=>{entry.value=t;entry.dispatchEvent(new iframe.contentWindow.Event('input',{bubbles:true}));};
+   const css=()=>iframe.contentWindow.getComputedStyle(entry);const size=()=>entry.offsetHeight;
+   if(size()!==36)throw Error('Composer height '+JSON.stringify([size(),entry.clientHeight,entry.scrollHeight,entry.value,entry.style.height,css().lineHeight,css().padding,css().minHeight,css().border]));
+   put('Hello');if(size()!==36)throw Error('Short text expanded the composer');
+   put('A long line for the composer to wrap on a narrow phone, followed by more words to make sure the remainder scrolls inside the box.');
+   if(size()!==56||entry.scrollHeight<=entry.clientHeight)throw Error('Long text did not expand and scroll');
+   const box=entry.getBoundingClientRect(),clear=body().querySelector('[data-ai-clear]');
+   if(box.right>clear.getBoundingClientRect().left)throw Error('Clear overlaps text');
+   clear.click();if(size()!==36||entry.value)throw Error('Clear did not restore one line');
    ask('What is on my calendar today?');await wait(()=>log().includes('Today on your calendar'));
    body().querySelector('[data-ai-close]').click();await wait(()=>body().querySelector('.bace-ai-fab').getAttribute('aria-expanded')==='false');
    body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);
