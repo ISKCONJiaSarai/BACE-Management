@@ -56133,6 +56133,7 @@ installGlobalInputClearButtons();
         '<div class="bace-ai-chips" role="group" aria-label="Assistant actions">',
         '<button type="button" class="bace-ai-chip" data-ai-action="report-picker" hidden>Reports & PDFs</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="devotee-stats" hidden>Devotee stats</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="department-photo" hidden>Share duty chart</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling report</button>',
         '</div>',
@@ -56245,8 +56246,8 @@ installGlobalInputClearButtons();
       }
       const allowedCombined=()=>can('preaching')&&scopedCombinedBatches().length>0;
       function chooseReport(action, preferredBatch) {
-        const items=[...reportTypes].filter(([k])=>k==='department-photo'?departmentsAllowed().length:k==='combined-pdf'?allowedCombined():batchesAllowed().length);
-        if(action==='report-picker'&&!batchesAllowed().length)action='department-photo';
+        const items=[...reportTypes].filter(([k])=>k==='department-photo'?(action==='report-picker'||action==='department-photo')&&departmentsAllowed().length:action!=='department-photo'&&(k==='combined-pdf'?allowedCombined():batchesAllowed().length));
+        if(action==='report-picker'&&!batchesAllowed().length)return tell('Your account can share charts, but it does not have batch report access.');
         if(!items.length)return tell('No reports are available with your access.');
         tell(action==='calling-notes'?'Which batch and session should I summarize?':'Which report do you need?');
         chooser.hidden=false;chooser.dataset.dateBatch='';
@@ -56435,11 +56436,11 @@ installGlobalInputClearButtons();
           if(!panelOpen())fab.click();
         }
         buttons.forEach(b => {
-          if (b.dataset.aiAction==='report-picker') b.hidden=!(batchesAllowed().length || departmentsAllowed().length);
+          if (b.dataset.aiAction==='report-picker') b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiAction==='devotee-stats') b.hidden=!can('directory');
           else if (b.dataset.aiAction==='combined-pdf') b.hidden=!allowedCombined();
           else if (b.dataset.aiAction==='calling-photo') b.hidden=!batchesAllowed().length;
-          else if (b.dataset.aiAction==='department-photo') b.hidden=!departmentPhotoButton();
+          else if (b.dataset.aiAction==='department-photo') b.hidden=!!batchesAllowed().length||!departmentsAllowed().length;
           else if (b.hasAttribute('data-ai-report')) b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiNav) b.hidden=!can(b.dataset.aiNav);
         });
@@ -56451,9 +56452,53 @@ installGlobalInputClearButtons();
         pendingRequest={question,previous:previous?.kind==='clarify'?previous.previous||null:previous||null};
         conversation={kind:'clarify',question,previous:pendingRequest.previous};
       }
-      const calendarPeriod=/\b(?:day after tomorrow|today|tomorrow|yesterday|this week|next seven days)\b/i;
-      const shortPeriod=/^(?:(?:and|what about|how about|for|on|the)\s+)*(?:day after tomorrow|today|tomorrow|yesterday|this week|next seven days|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})[?.!]*$/i;
-      const dutyDayWords=/\b(?:day after tomorrow|today|tomorrow|yesterday|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})\b/i;
+      // One IST parser for duties, events, classes, and their follow-ups.
+      const dayCount='(?:\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|thirty|a|an)';
+      const relativeAmount=dayCount+'\\s+(?:calendar\\s+)?(?:days?|weeks?)';
+      const weekdays=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+      const monthNames='january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec';
+      const wordDate='(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:'+monthNames+')|(?:'+monthNames+')\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:[ ,]+\\d{4})?';
+      const singleDay='(?:the\\s+)?day after tomorrow|today|tomorrow|yesterday|(?:next |this |last )?(?:'+weekdays.join('|')+')|\\d{4}-\\d{2}-\\d{2}|'+wordDate+'|(?:after|in)\\s+'+relativeAmount+'(?:\\s+from now)?|'+relativeAmount+'\\s+(?:from now|later|ago)';
+      const spanPeriod='(?:this|next|last)\\s+(?:week|month)|next\\s+'+relativeAmount;
+      const calendarPeriod=new RegExp('\\b(?:'+spanPeriod+'|'+singleDay+')\\b','i');
+      const dutyDayWords=calendarPeriod;
+      const shortPeriod=new RegExp('^(?:(?:and|what about|how about|for|on)\\s+)*(?:'+spanPeriod+'|'+singleDay+')[?.!]*$','i');
+      const dateWords=()=>new RegExp(calendarPeriod.source,'gi');
+      const validDate=value=>{const d=new Date(value+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===value;};
+      function baceDateRange(text,today=istTodayIso()){
+        const phrase=preferredDutyDay(text);
+        const base=new Date(today+'T12:00:00Z');
+        const at=offset=>new Date(+base+offset*86400000).toISOString().slice(0,10);
+        const single=(day,label='')=>validDate(day)?{from:day,to:day,label,phrase}:null;
+        if(!phrase)return null;
+        if(phrase==='today'||phrase==='tomorrow'||phrase==='yesterday'||phrase.endsWith('day after tomorrow'))return single(at(phrase==='today'?0:phrase==='tomorrow'?1:phrase==='yesterday'?-1:2),phrase);
+        if(/^\d{4}-\d{2}-\d{2}$/.test(phrase))return single(phrase);
+        const idx=weekdays.indexOf(phrase.split(' ').at(-1));
+        if(idx>=0){
+          const forward=(idx-base.getUTCDay()+7)%7;
+          const offset=phrase.startsWith('last ')?-((base.getUTCDay()-idx+7)%7||7):phrase.startsWith('next ')?forward||7:forward;
+          return single(at(offset));
+        }
+        const period=/^(this|next|last) (week|month)$/.exec(phrase);
+        if(period){
+          const shift=period[1]==='this'?0:period[1]==='next'?1:-1;
+          if(period[2]==='week'){const start=-(base.getUTCDay()+6)%7+shift*7;return {from:at(start),to:at(start+6),phrase};}
+          const year=base.getUTCFullYear(),month=base.getUTCMonth()+shift;
+          return {from:new Date(Date.UTC(year,month,1)).toISOString().slice(0,10),to:new Date(Date.UTC(year,month+1,0)).toISOString().slice(0,10),phrase};
+        }
+        const amount=new RegExp('('+dayCount+')\\s+(?:calendar\\s+)?(days?|weeks?)').exec(phrase);
+        if(amount){
+          const numbers={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fourteen:14,thirty:30,a:1,an:1};
+          const offset=(numbers[amount[1]]??Number(amount[1]))*(amount[2].startsWith('week')?7:1);
+          if(phrase.startsWith('next '))return offset>0?{from:today,to:at(offset-1),phrase}:null;
+          return single(at(phrase.endsWith('ago')?-offset:offset));
+        }
+        const name=phrase.match(new RegExp('\\b(?:'+monthNames+')\\b'))?.[0];
+        const num=phrase.match(/\d+/g)||[];
+        const mi=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(name?.slice(0,3));
+        if(mi<0||!num[0])return null;
+        return single((num[1]||today.slice(0,4))+'-'+String(mi+1).padStart(2,'0')+'-'+num[0].padStart(2,'0'));
+      }
       function dutyDepartmentReply(words){
         const q=words.toLowerCase().normalize('NFKC').replace(/[?.!,]+$/,'').trim()
           .replace(/^(?:and |what about |how about |it is |i mean |i meant |about |the )+/,'');
@@ -56461,8 +56506,8 @@ installGlobalInputClearButtons();
         return m?(m[1]==='cleaning'?'cleaning':'deity'):'';
       }
       function preferredDutyDay(words){
-        const q=words.toLowerCase();
-        const hits=[...q.matchAll(new RegExp(dutyDayWords.source,'gi'))].filter(x=>!/\bnot\s*$/.test(q.slice(0,x.index)));
+        const q=String(words||'').toLowerCase().replace(/\s+/g,' ');
+        const hits=[...q.matchAll(dateWords())].filter(x=>!/\bnot\s+(?:on\s+)?$/.test(q.slice(0,x.index)));
         return hits.at(-1)?.[0]||'';
       }
       function continueBaceQuestion(words,previous){
@@ -56474,7 +56519,7 @@ installGlobalInputClearButtons();
         const wanted=preferredDutyDay(words);
         const dateCorrection=/\b(?:not|sorry|instead|mistake|meant)\b/i.test(words) && wanted &&
           !/\b(?:calendar|class|report|event|attendance)\b/i.test(words);
-        if(hasDutyContext&&dateCorrection&&!/\b(?:bhoga|aarti|arati|worship|cleaning|deity|dt)\b/i.test(words)){
+        if((hasDutyContext||['calendar','named','dated-batch','morning-progress','records'].includes(previous.kind))&&dateCorrection&&!/\b(?:bhoga|aarti|arati|worship|cleaning|deity|dt)\b/i.test(words)){
           return prior.replace(new RegExp(dutyDayWords.source,'gi'),'').replace(/[?.!]+$/,'').trim()+' '+wanted;
         }
         if(previous.kind==='clarify'&&hasDutyContext&&
@@ -56494,10 +56539,11 @@ installGlobalInputClearButtons();
           return 'Show '+department+' roster '+(service?service+' ':'')+date;
         }
         if(shortPeriod.test(q)){
+          if(['dated-batch','morning-progress','records'].includes(previous.kind)&&prior&&wanted)return prior.replace(dateWords(),'').replace(/[?.!]+$/,'').trim()+' '+wanted;
           const period=q.replace(/^(?:(?:and|what about|how about|for|on|the)\s+)+/i,'').replace(/[?.!]+$/,'');
-          if(previous.kind==='calendar'&&calendarPeriod.test(period))return 'What is on my calendar '+period+'?';
+          if(previous.kind==='calendar')return (prior?prior.replace(dateWords(),'').replace(/[?.!]+$/,'').trim():'What is on my calendar')+' '+period+'?';
           if(previous.kind==='duty'||previous.kind==='clarify'){
-            const base=previous.question.replace(/\b(?:day after tomorrow|today|tomorrow|yesterday|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})\b/gi,'').replace(/[?.!]+$/,'').trim();
+            const base=previous.question.replace(dateWords(),'').replace(/[?.!]+$/,'').trim();
             return base+' '+period+'?';
           }
         }
@@ -56510,11 +56556,11 @@ installGlobalInputClearButtons();
         }
         if(previous.kind==='records'&&/^(?:(?:and|what about|how about|only|just)\s+)*(?:pending|approved|completed|overdue)(?: ones?)?[?.!]*$/i.test(q)){
           const status=q.match(/\b(?:pending|approved|completed|overdue)\b/i)[0];
-          return 'Show '+status+' '+(previous.recordKind==='followups'?'follow-ups':'saved reports');
+          return 'Show '+status+' '+(previous.recordKind==='followups'?'follow-ups':'saved reports')+(preferredDutyDay(prior)?' '+preferredDutyDay(prior):'');
         }
-        if(previous.kind==='named'&&shortPeriod.test(q))return previous.term+' '+q.replace(/^(?:(?:and|what about|how about|for|on|the)\s+)+/i,'');
+        if(previous.kind==='named'&&shortPeriod.test(q))return previous.term+' '+wanted;
         if(previous.kind==='clarify'){
-          if(/^(?:it is|i mean|i meant|about)\s+/i.test(q))return words.replace(/^(?:it is|i mean|i meant|about)\s+/i,'');
+          if(/^(?:it is|i mean|i meant|about)\s+/i.test(q))return [words.replace(/^(?:it is|i mean|i meant|about)\s+/i,''),wanted?'':preferredDutyDay(prior)].filter(Boolean).join(' ');
           if(/^(?:calendar|schedule)[?.!]*$/i.test(q)&&calendarPeriod.test(previous.question))return previous.question+' calendar';
           if(/^(?:deity|deity worship|cleaning)[?.!]*$/i.test(q)&&/\b(?:who|whose|duty|seva|tomorrow|today)\b/i.test(previous.question))return 'Who has '+q.replace(/[?.!]+$/,'')+' duty '+(previous.question.match(calendarPeriod)?.[0]||'today')+'?';
         }
@@ -56596,24 +56642,16 @@ installGlobalInputClearButtons();
         const hits=['deity','cleaning'].flatMap(key=>namesFor(key).filter(x=>plain(x.name).split(' ').length>1&&flat.includes(' '+plain(x.name)+' ')).map(x=>({key,length:plain(x.name).length})));
         const max=Math.max(0,...hits.map(x=>x.length));
         const exact=[...new Set(hits.filter(x=>x.length===max).map(x=>x.key))];
+        const hasRosterTerms=/\b(?:services?|seva|dut(?:y|ies)|roster|on duty)\b/.test(q);
+        if(!exact.length&&!named&&!cleaning&&!hasRosterTerms)return null;
         const keys=exact.length?exact:named&&cleaning?['deity','cleaning']:named?['deity']:cleaning?['cleaning']:currentDept?[currentDept]:[];
-        if(!keys.length&&!/\b(?:service|seva|duty|duties|roster)\b/.test(q))return null;
-        const dayLabels=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
-        const weekday=dayLabels.findIndex(d=>new RegExp('\\b'+d+'\\b').test(q));
-        const explicit=q.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
-        if(!keys.length&&!/\b(?:service|seva|duty|duties|roster)\b/.test(q))return null;
-        return {q,keys,weekday,explicit,offset:/\bday after tomorrow\b/.test(q)?2:/\btomorrow\b/.test(q)?1:/\byesterday\b/.test(q)?-1:0};
+        if(!keys.length&&!hasRosterTerms)return null;
+        return {q,keys};
       }
       function dutyDate(query,now=new Date()){
-        const day=new Date(now.getTime()+19800000).toISOString().slice(0,10);
-        if(query.explicit){
-          const d=new Date(query.explicit+'T00:00:00Z');
-          return Number.isFinite(+d)&&d.toISOString().slice(0,10)===query.explicit?query.explicit:null;
-        }
-        const base=new Date(day+'T12:00:00Z');
-        const delta=query.weekday>=0?((query.weekday-base.getUTCDay()+7)%7||(/\bnext\b/.test(query.q)?7:0)):query.offset;
-        base.setUTCDate(base.getUTCDate()+delta);
-        return base.toISOString().slice(0,10);
+        const today=new Date(now.getTime()+19800000).toISOString().slice(0,10);
+        const range=baceDateRange(query.q,today);
+        return range?(range.from===range.to?range.from:null):calendarPeriod.test(query.q)?null:today;
       }
       function dutyRows(key,roster,date,query){
         const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(date+'T12:00:00Z').getUTCDay()];
@@ -56661,7 +56699,7 @@ installGlobalInputClearButtons();
         const key=query.keys[0],department=dutyDepartment(key);
         if(!department)return tell(departmentSyncState!=='ready'?'Departments are still loading. Please try again.':'This department roster is not available to your account.');
         const day=dutyDate(query);
-        if(!day)return tell('That date is not valid.');
+        if(!day){const dates=baceDateRange(query.q);return tell(dates?'Which day in that period should I check the roster for?':'That date is not valid. Which date should I check?');}
         const token=localStorage.getItem('bace_token'),current=epoch;
         if(!APP.user||!token)return;
         const allowed=()=>current===epoch&&localStorage.getItem('bace_token')===token&&!!APP.user&&!!dutyDepartment(key);
@@ -56674,7 +56712,7 @@ installGlobalInputClearButtons();
           if(!data.roster)return tell('No roster has been saved for this department.');
           const rows=dutyRows(key,data.roster,day,query);
           if(!rows.length)return tell('I did not find that service in the '+department.name+' roster.');
-          if(rows.length===1){const row=rows[0];return tell(row.name==='Unassigned'?row.service+' is unassigned for '+fmtD(day)+(row.time?' ('+row.time+')':'')+'.':row.name+' has '+row.service+(row.time?' at '+row.time:'')+'.');}
+          if(rows.length===1){const row=rows[0];return tell(row.name==='Unassigned'?row.service+' is unassigned for '+fmtD(day)+(row.time?' ('+row.time+')':'')+'.':row.name+' has '+row.service+' on '+fmtD(day)+(row.time?' at '+row.time:'')+'.');}
           const card=showAnswer(department.name+' duties',fmtD(day));
           const list=aiElement('ul','bace-ai-guide-list');
           for(const row of rows)list.append(aiElement('li','',row.service+(row.time?' ('+row.time+')':'')+': '+row.name));
@@ -56683,22 +56721,24 @@ installGlobalInputClearButtons();
         finally{busy=false;}
       }
       async function showCalendarAgenda(question){
+        if(busy)return;
+        busy=true;
+        try {
         chooser.hidden=true;
         const token=batchToken(),current=epoch;
         const fresh=await loadSharedProgrammes(true);
         if(!token||token!==batchToken()||current!==epoch)return;
         if(!fresh)return tell('I could not check the latest calendar. Please try again.');
-        const offset=/\bday after tomorrow\b/.test(question)?2:/\btomorrow\b/.test(question)?1:/\byesterday\b/.test(question)?-1:0;
-        const week=/\b(?:this week|next seven days)\b/.test(question)&&!offset;
-        const [iy,im,day]=istTodayIso().split('-').map(Number);
-        const from=new Date(iy,im-1,day+offset,12);
-        if(week&&/\bthis week\b/.test(question))from.setDate(from.getDate()-(from.getDay()+6)%7);
-        const to=new Date(from);if(week)to.setDate(to.getDate()+6);
-        const a=iso(from),b=iso(to);
-        const rows=(DB.activities||[]).filter(e=>e.date>=a&&e.date<=b&&!['Cancelled','Canceled'].includes(e.status)&&
+        const dateRange=baceDateRange(question);
+        if(!dateRange)return tell('Which valid date or time period should I check?');
+        const {from:a,to:b,label}=dateRange;
+        const week=a!==b;
+        const kind=/\b(classes?|events?|meetings?|programmes?|programs?)\b/i.exec(question.replace(dateWords(),''))?.[1]?.toLowerCase();
+        const typeMatch=e=>!kind||({class:['class'],classes:['class'],event:['event','festival','camp'],events:['event','festival','camp'],meeting:['meeting'],meetings:['meeting'],program:['program','programme','class','event','festival','camp','outing'],programs:['program','programme','class','event','festival','camp','outing'],programme:['program','programme','class','event','festival','camp','outing'],programmes:['program','programme','class','event','festival','camp','outing']}[kind]||[]).includes(String(e.type||'').toLowerCase());
+        const rows=(DB.activities||[]).filter(e=>e.date>=a&&e.date<=b&&typeMatch(e)&&!e.schedule?.noClass&&!['Cancelled','Canceled'].includes(e.status)&&
           (!e.dept||can('management'))&&(!e.batch||batch(e.batch)?.access?.view)).sort((x,y)=>(x.date+(x.start||x.time||'')).localeCompare(y.date+(y.start||y.time||'')));
-        const card=showAnswer(week?'Your calendar for the week':offset===1?'Tomorrow on your calendar':offset===0?'Today on your calendar':'Your calendar for '+fmtD(a),week?fmtD(a)+' to '+fmtD(b):fmtD(a));
-        if(!rows.length)card.append(aiElement('p','',week?'I don’t see anything scheduled for that week.':offset===1?'I don’t see anything scheduled for tomorrow.':offset===0?'I don’t see anything scheduled for today.':'I don’t see anything scheduled for that day.'));
+        const card=showAnswer(kind?'Scheduled '+(kind.endsWith('s')?kind:kind==='class'?'classes':kind+'s'):week?'Your calendar':label==='tomorrow'?'Tomorrow on your calendar':label==='today'?'Today on your calendar':'Your calendar for '+fmtD(a),week?fmtD(a)+' to '+fmtD(b):fmtD(a));
+        if(!rows.length)card.append(aiElement('p','',week?'Nothing matching is scheduled for that period.':'Nothing matching is scheduled for '+fmtD(a)+'.'));
         else{
           const list=aiElement('ul','bace-ai-guide-list');
           for(const e of rows.slice(0,12))list.append(aiElement('li','',[week?fmtD(e.date):'',e.start||e.time,e.name||e.title||'Event'].filter(Boolean).join(' · ')));
@@ -56706,6 +56746,7 @@ installGlobalInputClearButtons();
         }
         if(rows.length>12)card.append(aiElement('p','',(rows.length-12)+' more in Calendar.'));
         answerButton(card,'Open Calendar',()=>{closePanel();go('#/calendar');});
+        }catch{tell('I could not check the latest calendar. Please try again.');}finally{busy=false;}
       }
       async function answerWebsiteQuestion(details){
         if(busy)return tell('One moment. I am still working on the previous request.');
@@ -56771,9 +56812,12 @@ installGlobalInputClearButtons();
           const [y,m]=today.split('-').map(Number);
           const prior=/\b(?:last|previous) month\b/i.test(question);
           const given=question.match(/\b\d{4}-(?:0[1-9]|1[0-2])\b/)?.[0];
+          const range=baceDateRange(question,today);
+          if(!range&&calendarPeriod.test(question))return tell('Which valid date or period should I use for Morning Program attendance?');
           const month=given||new Date(Date.UTC(y,m-(prior?2:1),1)).toISOString().slice(0,7);
-          const days=(parsed?.availableDates||[]).filter(d=>d.startsWith(month)&&d<=today).sort();
-          if(!days.length)return tell('I don’t see any saved Morning Program attendance for '+month+'. Which month should I check?');
+          const period=range?(range.from===range.to?fmtD(range.from):fmtD(range.from)+' to '+fmtD(range.to)):month;
+          const days=(parsed?.availableDates||[]).filter(d=>(range?d>=range.from&&d<=range.to:d.startsWith(month))&&d<=today).sort();
+          if(!days.length)return tell('I don’t see any saved Morning Program attendance for '+period+'. Which date or period should I check?');
           const dates=[...parsed.availableDates].sort();
           const totals=computePeriodMorningMetrics(parsed.byDateRows,dates,days[0],days.length,days);
           if(!totals.totalPossible)return tell('That month has sessions, but no attendance to chart yet.');
@@ -56782,9 +56826,9 @@ installGlobalInputClearButtons();
             return {date,rate:day.avgAttendancePct};
           });
           const detail=totals.avgAttendancePct+'% attendance across '+days.length+(days.length===1?' recorded session':' recorded sessions');
-          const card=showAnswer('Morning Program progress',month+' · '+detail);
+          const card=showAnswer('Morning Program progress',period+' · '+detail);
           const format=baceOutputFormat(question);
-          if(format==='image')mountBaceChart(card,{title:'Morning Program progress',period:month,detail,points});
+          if(format==='image')mountBaceChart(card,{title:'Morning Program progress',period,detail,points});
           else if(format==='csv'&&canDepartmentReport('morning'))answerButton(card,'Download CSV',()=>canDepartmentReport('morning')&&downloadCSV('morning-program-'+month+'.csv',[['Date','Attendance %'],...points.map(p=>[p.date,p.rate])]));
           else card.append(aiElement('p','','Attendance counts on-time and grace arrivals, using the same rules as the Morning Program report.'));
           answerButton(card,'Open Morning Program',()=>{closePanel();go('#/attendance');});
@@ -56794,7 +56838,7 @@ installGlobalInputClearButtons();
       const lookupText=s=>String(s||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
       function namedLookupTerm(question){
         return lookupText(question.replace(/\b\d{4}-\d{2}-\d{2}\b/g,' ')
-          .replace(/\b(?:day after tomorrow|next seven days|this week|today|tomorrow|yesterday)\b/gi,' ')
+          .replace(dateWords(),' ')
           .replace(/^(?:(?:please|show|find|check|tell|me|about|what|when|is|the|on)\b\s*)+/i,''));
       }
       function matchNamedRecords(term,rows){
@@ -56818,17 +56862,15 @@ installGlobalInputClearButtons();
           const [calendarOK,reportsOK]=await Promise.all([loadSharedProgrammes(true),reportQuery?loadSharedReports():Promise.resolve(false)]);
           if(current!==epoch||token!==batchToken())return;
           const rows=[];
-          const explicit=question.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
-          const dayOffset=/\bday after tomorrow\b/i.test(question)?2:/\btomorrow\b/i.test(question)?1:/\byesterday\b/i.test(question)?-1:0;
-          const hasDay=!!explicit||/\b(?:today|tomorrow|yesterday)\b/i.test(question);
-          const date=new Date(istTodayIso()+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+dayOffset);
-          const wanted=explicit||date.toISOString().slice(0,10);
+          const wanted=baceDateRange(question);
+          if(!wanted&&calendarPeriod.test(question))return tell('That date is not valid. Which date should I check?');
           if(calendarOK)for(const e of DB.activities||[]){
-            if(!e.date||/cancel(?:led|ed)/i.test(e.status||'')||e.schedule?.noClass||(hasDay&&e.date!==wanted)||(e.dept&&!can('management'))||(e.batch&&!batch(e.batch)?.access?.view))continue;
+            if(!e.date||/cancel(?:led|ed)/i.test(e.status||'')||e.schedule?.noClass||(wanted&&(e.date<wanted.from||e.date>wanted.to))||(e.dept&&!can('management'))||(e.batch&&!batch(e.batch)?.access?.view))continue;
             const title=e.name||e.title||e.topic;
             if(title)rows.push({kind:'calendar',labels:[e.name,e.title,e.topic,[title,e.type].filter(Boolean).join(' ')],title,date:e.date,summary:[fmtD(e.date),e.start||e.time,e.status].filter(Boolean).join(' · ')});
           }
           if(reportsOK)for(const r of DB.reports||[]){
+            if(wanted&&!(r.periodKey?.length===7?r.periodKey>=wanted.from.slice(0,7)&&r.periodKey<=wanted.to.slice(0,7):r.periodKey>=wanted.from&&r.periodKey<=wanted.to))continue;
             const owner=(r.dept&&dept(r.dept)?.name)||(r.batch&&batch(r.batch)?.name)||'';
             const title=[owner,r.kind].filter(Boolean).join(' · ')||'Report';
             rows.push({kind:'report',labels:[r.title,r.kind,title,[owner,'report'].join(' '),[owner,r.kind,r.periodKey].join(' ')],title,date:r.periodKey,summary:[r.periodKey,r.status].filter(Boolean).join(' · ')});
@@ -56870,7 +56912,11 @@ installGlobalInputClearButtons();
           if(current!==epoch||token!==batchToken())return;
           if(!ok)return tell('I couldn’t check the latest saved records. Try again in a moment.');
           const status=/\boverdue\b/.test(question)?'overdue':/\bpending\b/.test(question)?'pending':/\bapproved\b/.test(question)?'approved':/\bcompleted\b/.test(question)?'completed':'';
+          const range=baceDateRange(question);
+          if(!range&&calendarPeriod.test(question))return tell('Which valid date or period should I check?');
           const rows=(follow?DB.followups:DB.reports).filter(x=>{
+            const day=follow?x.due:x.periodKey;
+            if(range&&(!day|| (day.length===7 ? day<range.from.slice(0,7)||day>range.to.slice(0,7) : day<range.from||day>range.to)))return false;
             if(!status)return true;
             if(status==='overdue')return follow&&String(x.status).toLowerCase()==='pending'&&x.due&&x.due<istTodayIso();
             return String(x.status).toLowerCase()===status;
@@ -56930,17 +56976,14 @@ installGlobalInputClearButtons();
         const asksAttendance=/\b(?:attendance|turnout)\b/.test(q)&&/\b(?:what|how many|how was|show|check|give|summary)\b/.test(q);
         if(namedBatch&&asksAttendance&&!/\b(?:pdf|export|download|mark|how to)\b/.test(q))action='summary';
         if(namedBatch&&action==='summary'&&!/\b(?:how to|where)\b/.test(q)){
-          const [yy,mm]=istTodayIso().split('-').map(Number);
-          const lastMonth=/\blast month\b/.test(q);
-          const explicit=q.match(/\b\d{4}-(?:0[1-9]|1[0-2])\b/)?.[0];
-          if(lastMonth||explicit||/\bthis month\b/.test(q)){
-            const month=explicit||new Date(Date.UTC(yy,mm-(lastMonth?2:1),1)).toISOString().slice(0,7);
-            const [y,m]=month.split('-').map(Number);
-            const end=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
-            conversation={kind:'report'};
-            chooser.hidden=true;
-            return void runAction('summary',{bid:namedBatch.id,range:{from:month+'-01',to:end}});
+          const explicit=q.match(/\b\d{4}-(?:0[1-9]|1[0-2])\b(?!-)/)?.[0];
+          let range=baceDateRange(q);
+          if(!range&&calendarPeriod.test(q))return tell('Which valid date or period should I use for the batch summary?');
+          if(!range&&explicit){
+            const [year,month]=explicit.split('-').map(Number);
+            range={from:explicit+'-01',to:new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)};
           }
+          if(range){conversation={kind:'dated-batch',question:effective};chooser.hidden=true;return void runAction('summary',{bid:namedBatch.id,range});}
           conversation={kind:'report'};
           chooseReport('summary',namedBatch.id);return;
         }
@@ -56950,9 +56993,9 @@ installGlobalInputClearButtons();
         const duty=dutyQuestion(q,currentDept);
         if(duty){conversation={kind:'duty',question:effective};return void answerDuty(duty);}
         if(/\b(?:notes?|comments?|responses?)\b/.test(q)&&/\b(?:call(?:ing)?|session)\b/.test(q)&&/\b(?:summar\w*|show|read|give|view|what)\b/.test(q)){conversation={kind:'report'};return void runAction('calling-notes');}
-        if(calendarPeriod.test(q)&&/^(?:(?:what(?:\x27s|’s| is| are)?|on|my|happening|upcoming|scheduled|show|me|check|the)\s+)*(?:calendar|schedule|events?|meetings?|classes?|programmes?|programs?)\s*$/i.test(q.replace(calendarPeriod,' ').replace(/[?!]+$/,'').trim())){conversation={kind:'calendar'};return void showCalendarAgenda(q);}
+        if(calendarPeriod.test(q)&&/^(?:(?:what(?:\x27s|’s| is| are)?|which|on|my|happening|upcoming|scheduled|show|me|check|the|are|any|list|find|for|in)\s+)*(?:calendar|schedule|events?|meetings?|classes?|programmes?|programs?)(?:\s+(?:do i have|is on|is scheduled|are scheduled|on|for|in|happening))*\s*$/i.test(q.replace(dateWords(),' ').replace(/[?!]+$/,'').trim().replace(/\s+/g,' '))){conversation={kind:'calendar',question:effective};return void showCalendarAgenda(q);}
         const recordKind=sharedRecordQuestion(q);
-        if(recordKind){conversation={kind:'records',recordKind};return void answerSharedRecords(recordKind,q);}
+        if(recordKind){conversation={kind:'records',recordKind,question:effective};return void answerSharedRecords(recordKind,q);}
         const bareLookup=(!action||action==='navigation'||action==='report-picker')&&
           !/^(?:how|why|where|can i|do i|is there)\b/i.test(q)&&
           !/\b(?:pdf|export|download|print|edit|delete)\b/i.test(q)&&

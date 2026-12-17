@@ -3,6 +3,7 @@ const fs=require('fs'),path=require('path'),http=require('http'),os=require('os'
 const {test}=require('node:test'),a=require('node:assert/strict');
 const root=path.resolve('.');
 const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
+const plus=n=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const sessions=[{sessionId:'ms_demo',revision:1,date:day,marks:[{devotee:'person1',status:'Present'}]}];
 const b=(id,name,level,allowed,status='Active')=>({_id:'mongo_'+id,customId:id,name,level,status,...(allowed?{memberCount:1}:{}),day:'Thursday',access:{view:allowed,edit:allowed,report:allowed,configure:allowed,manage:allowed},revision:0});
 const members=[{id:'person1',name:'Example Student',membershipPeriods:[{from:day.slice(0,7)+'-01'}]},{id:'person2',name:'Untouched Student',membershipPeriods:[{from:day.slice(0,7)+'-01'}]}];
@@ -12,10 +13,12 @@ const server=http.createServer((req,res)=>{
    res.setHeader('Content-Type','application/json');
    const role=req.headers.authorization?.split(' ').at(-1), boss=role==='admin';
    const paths={
+    '/api/departments':{departments:[{_id:'deity_mongo',customId:'dp3',name:'Deity Department',module:'deity',status:'Active'}]},
+    '/api/rosters/deity':{roster:{services:[{id:'service',name:'Special Bhoga offering',time:'07:30'}],slots:{[plus(0)]:{service:{isDailyOverride:true,devotees:'Today Fixture'}},[plus(2)]:{service:{isDailyOverride:true,devotees:'Future Fixture'}}}}},
     '/api/devotees':{data:[]}, '/api/followups':{data:boss?[{id:'f1',subjectName:'Fixture follow-up',due:day,status:'Pending'}]:[]},
     '/api/auth/me':{user:{id:role,email:role+'@example.invalid',name:'Preview',role:boss?'admin':'devotee',approvalStatus:role==='pending'?'pending_approval':'approved',profileCompleted:true}},
     '/api/batches':{batches:[b('b1','Gita for Life',1,boss),b('b5','Arjun Sabha',2,boss),b('b7','Narad Sabha',3,false),b('b8','Gaurvani Sabha',4,false),...(boss?[b('b2','Sreshtha',1,true,'Inactive')]:[])],inactiveLevels:[1]},
-    '/api/programmes':{entries:boss?[{id:'ms_demo',revision:1,assignments:[],record:{kind:'activity',id:'ms_demo',batch:'b1',date:day,name:'Gita session',type:'Class',status:'Completed'}},{id:'ms_saved_existing',revision:1,assignments:[],record:{kind:'activity',id:'ms_saved_existing',batch:'mongo_b1',date:day.slice(0,7)+'-01',name:'Existing scheduled class',type:'Class',status:'Scheduled'}}]:[]},
+    '/api/programmes':{entries:boss?[{id:'ms_demo',revision:1,assignments:[],record:{kind:'activity',id:'ms_demo',batch:'b1',date:day,name:'Gita session',type:'Class',status:'Completed'}},{id:'ms_saved_existing',revision:1,assignments:[],record:{kind:'activity',id:'ms_saved_existing',batch:'mongo_b1',date:day.slice(0,7)+'-01',name:'Existing scheduled class',type:'Class',status:'Scheduled'}},{id:'ms_future',revision:1,assignments:[],record:{kind:'activity',id:'ms_future',batch:'b1',date:plus(2),name:'Future Session Fixture',type:'Class',status:'Scheduled'}},{id:'ms_future_meeting',revision:1,assignments:[],record:{kind:'activity',id:'ms_future_meeting',date:plus(2),name:'Future Meeting Fixture',type:'Meeting',status:'Scheduled'}}]:[]},
     '/api/attendance/preaching/b1':{members,sessions},'/api/attendance/preaching/b5':{members:[],sessions:[]}
    };
    return res.end(JSON.stringify({success:true,...paths[url.pathname]}));
@@ -55,6 +58,11 @@ async function run(){
    body().querySelector('[data-ai-close]').click();await wait(()=>body().querySelector('.bace-ai-fab').getAttribute('aria-expanded')==='false');
    body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);
    ask('And tomorrow?');await wait(()=>log().includes('Tomorrow on your calendar'));
+   ask('Which classes after 2 days?');await wait(()=>log().includes('Scheduled classes')&&log().includes('Future Session Fixture'));
+   if(log().includes('Future Meeting Fixture'))throw Error('Class query returned meetings');
+   ask('Future Session Fixture in two days');await wait(()=>log().match(/Future Session Fixture/g)?.length>=3);
+   ask('DT department services list after 2 days');await wait(()=>log().includes('Future Fixture has Special Bhoga offering'));
+   if(log().includes('Today Fixture'))throw Error('Relative duty query returned today');
    ask('Show follow-ups');await wait(()=>log().includes('Fixture follow-up'));
    ask('Only pending ones');await wait(()=>log().includes('1 pending saved follow-ups'));
    await open('guest',1100);
