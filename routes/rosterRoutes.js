@@ -2,6 +2,21 @@ const express = require('express');
 const router = express.Router();
 const { DepartmentRoster } = require('../models');
 
+const cleaning = require('../public/cleaning-roster');
+const cleaningServices = cleaning.services.map(s => ({...s}));
+
+function cleanRosterView(doc) {
+  if (!doc || doc.deptKey !== 'cleaning') return doc;
+  const raw = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  return {...raw, ...cleaning.normalize(raw)};
+}
+
+async function ensureCleaningServices(doc) {
+  if (doc && JSON.stringify(doc.services) !== JSON.stringify(cleaningServices)) {
+    await DepartmentRoster.updateOne({ _id: doc._id }, { $set: { services: cleaningServices } });
+  }
+}
+
 const VALID_DEPTS = new Set(['deity', 'cleaning']);
 
 function getDayKey(dateStr) {
@@ -14,9 +29,10 @@ function getDayKey(dateStr) {
 router.get('/', async (req, res) => {
   try {
     const rosters = await DepartmentRoster.find({ deptKey: { $in: ['deity', 'cleaning'] } });
+    await ensureCleaningServices(rosters.find(r => r.deptKey === 'cleaning'));
     res.json({
       success: true,
-      rosters
+      rosters: rosters.map(cleanRosterView)
     });
   } catch (err) {
     console.error('Error fetching rosters:', err);
@@ -33,9 +49,10 @@ router.get('/:deptKey', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid department key' });
     }
     const roster = await DepartmentRoster.findOne({ deptKey });
+    if (deptKey === 'cleaning') await ensureCleaningServices(roster);
     res.json({
       success: true,
-      roster: roster || null
+      roster: cleanRosterView(roster) || null
     });
   } catch (err) {
     console.error('Error fetching roster:', err);
@@ -59,6 +76,18 @@ async function upsertRosterHandler(req, res) {
     if (slots && typeof slots === 'object') updateData.slots = slots;
     if (Array.isArray(dressingSchedule)) updateData.dressingSchedule = dressingSchedule;
 
+    if (deptKey === 'cleaning') {
+      const canonical = cleaning.normalize(updateData);
+      updateData.services = canonical.services;
+      if (updateData.weeklySlots) updateData.weeklySlots = canonical.weeklySlots;
+      if (updateData.slots) {
+        const prior = await DepartmentRoster.findOne({ deptKey }).lean();
+        const combined = { ...(prior?.slots || {}) };
+        for (const [date, row] of Object.entries(canonical.slots)) combined[date] = { ...(combined[date] || {}), ...row };
+        updateData.slots = combined;
+      }
+    }
+
     const doc = await DepartmentRoster.findOneAndUpdate(
       { deptKey },
       { $set: updateData },
@@ -67,7 +96,7 @@ async function upsertRosterHandler(req, res) {
 
     res.json({
       success: true,
-      roster: doc
+      roster: cleanRosterView(doc)
     });
   } catch (err) {
     console.error('Error saving roster:', err);
@@ -86,7 +115,7 @@ router.patch('/:deptKey/weekly', async (req, res) => {
     if (!VALID_DEPTS.has(deptKey)) {
       return res.status(400).json({ success: false, message: 'Invalid department key' });
     }
-    const { dayKey, serviceId, devotees, time } = req.body || {};
+    const { dayKey, serviceId, devotees, time, western, indian } = req.body || {};
     if (!dayKey || !serviceId) {
       return res.status(400).json({ success: false, message: 'dayKey and serviceId are required' });
     }
@@ -96,6 +125,9 @@ router.patch('/:deptKey/weekly', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Roster not found' });
     }
 
+    if (deptKey === 'cleaning' && !(cleaning.days.includes(dayKey) && (cleaning.dailyIds.has(serviceId) || (dayKey === 'Sun' && serviceId === cleaning.sundayId)))) {
+      return res.status(400).json({ success: false, message: 'Invalid cleaning service for this day' });
+    }
     const weeklySlots = doc.weeklySlots || {};
     if (!weeklySlots[dayKey]) weeklySlots[dayKey] = {};
     const existing = weeklySlots[dayKey][serviceId] || {};
@@ -105,8 +137,13 @@ router.patch('/:deptKey/weekly', async (req, res) => {
       time: time !== undefined ? time : (existing.time || '')
     };
 
+    if (deptKey === 'cleaning') {
+      if (serviceId === cleaning.sundayId) weeklySlots.Sun[serviceId] = { western: typeof western === 'string' ? western.trim() : existing.western || '', indian: typeof indian === 'string' ? indian.trim() : existing.indian || '' };
+      else weeklySlots[dayKey][serviceId].time = cleaning.time;
+    }
     const slots = doc.slots || {};
-    Object.keys(slots).forEach(dateStr => {
+    if (deptKey === 'cleaning') cleaning.syncDaily({slots, weeklySlots}, dayKey, serviceId, new Date(Date.now() + 19800000).toISOString().slice(0,10));
+    else Object.keys(slots).forEach(dateStr => {
       if (getDayKey(dateStr) === dayKey && slots[dateStr] && slots[dateStr][serviceId] && !slots[dateStr][serviceId].isDailyOverride) {
         slots[dateStr][serviceId].devotees = weeklySlots[dayKey][serviceId].devotees;
         if (weeklySlots[dayKey][serviceId].time) {
@@ -121,7 +158,7 @@ router.patch('/:deptKey/weekly', async (req, res) => {
       { new: true }
     );
 
-    res.json({ success: true, roster: updated });
+    res.json({ success: true, roster: cleanRosterView(updated) });
   } catch (err) {
     console.error('Error updating weekly slot:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -146,6 +183,10 @@ router.patch('/:deptKey/daily', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Roster not found' });
     }
 
+    const toilet = deptKey === 'cleaning' ? cleaning.sundayById.get(serviceId) : null;
+    if (deptKey === 'cleaning' && (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !(cleaning.dailyIds.has(serviceId) || (toilet && cleaning.dayKey(dateStr) === 'Sun')))) {
+      return res.status(400).json({ success: false, message: 'Invalid daily cleaning service' });
+    }
     const slots = doc.slots || {};
     if (!slots[dateStr]) slots[dateStr] = {};
     const existing = slots[dateStr][serviceId] || {};
@@ -157,13 +198,14 @@ router.patch('/:deptKey/daily', async (req, res) => {
       isDailyOverride: isDailyOverride !== undefined ? Boolean(isDailyOverride) : true
     };
 
+    if (deptKey === 'cleaning') slots[dateStr][serviceId].time = toilet ? '' : cleaning.time;
     const updated = await DepartmentRoster.findOneAndUpdate(
       { deptKey },
       { $set: { slots } },
       { new: true }
     );
 
-    res.json({ success: true, roster: updated });
+    res.json({ success: true, roster: cleanRosterView(updated) });
   } catch (err) {
     console.error('Error updating daily slot:', err);
     res.status(500).json({ success: false, error: err.message });

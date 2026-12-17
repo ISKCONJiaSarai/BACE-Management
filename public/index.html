@@ -17,6 +17,7 @@
   <meta name="description"
     content="ISKCON BACE Jia Sarai — Community Operating System for management and preaching.">
   <title>ISKCON BACE — Jia Sarai · Community Operating System</title>
+  <script src="/cleaning-roster.js?v=1"></script>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
@@ -23361,7 +23362,8 @@
           Object.entries(sMap).forEach(([sId, slot]) => {
             const rawDevs = (slot.devotees || '').trim();
             if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
-            const sObj = (APP.cleaningRoster.services || []).find(x => x.id === sId) || { name: 'Cleaning Task', time: slot.time || '04:30 AM' };
+            const sObj = datedRosterServices(APP.cleaningRoster,[dateStr]).find(x => x.id === sId);
+            if (!sObj || !BaceCleaningRoster.isRecorded(slot)) return;
 
             if (rawDevs.includes('❌')) {
               const parts = rawDevs.split('❌');
@@ -28956,7 +28958,8 @@
           let rosterDevs = new Set();
           if (APP.deityRoster?.slots) {
             Object.values(APP.deityRoster.slots).forEach(daySlots => {
-              Object.values(daySlots).forEach(slot => {
+              Object.entries(daySlots).forEach(([id, slot]) => {
+                if (!(BaceCleaningRoster.dailyIds.has(id) || BaceCleaningRoster.sundayById.has(id)) || !BaceCleaningRoster.isRecorded(slot)) return;
                 const raw = slot.devotees || '';
                 raw.replace(/❌/g, '&').split(/[&,]/).forEach(n => {
                   const tr = n.trim();
@@ -29044,7 +29047,8 @@
           let cDevs = new Set();
           if (APP.cleaningRoster?.slots) {
             Object.values(APP.cleaningRoster.slots).forEach(daySlots => {
-              Object.values(daySlots).forEach(slot => {
+              Object.entries(daySlots).forEach(([id, slot]) => {
+                if (!BaceCleaningRoster.dailyIds.has(id) || !BaceCleaningRoster.isRecorded(slot)) return;
                 const raw = slot.devotees || '';
                 raw.replace(/❌/g, '&').split(/[&,]/).forEach(n => {
                   const tr = n.trim();
@@ -29054,7 +29058,7 @@
             });
           }
           const withProof = (DB.proofs?.length) || deptActs(d.id).filter(a => a.proof).length;
-          const cleaners = deptMembers(d.id).length || cDevs.size || 10;
+          const cleaners = cDevs.size;
           return [
             { val: cleanLastWk + '%', lbl: 'Last Wk Avg', col: cleanLastWk >= 75 ? 'var(--green)' : 'var(--amber)' },
             { val: withProof + ' Proofs', lbl: 'Photos Uploaded', col: withProof > 0 ? 'var(--teal)' : 'var(--ink)' },
@@ -32682,16 +32686,7 @@ label {
       { id: 'd8', name: 'Deity Rest', time: '08:45 PM', sort: 8 }
     ];
 
-    const DEFAULT_CLEANING_SERVICES = [
-      { id: 'c1', name: 'Temple Hall Mopping & Dusting', time: '04:30 AM', sort: 1 },
-      { id: 'c2', name: 'Altar & Deity Area Floor Cleaning', time: '05:30 AM', sort: 2 },
-      { id: 'c3', name: 'Prasadam Hall & Dining Cleaning', time: '08:00 AM', sort: 3 },
-      { id: 'c4', name: 'Kitchen Floor & Slab Cleaning', time: '09:30 AM', sort: 4 },
-      { id: 'c5', name: 'Utensils & Pot Washing (Maha Marjan)', time: '02:00 PM', sort: 5 },
-      { id: 'c6', name: 'Washrooms & Sanitation Cleaning', time: '04:00 PM', sort: 6 },
-      { id: 'c7', name: 'BACE Entrance & Shoe Rack Area', time: '06:00 PM', sort: 7 },
-      { id: 'c8', name: 'Dustbin Clearance & Waste Disposal', time: '09:00 PM', sort: 8 }
-    ];
+    const DEFAULT_CLEANING_SERVICES = BaceCleaningRoster.services;
 
     function getStoredRoster(key, defaultServices, defaultToday, defaultTomorrow) {
       try {
@@ -32699,6 +32694,7 @@ label {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.services && parsed.services.length) {
+            if (key === 'cleaning') return BaceCleaningRoster.normalize(parsed);
             // Automatically sync updated names, times and subcategory metadata from temple schedule
             defaultServices.forEach(defS => {
               let s = parsed.services.find(x => x.id === defS.id);
@@ -32812,12 +32808,12 @@ label {
             dressingSchedule:Array.isArray(remote?.dressingSchedule)?remote.dressingSchedule:[]
           };
           if(key==='deity')APP.deityRoster=snapshot;
-          else APP.cleaningRoster=snapshot;
+          else APP.cleaningRoster=BaceCleaningRoster.normalize(snapshot);
           initDepartmentRosters();
-          saveStoredRoster(key,snapshot,true); // A read never uploads device-local roster data.
+          saveStoredRoster(key,key==='cleaning'?APP.cleaningRoster:snapshot,true); // A read never uploads device-local roster data.
         });
 
-        if (before!==JSON.stringify([APP.deityRoster,APP.cleaningRoster]) && /^#\/(mgmt|dept|depts)\b/.test(APP.route||''))queueBaceDataRender();
+        if (before!==JSON.stringify([APP.deityRoster,APP.cleaningRoster]) && /^#\/(mgmt|dept|depts|admin)\b/.test(APP.route||''))queueBaceDataRender();
       } catch (err) {
         console.warn('Notice: /api/rosters offline or unreachable:', err.message);
       }
@@ -32884,29 +32880,41 @@ label {
         }
       }
       if (!APP.cleaningRoster) {
-        APP.cleaningRoster = getStoredRoster('cleaning', DEFAULT_CLEANING_SERVICES, {
-          c1: { devotees: 'Ankit Pr & Rahul Pr', time: '04:30 AM', status: 'done', isDailyOverride: true },
-          c2: { devotees: 'Sai Sriram Pr', time: '05:30 AM', status: 'done', isDailyOverride: true },
-          c3: { devotees: 'Mayank Pr', time: '08:00 AM', status: 'done', isDailyOverride: true },
-          c4: { devotees: 'Dhirendra Pr', time: '09:30 AM', status: 'done', isDailyOverride: true },
-          c5: { devotees: 'Keshav Pr & Sumit Pr', time: '02:00 PM', status: 'done', isDailyOverride: true },
-          c6: { devotees: 'Suraj Pr ❌ Aman Pr', time: '04:00 PM', status: 'done', isDailyOverride: true },
-          c7: { devotees: 'Neetesh', time: '06:00 PM', status: 'done', isDailyOverride: true },
-          c8: { devotees: 'Himanshu Pr', time: '09:00 PM', status: 'done', isDailyOverride: true }
-        }, {
-          c1: { devotees: 'Suraj Pr & Suresh Pr', time: '04:30 AM', status: 'pending', isDailyOverride: true },
-          c2: { devotees: 'Dhirendra Pr', time: '05:30 AM', status: 'pending', isDailyOverride: true },
-          c3: { devotees: 'Sameer Pr', time: '08:00 AM', status: 'pending', isDailyOverride: true },
-          c4: { devotees: 'Sumit Pr', time: '09:30 AM', status: 'pending', isDailyOverride: true },
-          c5: { devotees: 'Rahul Pr & Ankit Pr', time: '02:00 PM', status: 'pending', isDailyOverride: true },
-          c6: { devotees: 'Neetesh', time: '04:00 PM', status: 'pending', isDailyOverride: true },
-          c7: { devotees: 'Rajesh Roy Pr', time: '06:00 PM', status: 'pending', isDailyOverride: true },
-          c8: { devotees: 'Mayank Pr', time: '09:00 PM', status: 'pending', isDailyOverride: true }
-        });
+        APP.cleaningRoster = getStoredRoster('cleaning', DEFAULT_CLEANING_SERVICES);
       }
     }
 
+    function datedRosterServices(roster, dates) {
+      const regular = roster.services || [];
+      if (roster === APP.cleaningRoster) {
+        return dates.some(d => BaceCleaningRoster.dayKey(d) === 'Sun')
+          ? [...regular, ...BaceCleaningRoster.sundayDaily] : regular;
+      }
+      const rows = (roster.dressingSchedule || []).filter(s => dates.includes(s.date));
+      return [...regular, ...rows.map(s => ({id:'dress:'+s.id, name:'Deity Dressing', time:'', date:s.date}))];
+    }
+    function getDailyExtraSlot(roster, date, id) {
+      if (roster === APP.cleaningRoster && BaceCleaningRoster.sundayById.has(id)) {
+        return BaceCleaningRoster.dailySlot(roster, date, id, iso(TODAY));
+      }
+      if (roster === APP.deityRoster && id.startsWith('dress:')) {
+        const item = (roster.dressingSchedule || []).find(s => 'dress:'+s.id === id && s.date === date);
+        if (!item) return null;
+        const recorded = roster.slots?.[date]?.[id];
+        return recorded || { time:'', devotees:item.devotees || '', status:item.status || 'pending' };
+      }
+      return null;
+    }
+    function isDatedExtra(id) {
+      return id.startsWith('dress:') || BaceCleaningRoster.sundayById.has(id);
+    }
     function getRosterSlot(roster, dateStr, sId) {
+      if (isDatedExtra(sId)) return getDailyExtraSlot(roster, dateStr, sId) || {devotees:'',time:'',status:'not-scheduled'};
+      if (roster === APP.cleaningRoster && BaceCleaningRoster.dailyIds.has(sId)) {
+        const slot = BaceCleaningRoster.dailySlot(roster, dateStr, sId, iso(TODAY));
+        (roster.slots[dateStr] ||= {})[sId] = slot;
+        return slot;
+      }
       if (!roster.slots) roster.slots = {};
       if (!roster.slots[dateStr]) roster.slots[dateStr] = {};
       const dayK = getDayKey(dateStr);
@@ -34635,10 +34643,9 @@ label {
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const deptIcon = isDeity ? '🛕' : '🧹';
-      const services = roster.services;
-
       const todayStr = iso(TODAY);
       const tomorrowStr = iso(dayOff(1));
+      const services = datedRosterServices(roster, [todayStr, tomorrowStr]);
 
       // ── Modern High-DPI Dimensions (Light Mode, Mobile-Readable, Symmetrical) ──
       const pad = 20;
@@ -34863,7 +34870,11 @@ label {
           }
         };
 
-        if (isSub) {
+        if (todaySlot.status === 'not-scheduled') {
+          drawPillWrapped('Not scheduled', tPillX, tPillY, tPillW, tPillH, 19);
+        } else if (isDatedExtra(s.id)) {
+          drawPillWrapped((hasDev ? tDevs : 'Unassigned') + ' · ' + (isDone ? 'Done' : isMissed ? 'Missed' : 'Pending'), tPillX, tPillY, tPillW, tPillH, 18);
+        } else if (isSub) {
           drawPillWrapped(hasDev ? tDevs.replace(/❌/g, '&') : 'Unassigned', tPillX, tPillY, tPillW, tPillH, 22);
         } else if (tDevs.includes('❌')) {
           const parts = tDevs.split('❌');
@@ -34912,7 +34923,7 @@ label {
           ctx.fillText(parts[0].trim() + ' &', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) - 14, tmPillW - 18);
           ctx.fillText(parts[1].trim(), tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) + 15, tmPillW - 18);
         } else {
-          drawPillWrapped(tmHasDev ? tmDevs : 'Unassigned', tmPillX, tmPillY, tmPillW, tmPillH, 22);
+          drawPillWrapped(tmHasDev ? tmDevs : tomorrowSlot.status === 'not-scheduled' ? 'Not scheduled' : 'Unassigned', tmPillX, tmPillY, tmPillW, tmPillH, 22);
         }
       });
 
@@ -34948,7 +34959,7 @@ label {
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
       const deptIcon = isDeity ? '🛕' : '🧹';
-      const services = roster.services;
+      const services = isDeity ? roster.services : [...roster.services, BaceCleaningRoster.sunday];
 
       const todayStr = iso(TODAY);
       const days = getWeekDays(TODAY).map(iso); // Monday to Sunday
@@ -34996,6 +35007,13 @@ label {
         let maxLines = 1;
         const cells = days.map(d => {
           const dayK = getDayKey(d);
+          if (s.weeklyOnly) {
+            const lines = dayK === 'Sun' ? BaceCleaningRoster.sundayLines(roster) : ['—'];
+            mCtx.font = 'bold 13px "Inter", sans-serif';
+            const fitted = lines.flatMap(line => wrapCanvasLines(mCtx, line, colDayW - 22, 2));
+            maxLines = Math.max(maxLines, fitted.length);
+            return { lay: { lines: fitted, sz: 13 }, hasDev: dayK === 'Sun' };
+          }
           const sl = getWeeklyMasterSlot(roster, dayK, s.id);
           const devs = (sl.devotees || '—').trim();
           const hasDev = devs && devs !== '—' && devs !== 'Unassigned';
@@ -35303,7 +35321,7 @@ label {
 
       // Build WhatsApp report text
       let msg = `*Hare Krishna! 🙏*\n*ISKCON Jia Sarai — ${deptTitle} Services*\n📅 Date: ${fmtD(iso(TODAY))}\n\n*TODAY'S SERVICES REPORT:*\n`;
-      roster.services.forEach(s => {
+      datedRosterServices(roster, [iso(TODAY)]).forEach(s => {
         const sl = getRosterSlot(roster, iso(TODAY), s.id);
         const st = sl.status === 'done' ? '✅' : (sl.status === 'missed' ? '❌' : '⏳');
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
@@ -35314,7 +35332,7 @@ label {
         }
       });
       msg += `\n*TOMORROW'S SERVICES SCHEDULE:*\n`;
-      roster.services.forEach(s => {
+      datedRosterServices(roster, [iso(dayOff(1))]).forEach(s => {
         const sl = getRosterSlot(roster, iso(dayOff(1)), s.id);
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
         if (isSub) {
@@ -35652,6 +35670,7 @@ label {
     </div>
   </div>
 
+${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=repDays.flatMap(date=>datedRosterServices(roster,[date]).filter(s=>isDatedExtra(s.id)).map(s=>({date,s,slot:getRosterSlot(roster,date,s.id)}))); return rows.length ? `<div class="section-title">Scheduled Special Services</div><div class="table-box"><table><thead><tr><th>Date</th><th>Service</th><th>Devotees</th><th>Status</th></tr></thead><tbody>${rows.map(({date,s,slot})=>`<tr><td>${fmtD(date)}</td><td>${esc(s.name)}</td><td>${esc(slot.devotees||'Unassigned')}</td><td>${slot.status==='done'?'Done':slot.status==='missed'?'Missed':'Pending'}</td></tr>`).join('')}</tbody></table></div>` : '';})()}
   <div class="section-title">📋 Individual Devotee Seva Register (${stats.length} Devotees)</div>
   <div class="table-box">
     <table>
@@ -35746,7 +35765,7 @@ label {
       (DB.devotees || []).forEach(d => ensureDev(d.name, d));
 
       dayList.forEach(dateStr => {
-        roster.services.forEach(service => {
+        datedRosterServices(roster, [dateStr]).forEach(service => {
           if (isDeity && isDeitySingingService('deity', service)) return;
           const slot = getRosterSlot(roster, dateStr, service.id);
           const rawDevs = (slot.devotees || '').trim();
@@ -35805,7 +35824,7 @@ label {
       const isDeity = deptKey === 'deity';
       const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
-      const service = roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
+      const service = !isDeity && sId === BaceCleaningRoster.sundayId ? BaceCleaningRoster.sunday : roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
       const slot = getRosterSlot(roster, dateStr, sId);
 
       let origDev = slot.devotees || '';
@@ -35917,15 +35936,16 @@ label {
       const isDeity = deptKey === 'deity';
       const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
-      const service = roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
+      const service = !isDeity && sId === BaceCleaningRoster.sundayId ? BaceCleaningRoster.sunday : roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
 
       const currentView = source || (APP.rosterViewMode && APP.rosterViewMode[deptKey]) || 'photo';
       const isWeeklyChart = currentView === 'weekly';
       const isToday = dateStr === iso(TODAY);
       const isTomorrow = dateStr === iso(dayOff(1));
-      if (!isWeeklyChart && !isToday && !isTomorrow) return;
+      if ((isDatedExtra(sId) && sId !== BaceCleaningRoster.sundayId) || (!isWeeklyChart && !isToday && !isTomorrow)) return;
       const dayK = getDayKey(dateStr);
 
+      if (service.weeklyOnly && (!isWeeklyChart || dayK !== 'Sun')) return;
       let slot;
       if (isWeeklyChart) {
         slot = getWeeklyMasterSlot(roster, dayK, sId);
@@ -35952,7 +35972,7 @@ label {
         status: slot.status || (isToday && !isWeeklyChart ? (existingSub ? 'missed' : 'done') : 'pending')
       };
 
-      const isTwoDevService = sId === 'd1' || (service.name || '').toLowerCase().includes('temple hall cleaning');
+      const isTwoDevService = service.weeklyOnly || sId === 'd1' || (service.name || '').toLowerCase().includes('temple hall cleaning');
       const splitTwo = str => {
         const parts = (str || '').split(/\s*[&,]\s*/).map(x => x.trim()).filter(Boolean);
         return [parts[0] || '', parts.slice(1).join(' & ') || ''];
@@ -36054,7 +36074,8 @@ label {
 
       // WEEKLY CHART: Simple type-box popup with DB suggestions only when typing
       if (isWeeklyChart) {
-        const [wDev1, wDev2] = splitTwo(origDev);
+        const toilets = service.weeklyOnly ? BaceCleaningRoster.sundayAssignments(roster) : null;
+        const [wDev1, wDev2] = toilets ? [toilets.western, toilets.indian] : splitTwo(origDev);
         const modalHtml = `
       <div class="modal" data-stop="1" style="max-width:420px;width:94%">
         <div class="modal-h">
@@ -36066,9 +36087,9 @@ label {
         </div>
         <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
           ${isTwoDevService ? `
-            <input type="text" id="weekly-dev-input" value="${esc(wDev1)}" placeholder="Devotee 1" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-1','weekly-dev-input')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            <input type="text" id="weekly-dev-input" value="${esc(wDev1)}" aria-label="${toilets ? 'Western toilet' : 'Devotee 1'}" placeholder="${toilets ? 'Western toilet' : 'Devotee 1'}" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-1','weekly-dev-input')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
             <div id="weekly-dev-suggest-1" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
-            <input type="text" id="weekly-dev-input-2" value="${esc(wDev2)}" placeholder="Devotee 2" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-2','weekly-dev-input-2')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
+            <input type="text" id="weekly-dev-input-2" value="${esc(wDev2)}" aria-label="${toilets ? 'Indian toilet' : 'Devotee 2'}" placeholder="${toilets ? 'Indian toilet' : 'Devotee 2'}" oninput="window.filterQuickDevSuggest(this.value,'weekly-dev-suggest-2','weekly-dev-input-2')" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
             <div id="weekly-dev-suggest-2" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
           ` : `
             <div style="display:flex;gap:6px;align-items:center">
@@ -36088,7 +36109,7 @@ label {
 
       // Seva done, missed and replaced editing option is strictly for Today & Tomorrow view!
       // In the Weekly and Single Day views, status and replacement editing are completely hidden.
-      const showStatusDropdown = (currentView === 'photo' || currentView === 'today' || currentView === 'tomorrow') && isToday;
+      const showStatusDropdown = (currentView === 'photo' || currentView === 'today' || currentView === 'tomorrow' || currentView === 'single-day') && isToday;
 
       const dayTitle = isWeeklyChart
         ? `Weekly Master (${dayK})`
@@ -36591,7 +36612,7 @@ label {
       const repRate = totalAssigned > 0 ? Math.round((totalDone / totalAssigned) * 100) : 0;
 
       const repDays = getRosterPeriodDates(reportPeriod);
-      const serviceStats = services.map((s, i) => {
+      const serviceStats = datedRosterServices(roster, repDays).filter(s => !isDeitySingingService(deptKey,s)).map(s => {
         let sAssigned = 0, sCompleted = 0;
         repDays.forEach(d => {
           const sl = getRosterSlot(roster, d, s.id);
@@ -36953,7 +36974,7 @@ label {
         title: 'Fortnightly Altar & Deity Dressing',
         cadence: '15 Days',
         devotees: '',
-        status: d1 < iso(TODAY) ? 'done' : 'pending'
+        status: 'pending'
       };
       const slot2 = {
         id: `dress-${d2}`,
@@ -36961,7 +36982,7 @@ label {
         title: 'Fortnightly Altar & Deity Dressing',
         cadence: '15 Days',
         devotees: '',
-        status: d2 < iso(TODAY) ? 'done' : 'pending'
+        status: 'pending'
       };
       return [slot1, slot2];
     }
@@ -37131,7 +37152,9 @@ label {
 
       // Compute metrics for KPIs & charts (exclude Mangal/Narasimha singing sub-items)
       const services = roster.services;
-      const scoredServices = isDeity ? services.filter(s => !isDeitySingingService('deity', s)) : services;
+      const currentDailyServices = datedRosterServices(roster, [todayStr, tomorrowStr]);
+      const scoredServices = datedRosterServices(roster,[todayStr]).filter(s => !isDeitySingingService(deptKey,s));
+      const tomorrowServices = datedRosterServices(roster,[tomorrowStr]).filter(s => !isDeitySingingService(deptKey,s));
       let doneCount = 0, missedCount = 0, pendingCount = 0;
       scoredServices.forEach(s => {
         const sl = getRosterSlot(roster, todayStr, s.id);
@@ -37141,14 +37164,14 @@ label {
       });
 
       let tomorrowAllocated = 0;
-      scoredServices.forEach(s => {
+      tomorrowServices.forEach(s => {
         const sl = getRosterSlot(roster, tomorrowStr, s.id);
         if (sl.devotees && sl.devotees.trim() && sl.devotees !== '—') tomorrowAllocated++;
       });
 
       const markedTodayTotal = doneCount + missedCount;
       const todayPct = markedTodayTotal ? Math.round((doneCount / markedTodayTotal) * 100) : 0;
-      const tomorrowPct = scoredServices.length ? Math.round((tomorrowAllocated / scoredServices.length) * 100) : 0;
+      const tomorrowPct = tomorrowServices.length ? Math.round((tomorrowAllocated / tomorrowServices.length) * 100) : 0;
 
       // Actual Devotee Stats Engine for Graphs & Reports and KPI Cards
       const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
@@ -37240,12 +37263,13 @@ label {
             </tr>
           </thead>
           <tbody>
-            ${services.map(s => {
+            ${currentDailyServices.map(s => {
         const tSlot = getRosterSlot(roster, todayStr, s.id);
         const tmSlot = getRosterSlot(roster, tomorrowStr, s.id);
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
         const tDone = tSlot.status === 'done' || (tSlot.devotees && tSlot.devotees.includes('❌'));
         const tMissed = tSlot.status === 'missed';
+        const extra = isDatedExtra(s.id);
         const tHasDev = tSlot.devotees && tSlot.devotees.trim() && tSlot.devotees !== '—' && tSlot.devotees !== 'Unassigned';
         const tmHasDev = tmSlot.devotees && tmSlot.devotees.trim() && tmSlot.devotees !== '—' && tmSlot.devotees !== 'Unassigned';
 
@@ -37263,9 +37287,9 @@ label {
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center;background:rgba(245,168,105,0.04)">
                   <div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}${canEdit ? ';cursor:pointer' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
-                      ${esc(tSlot.devotees || 'Unassigned')}
+                      ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
-                    ${isSub ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                    ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                       ${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}
                     </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:2px 7px;font-size:11px">${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}</span>`)}
                   </div>
@@ -37275,7 +37299,7 @@ label {
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center">
                   <div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:600;font-size:13px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'}">
-                      ${esc(tmSlot.devotees || 'Unassigned')}
+                      ${esc(tmSlot.devotees || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
                     ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                   </div>
@@ -37288,12 +37312,13 @@ label {
 
       <!-- Mobile Split Cards (No Horizontal Scrolling, Sleek Theme Fit) -->
       <div class="tt-mobile-cards" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">
-        ${services.map(s => {
+        ${currentDailyServices.map(s => {
         const tSlot = getRosterSlot(roster, todayStr, s.id);
         const tmSlot = getRosterSlot(roster, tomorrowStr, s.id);
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
         const tDone = tSlot.status === 'done' || (tSlot.devotees && tSlot.devotees.includes('❌'));
         const tMissed = tSlot.status === 'missed';
+        const extra = isDatedExtra(s.id);
         const tHasDev = tSlot.devotees && tSlot.devotees.trim() && tSlot.devotees !== '—' && tSlot.devotees !== 'Unassigned';
         const tmHasDev = tmSlot.devotees && tmSlot.devotees.trim() && tmSlot.devotees !== '—' && tmSlot.devotees !== 'Unassigned';
         const borderAccent = tDone ? '#10B981' : (tMissed ? '#EF4444' : 'var(--saffron)');
@@ -37311,12 +37336,12 @@ label {
               <div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--saffron);text-transform:uppercase;letter-spacing:0.3px">Today</span>
-                  ${isSub ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="toggle-roster-status" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                  ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                     ${tDone ? '✅' : (tMissed ? '❌' : '⏳')}
                   </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px">${tDone ? '✅' : (tMissed ? '❌' : '⏳')}</span>`)}
                 </div>
                 <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee"` : ''}>
-                  ${esc(tSlot.devotees || 'Unassigned')}
+                  ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                 </div>
               </div>
 
@@ -37327,7 +37352,7 @@ label {
                   ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                 </div>
                 <div style="font-weight:600;font-size:12px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere">
-                  ${esc(tmSlot.devotees || 'Unassigned')}
+                  ${esc(tmSlot.devotees || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                 </div>
               </div>
             </div>
@@ -37343,9 +37368,10 @@ label {
           /* ===================== SINGLE DAY VIEW ===================== */
           const sdDate = singleDayStr;
           const canEditDay = canEdit && (sdDate === todayStr || sdDate === tomorrowStr);
+          const extraActions = (s, sl) => isDatedExtra(s.id) && canEdit && sdDate <= todayStr ? `<span style="display:inline-flex;gap:5px"><button type="button" class="btn sm" aria-label="Mark ${esc(s.name)} done" data-act="mark-dated-seva" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${esc(s.id)}" data-status="done"${sl.status==='done'?' aria-pressed="true"':''}>Done</button><button type="button" class="btn sm" aria-label="Mark ${esc(s.name)} missed" data-act="mark-dated-seva" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${esc(s.id)}" data-status="missed"${sl.status==='missed'?' aria-pressed="true"':''}>Missed</button></span>` : '';
           const activeFilter = (APP.singleDayFilter && APP.singleDayFilter[deptKey]) || 'all';
           const activeSort = (APP.singleDaySort && APP.singleDaySort[deptKey]) || 'time-asc';
-          const sdSlots = services.map(s => ({
+          const sdSlots = datedRosterServices(roster, [sdDate]).map(s => ({
             s,
             sl: getRosterSlot(roster, sdDate, s.id)
           }));
@@ -37460,14 +37486,14 @@ label {
                 </td>
                 <td class="col-sd-time" data-l="Time" style="text-align:center;font-size:13px;color:var(--ink-2);font-weight:600">${s.time || '—'}</td>
                 <td class="col-sd-devotee" data-l="Assigned Devotee">
-                  <span class="sd-dev-name" style="font-weight:600;font-size:13.5px;${canEditDay ? 'cursor:pointer' : ''}" ${canEditDay ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Click to edit"` : ''}>${esc(devText)}</span>
+                  <span class="sd-dev-name" style="font-weight:600;font-size:13.5px;${canEditDay ? 'cursor:pointer' : ''}" ${canEditDay && !isDatedExtra(s.id) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Click to edit"` : ''}>${esc(devText)}</span>
                 </td>
                 <td class="col-sd-status" data-l="Status" style="text-align:center">
-                  ${statusBadge}
+                  ${statusBadge} ${extraActions(s, sl)}
                 </td>
-                ${canEditDay ? `<td class="col-sd-actions" data-l="Actions" style="text-align:center">
+                ${canEditDay && !isDatedExtra(s.id) ? `<td class="col-sd-actions" data-l="Actions" style="text-align:center">
                   <button class="btn sm" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Edit devotee" style="padding:3px 10px;font-size:12px">✏️ Edit</button>
-                </td>` : ''}
+                </td>` : (canEditDay ? '<td></td>' : '')}
               </tr>`;
           }).join('')}
           </tbody>
@@ -37489,13 +37515,14 @@ label {
             const mobBadge = (isFuture || isSubService)
               ? ''
               : (isDone ? '✅' : (isMissed ? '❌' : (isUnassigned ? '' : '⏳')));
-            return `<div class="sd-compact-row" ${canEditDay ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditDay ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
+            return `<div class="sd-compact-row" ${canEditDay && !isDatedExtra(s.id) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditDay ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
             <span class="sd-cr-time">${(s.time || '—').replace(/\s*(AM|PM)/i, '$1').replace(':00', '')}</span>
             <span class="sd-cr-info">
               <div class="sd-cr-name">${isSubService ? '↳ ' : ''}${esc(s.name)}</div>
               <div class="sd-cr-dev">${esc(devText)}${mobBadge ? ` <span style="font-size:13px;margin-left:4px">${mobBadge}</span>` : ''}</div>
             </span>
-            ${canEditDay ? `<div class="sd-cr-actions">
+            ${extraActions(s, sl)}
+            ${canEditDay && !isDatedExtra(s.id) ? `<div class="sd-cr-actions">
               <span class="tiny" style="color:var(--ink-3);font-weight:600">Edit</span>
             </div>` : ''}
           </div>`;
@@ -37529,7 +37556,7 @@ label {
             </tr>
           </thead>
           <tbody>
-            ${services.map(s => {
+            ${(isDeity ? services : [...services, BaceCleaningRoster.sunday]).map(s => {
           const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
           return `<tr>
               <td data-l="Service">
@@ -37541,6 +37568,11 @@ label {
               </td>
               ${days.map(d => {
             const dayK = getDayKey(d);
+            if (s.weeklyOnly) {
+              if (dayK !== 'Sun') return '<td aria-label="Not scheduled">—</td>';
+              const [western, indian] = BaceCleaningRoster.sundayLines(roster);
+              return `<td class="roster-desk-cell" data-l="Sunday">${canEdit ? `<button type="button" class="btn sm" data-act="edit-roster-slot" data-dept="cleaning" data-dt="${d}" data-s="${s.id}" data-src="weekly" aria-label="Edit Sunday toilet cleaning">` : ''}<span>${esc(western)}<br>${esc(indian)}</span>${canEdit ? '</button>' : ''}</td>`;
+            }
             const masterSl = getWeeklyMasterSlot(roster, dayK, s.id);
             const hasDev = masterSl.devotees && masterSl.devotees.trim() && masterSl.devotees !== '—' && masterSl.devotees !== 'Unassigned';
             return `<td data-l="${fmtD(d)}" class="roster-desk-cell${d === todayStr ? ' is-today-col' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${d}" data-s="${s.id}" data-src="weekly" title="Click to edit weekly schedule for ${esc(s.name)} on ${dayK}"` : `style="cursor:default"`}>
@@ -37612,7 +37644,7 @@ label {
             <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'This Week' : 'This Month'}</span>
           </div>
           <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-            ${scoredServices.map((s, i) => {
+            ${datedRosterServices(roster, getRosterPeriodDates(reportPeriod)).filter(s => !isDeitySingingService(deptKey,s)).map(s => {
           const repDays = getRosterPeriodDates(reportPeriod);
           let sAssigned = 0, sCompleted = 0;
           repDays.forEach(d => {
@@ -38145,7 +38177,7 @@ label {
             const cCells = days.map(d => {
               const dStr = iso(d);
               let comp = 0, tot = 0;
-              APP.cleaningRoster.services.forEach(s => {
+              datedRosterServices(APP.cleaningRoster,[dStr]).forEach(s => {
                 const sl = getRosterSlot(APP.cleaningRoster, dStr, s.id);
                 const hasCross = sl.devotees && sl.devotees.includes('❌');
                 if (sl.status === 'done' || sl.status === 'missed' || hasCross) {
@@ -38804,8 +38836,9 @@ label {
           let cTotComp = 0, cTotSlots = 0;
           const cells = days.map(d => {
             const dStr = iso(d);
-            let comp = 0, tot = APP.cleaningRoster.services.length;
-            APP.cleaningRoster.services.forEach(s => {
+            const daily = datedRosterServices(APP.cleaningRoster,[dStr]);
+            let comp = 0, tot = daily.length;
+            daily.forEach(s => {
               const sl = getRosterSlot(APP.cleaningRoster, dStr, s.id);
               if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) comp++;
               else if (dStr > iso(TODAY) && sl.devotees && sl.devotees !== '—') comp++;
@@ -40342,7 +40375,6 @@ label {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
       const r = isDeity ? APP.deityRoster : APP.cleaningRoster;
-      const svcs = r?.services || [];
       const todayStr = iso(TODAY);
       const tomStr = iso(dayOff(1));
       const targetDates = range === 'tomorrow'
@@ -40354,7 +40386,7 @@ label {
       const lines = ['🙏 *ISKCON BACE Jia Sarai*', isDeity ? '*🪔 Deity Department — Seva Chart*' : '*🧹 Cleaning Department — Seva Chart*', ''];
       targetDates.forEach(td => {
         lines.push(`📅 *${td.lbl}*`);
-        svcs.forEach(s => {
+        datedRosterServices(r, [td.dt]).forEach(s => {
           const sl = getRosterSlot(r, td.dt, s.id);
           const rawDev = (sl?.devotees || '').trim();
           const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
@@ -40371,7 +40403,6 @@ label {
     function computeDeityPeriodReport(period = 'week', monthKey = '', deptKey = 'deity') {
       initDepartmentRosters();
       const r = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-      const svcs = r?.services || [];
       const todayStr = iso(TODAY);
       let startDate = todayStr, endDate = todayStr, rangeLabel = fmtLong(todayStr);
 
@@ -40399,7 +40430,7 @@ label {
 
       let scheduled = 0, assigned = 0, unassigned = 0, completed = 0, missed = 0, pending = 0;
       const bySeva = {};
-      svcs.forEach(s => {
+      datedRosterServices(r, dates).forEach(s => {
         bySeva[s.id] = { id: s.id, name: s.name, time: s.time || '', scheduled: 0, assigned: 0, unassigned: 0, completed: 0, missed: 0, pending: 0 };
       });
 
@@ -40408,7 +40439,7 @@ label {
         const isFuture = dt > todayStr;
         const explicitDay = r?.slots && r.slots[dt];
         if (explicitDay && Object.keys(explicitDay).length) hasAnySlotData = true;
-        svcs.forEach(s => {
+        datedRosterServices(r, [dt]).forEach(s => {
           const sl = getRosterSlot(r, dt, s.id);
           const rawDev = (sl?.devotees || '').trim();
           const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
@@ -40444,7 +40475,7 @@ label {
         rangeLabel,
         hasRecords: hasAnySlotData || assigned > 0,
         summary: { scheduled, assigned, unassigned, completed, missed, pending },
-        rows: svcs.map(s => bySeva[s.id])
+        rows: Object.values(bySeva)
       };
     }
 
@@ -46158,11 +46189,12 @@ label {
         { k: 'Permissions', l: 'Permission Matrix' },
         { k: 'Batches', l: 'Batches' },
         { k: 'Departments', l: 'Departments' },
+        { k: 'Cleaning Roster', l: 'Cleaning Roster' },
         { k: 'Audit', l: 'Audit Trail' },
         { k: 'Data', l: 'Imports & Data' }
       ];
       return head('⚙️ Administration', 'Admin Console', 'People & roles, batches, departments, audit, and imports & exports', '', 'admin-page-head') +
-        `<div class="tabs">${adminTabs.map(t => `<button class="${tab === t.k ? 'on' : ''}" data-act="tab" data-k="admin" data-v="${t.k}">${t.l}</button>`).join('')}</div>${body}`;
+        `<div class="tabs">${adminTabs.map(t => `<button class="${tab === t.k ? 'on' : ''}" data-act="tab" data-k="admin" data-v="${t.k}">${t.l}</button>`).join('')}</div>${tab === 'Cleaning Roster' ? renderDepartmentRosterPanel('cleaning') : body}`;
     }
 
     /* ---------------- mobile "More" menu ---------------- */
@@ -53022,9 +53054,13 @@ label {
           const roster = APP.deityRoster;
           if (!roster.dressingSchedule) roster.dressingSchedule = [];
           const otherSlots = roster.dressingSchedule.filter(s => !(s.date && s.date.startsWith(ym)) && s.id !== id1 && s.id !== id2);
+          const resultFor = (id,date) => {
+            const old = roster.dressingSchedule.find(x => x.id===id && x.date===date);
+            return old ? {status:old.status || 'pending',dailyDevotees:old.dailyDevotees} : {status:'pending'};
+          };
           otherSlots.push(
-            { id: id1 || ('dress-' + d1), date: d1, title: 'Fortnightly Altar & Deity Dressing', cadence: '15 Days', devotees: v1, status: d1 < iso(TODAY) ? 'done' : 'pending' },
-            { id: id2 || ('dress-' + d2), date: d2, title: 'Fortnightly Altar & Deity Dressing', cadence: '15 Days', devotees: v2, status: d2 < iso(TODAY) ? 'done' : 'pending' }
+            { id: id1 || ('dress-' + d1), date: d1, title: 'Fortnightly Altar & Deity Dressing', cadence: '15 Days', devotees: v1, ...resultFor(id1,d1) },
+            { id: id2 || ('dress-' + d2), date: d2, title: 'Fortnightly Altar & Deity Dressing', cadence: '15 Days', devotees: v2, ...resultFor(id2,d2) }
           );
           otherSlots.sort((a, b) => a.date.localeCompare(b.date));
           roster.dressingSchedule = otherSlots;
@@ -53082,7 +53118,7 @@ label {
               title: 'Fortnightly Altar & Deity Dressing',
               cadence: '15 Days',
               devotees: '',
-              status: date1 < iso(TODAY) ? 'done' : 'pending',
+              status: 'pending',
               notes: 'Purnima / Pratipada Special Shringar'
             });
             added++;
@@ -53094,7 +53130,7 @@ label {
               title: 'Fortnightly Altar & Deity Dressing',
               cadence: '15 Days',
               devotees: '',
-              status: date2 < iso(TODAY) ? 'done' : 'pending',
+              status: 'pending',
               notes: 'Ekadashi / Fortnightly Special Dressing'
             });
             added++;
@@ -53195,6 +53231,22 @@ label {
           const dt = t.dataset.dt || 'all';
           APP.mobileWeeklyDay = APP.mobileWeeklyDay || {};
           APP.mobileWeeklyDay[deptK] = dt;
+          render();
+          break;
+        }
+        case 'mark-dated-seva': stop(); {
+          const { dept, dt, s: id, status } = t.dataset;
+          if (!canEditRoster(dept) || dt > iso(TODAY) || !['done','missed'].includes(status)) break;
+          initDepartmentRosters();
+          const roster = dept === 'cleaning' ? APP.cleaningRoster : APP.deityRoster;
+          const slot = getDailyExtraSlot(roster, dt, id);
+          if (!slot || !slot.devotees.trim()) { toast('Assign a devotee in the weekly chart first.'); break; }
+          if (dept === 'cleaning') {
+            (roster.slots[dt] ||= {})[id] = {...slot, status, isDailyOverride:true, markedExplicitly:true};
+          } else {
+            (roster.slots[dt] ||= {})[id] = {...slot,status,isDailyOverride:true,markedExplicitly:true};
+          }
+          saveStoredRoster(dept, roster);
           render();
           break;
         }
@@ -53388,9 +53440,16 @@ label {
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const dayK = getDayKey(dateStr);
           const masterSlot = getWeeklyMasterSlot(roster, dayK, sId);
-          masterSlot.devotees = dev;
+          if (deptKey === 'cleaning' && sId === BaceCleaningRoster.sundayId) {
+            if (dayK !== 'Sun') break;
+            masterSlot.western = inp1?.value.trim() || '';
+            masterSlot.indian = inp2?.value.trim() || '';
+          } else {
+            masterSlot.devotees = dev;
+          }
           const todayIso = iso(TODAY);
-          if (roster.slots) {
+          if (deptKey === 'cleaning') BaceCleaningRoster.syncDaily(roster, dayK, sId, todayIso);
+          else if (roster.slots) {
             Object.keys(roster.slots).forEach(dStr => {
               if (getDayKey(dStr) === dayK && roster.slots[dStr][sId]) {
                 if (dStr >= todayIso || !roster.slots[dStr][sId].isDailyOverride) {
@@ -53469,12 +53528,13 @@ label {
         case 'add-roster-service': stop(); {
           const deptK = t.dataset.dept || 'deity';
           if (!canEditRoster(deptK)) { toast('View only', '🔒'); break; }
-          openAddRosterServiceModal(deptK);
+          if (deptK !== 'cleaning') openAddRosterServiceModal(deptK);
           break;
         }
         case 'save-add-service-modal': stop(); {
           if (!APP.addingService || !canEditRoster(APP.addingService.deptKey)) break;
           const deptK = APP.addingService.deptKey;
+          if (deptK === 'cleaning') break;
           const nameEl = document.getElementById('add-service-name');
           const timeEl = document.getElementById('add-service-time');
           const name = nameEl ? nameEl.value.trim() : '';
@@ -53494,7 +53554,7 @@ label {
           const deptK = t.dataset.dept || 'deity';
           if (!canEditRoster(deptK)) { toast('View only', '🔒'); break; }
           const sId = t.dataset.s;
-          if (!confirm('Remove this service from the roster?')) break;
+          if (deptK === 'cleaning' || !confirm('Remove this service from the roster?')) break;
           initDepartmentRosters();
           const roster = deptK === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           roster.services = roster.services.filter(s => s.id !== sId);
@@ -55435,6 +55495,7 @@ label {
         if(/^#\/(preaching|batches|preaching-reports)\b/.test(baceRoute()))for(const b of permittedBatches('view'))if(!preachAttendance.has(b.id))void loadPreachAttendance(b.id);
       });
       if(/^#\/(devotees|devotee|admin|batch)\b/.test(route))void syncDevoteesFromServer();
+      if(route==='#/admin')void loadRostersFromBackend();
       if(/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(route)){void loadRostersFromBackend();void loadMorningAttendanceFromBackend();void refreshMorningRemarks();}
     }
     APP._booting = true;
@@ -56634,10 +56695,10 @@ installGlobalInputClearButtons();
           .replace(/\bd[\s.-]*e[\s.-]*i[\s.-]*t[\s.-]*y\b/g,'deity').replace(/\bd[\s.-]+t\b/g,'dt');
         if(/^(?:please\s+)?(?:how\s+(?:do|can|to|should)|what\s+(?:is the meaning|does)|why|where\s+(?:do i|can i|is the page))\b/.test(q)||/\b(?:edit|change|export|download|print|report|chart)\b/.test(q))return null;
         const named=/\b(?:deity|diety|dt|bhog(?:a|am)?|aarti|arati|arti|puja|pooja|worship|mangal|narasimha)\b/.test(q);
-        const cleaning=/\b(?:cleaning|mopping|sanitation|dustbin|washroom|pot washing|utensils|dusting)\b/.test(q);
+        const cleaning=/\b(?:cleaning|kitchen front|toilet gallery|prasadam area)\b/.test(q);
         const namesFor=key=>[...(key==='deity'?DEFAULT_DEITY_SERVICES:DEFAULT_CLEANING_SERVICES),
           ...((key==='deity'?APP.deityRoster:APP.cleaningRoster)?.services||[])];
-        const plain=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+        const plain=t=>String(t||'').toLowerCase().replace(/\bplus\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
         const flat=' '+plain(q)+' ';
         const hits=['deity','cleaning'].flatMap(key=>namesFor(key).filter(x=>plain(x.name).split(' ').length>1&&flat.includes(' '+plain(x.name)+' ')).map(x=>({key,length:plain(x.name).length})));
         const max=Math.max(0,...hits.map(x=>x.length));
@@ -56655,14 +56716,14 @@ installGlobalInputClearButtons();
       }
       function dutyRows(key,roster,date,query){
         const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(date+'T12:00:00Z').getUTCDay()];
-        const norm=t=>String(t||'').toLowerCase().replace(/\b(?:arati|aarati|arti|aarti)\b/g,'aarti').replace(/\bbhog(?:a|am)?\b/g,'bhoga').replace(/[^a-z0-9]+/g,' ').trim();
+        const norm=t=>String(t||'').toLowerCase().replace(/\bplus\b/g,' ').replace(/\b(?:arati|aarati|arti|aarti)\b/g,'aarti').replace(/\bbhog(?:a|am)?\b/g,'bhoga').replace(/[^a-z0-9]+/g,' ').trim();
         const q=norm(query.q);
         const bothBhoga=/\bbhoga\b/.test(q)&&/\bmorning\b/.test(q)&&/\bevening\b/.test(q);
         const worship=key==='deity'&&/\b(?:worship|puja|pooja)\b/.test(q)&&!/\b(?:wake|rest|bhoga|aarti|cleaning)\b/.test(q);
         const services=Array.isArray(roster.services)&&roster.services.length?roster.services:(key==='deity'?DEFAULT_DEITY_SERVICES:DEFAULT_CLEANING_SERVICES);
         let selected=services.map(service=>{
           const label=norm(service.name);
-          const meaningful=label.split(' ').filter(w=>w.length>2&&!['deity','cleaning','area','the','and','service','services','singing','offering','floor','for','bace'].includes(w));
+          const meaningful=label.split(' ').filter(w=>w.length>2&&!['deity','cleaning','area','the','and','plus','service','services','singing','offering','floor','for','bace'].includes(w));
           const score=worship?(service.id==='d3'||label==='deity worship'?100:0):
             label.length>2&&(' '+q+' ').includes(' '+label+' ')?100:
             meaningful.reduce((n,w)=>n+((' '+q+' ').includes(' '+w+' ')?1:0),0);
@@ -56674,7 +56735,7 @@ installGlobalInputClearButtons();
         else if(worship||/\b(?:bhoga|aarti|worship|wake up|mopping|dustbin)\b/.test(q))return [];
         return selected.map(({service})=>{
           const daily=roster.slots?.[date]?.[service.id],weekly=roster.weeklySlots?.[weekday]?.[service.id];
-          const entry=daily?.isDailyOverride?daily:weekly;
+          const entry=key==='cleaning'?BaceCleaningRoster.dailySlot(roster,date,service.id,new Date(Date.now()+19800000).toISOString().slice(0,10)):(daily?.isDailyOverride?daily:weekly);
           const devotees=String(entry?.devotees||'').trim();
           return {service:service.name,time:entry?.time||service.time||'',name:!devotees||/^(?:[-–—]+|\?|unassigned)$/i.test(devotees)?'Unassigned':devotees};
         });

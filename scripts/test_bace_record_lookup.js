@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),a=require('node:assert/strict'
 const h=fs.readFileSync('public/index.html','utf8');
 const part=(start,end)=>{const i=h.indexOf(start),j=h.indexOf(end,i);a(i>=0&&j>i);return h.slice(i,j);};
 const outputs=[];let canRead=true,reads=0,chart;
-const c=vm.createContext({
+const c=vm.createContext({BaceCleaningRoster:require('../public/cleaning-roster'),
  APP:{route:'#/calendar',user:{},deityRoster:{services:[{id:'custom',name:'Tulasi water service'}]},morningData:{availableDates:['2026-12-04','2026-12-11','2026-11-30'],byDateRows:{}}},
  DB:{followups:[]},can:()=>canRead,batchToken:()=>'account',epoch:0,busy:false,chooser:{},
  setStatus(){},tell:msg=>outputs.push(msg),showAnswer:(...x)=>{outputs.push(x.join(' '));return {append(){}};},answerButton(){},
@@ -13,7 +13,7 @@ vm.runInContext(part('    const DEFAULT_DEITY_SERVICES','    function getStoredR
 c.mountBaceChart=(card,options)=>{chart=options;};
 (async()=>{
  const nav=c.botnav().match(/<button[^>]*data-r="#\/calendar"[\s\S]*?<\/button>/)[0];a.match(nav,/<svg/);a.doesNotMatch(nav,/📅|July/);
- for(const [q,key,label] of [['Morning bhoga offering','deity','Morning Bhoga offering'],['Today morning bhoga offering','deity','Morning Bhoga offering'],['Evening bhog tomorrow','deity','Evening Bhoga offering'],['mangal arati','deity','Mangal Aarti singing'],['Pot washing','cleaning','Utensils & Pot Washing (Maha Marjan)'],['Tulasi water service tomorrow','deity','Tulasi water service']]){
+ for(const [q,key,label] of [['Morning bhoga offering','deity','Morning Bhoga offering'],['Today morning bhoga offering','deity','Morning Bhoga offering'],['Evening bhog tomorrow','deity','Evening Bhoga offering'],['mangal arati','deity','Mangal Aarti singing'],['Basin + Kitchen Front','cleaning','Basin + Kitchen Front'],['Tulasi water service tomorrow','deity','Tulasi water service']]){
   const query=c.dutyQuestion(q); a.equal(query.keys[0],key,q);
   const roster={services:key==='deity'?[...c.DEFAULT_DEITY_SERVICES,{id:'custom',name:'Tulasi water service'}]:c.DEFAULT_CLEANING_SERVICES};
   a.deepEqual(Array.from(c.dutyRows(key,roster,'2026-12-17',query),x=>x.service),[label],q);

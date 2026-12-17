@@ -27,12 +27,14 @@ const server=http.createServer((req,res)=>{
  const f=url.pathname==='/'?'index.html':url.pathname.slice(1); const file=path.join(root,'public',f);
  if(!file.startsWith(path.join(root,'public')+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',f.endsWith('.css')?'text/css':f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/octet-stream');
- let data=fs.readFileSync(file);
+ let data=fs.readFileSync(file), rosterTest;
  if(f==='index.html'){
   const init='<script>window.AbortSignal.timeout=()=>new AbortController().signal;document.startViewTransition=undefined;localStorage.setItem("bace_token",new URLSearchParams(location.search).get("staff")||"guest");localStorage.setItem("bace_user",JSON.stringify({id:"test",email:"test@example.invalid",name:"Preview",role:"devotee",approvalStatus:"approved",profileCompleted:true}));</script>';
+  rosterTest='<script>window.rosterFixture={app:APP,renderDepartmentRosterPanel,generateRosterCanvas,generateWeeklyChartCanvas,viewAdmin,exportDevoteeReportPDF,buildDeityChartText,iso,dayOff};</script>';
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'self' blob:");
   data=data.toString().replace(/\r\n/g,'\n').replace('</head>',init+'</head>').replace("&& location.port !== '5000'","&& false").replace("}catch{\n          if(token!==batchToken())return;\n          DB.batches=[];","}catch(err){window.localBatchError=String(err)+' '+err.stack;\n          if(token!==batchToken())return;\n          DB.batches=[];");
  }
+ if(f==='index.html'){const at=data.lastIndexOf('</body>');data=data.slice(0,at)+rosterTest+data.slice(at);}
  res.end(data);
 });
 async function run(){
@@ -44,6 +46,39 @@ async function run(){
  async function open(role,width,companion=false){iframe.style.cssText='width:'+width+'px;height:740px';const next=iframe.src.includes('version=1')?'2':'1';iframe.src='/?staff='+role+'&version='+next+(companion?'&baceCompanion=1':'')+'#/calendar';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='grid'&&!body().querySelector('#appSplashScreen'));if(!companion)body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);}
  try{
    await open('admin',375);
+   const w=iframe.contentWindow, f=w.rosterFixture, C=w.BaceCleaningRoster;
+   const today=f.iso(f.dayOff(0)), tomorrow=f.iso(f.dayOff(1));
+   const sun=f.iso(f.dayOff((7-new Date(today+'T12:00:00Z').getUTCDay())%7));
+   const other=f.iso(f.dayOff((8-new Date(today+'T12:00:00Z').getUTCDay())%7));
+   const roster=f.app.cleaningRoster=C.normalize({weeklySlots:{Sun:{[C.sundayId]:{western:'Western Fixture',indian:'Indian Fixture'}}}});
+   f.app.rosterViewMode={cleaning:'weekly'};
+   f.app.tab.admin='Cleaning Roster';
+   if(!f.viewAdmin().includes('Gallery + Kitchen Front'))throw Error('Admin Console does not share the cleaning roster');
+   let markup=f.renderDepartmentRosterPanel('cleaning');
+   if(!markup.includes('Western Fixture')||!markup.includes('Indian Fixture')||!markup.includes('Gallery + Kitchen Front'))throw Error('Weekly cleaning assignments missing');
+   f.app.rosterViewMode.cleaning='single-day';
+   f.app.singleDayDate={cleaning:sun};
+   markup=f.renderDepartmentRosterPanel('cleaning');
+   if(!markup.includes('Western Toilet Cleaning')||!markup.includes('Indian Fixture'))throw Error('Sunday cleaning missing from daily view');
+   f.app.singleDayDate.cleaning=other;
+   if(f.renderDepartmentRosterPanel('cleaning').includes('Western Toilet Cleaning'))throw Error('Toilet cleaning visible on a weekday');
+   f.app.deityRoster.dressingSchedule=[{id:'test-dressing',date:today,devotees:'First Devotee & Second Devotee',status:'pending'}];
+   (f.app.deityRoster.slots[today] ||= {})['dress:test-dressing']={devotees:'First Devotee & Second Devotee',status:'done'};
+   f.app.rosterViewMode.deity='single-day';
+   f.app.singleDayDate.deity=today;
+   markup=f.renderDepartmentRosterPanel('deity');
+   if(!markup.includes('Deity Dressing')||!markup.includes('Second Devotee')||!markup.includes('Mark Deity Dressing done'))throw Error('Daily Deity Dressing row or completion action missing');
+   f.app.singleDayDate.deity=tomorrow;
+   if(f.renderDepartmentRosterPanel('deity').includes('Mark Deity Dressing done'))throw Error('Dressing leaked into another date');
+   const labels=[], ctx=w.CanvasRenderingContext2D.prototype, original=ctx.fillText;
+   ctx.fillText=function(label,...args){labels.push(label);return original.call(this,label,...args);};
+   try{f.generateRosterCanvas('deity'); f.generateWeeklyChartCanvas('cleaning');}finally{ctx.fillText=original;}
+   if(!labels.some(x=>String(x).includes('Deity Dressing'))||!labels.some(x=>String(x).includes('Done'))||!labels.some(x=>String(x).includes('Western')))throw Error('Date-specific names/status missing in screenshot exports');
+   f.exportDevoteeReportPDF('deity','weekly');
+   await wait(()=>body().querySelector('#bace-report-preview iframe')?.contentDocument?.body?.innerText.includes('Deity Dressing'));
+   const pdf=body().querySelector('#bace-report-preview iframe').contentDocument.body.innerText;
+   if(!pdf.includes('First Devotee & Second Devotee')||!pdf.includes('Done'))throw Error('Dressing assignments or completion missing from PDF preview');
+   body().querySelector('[data-report-close]').click();
    const entry=body().querySelector('.bace-ai-form textarea');
    const put=t=>{entry.value=t;entry.dispatchEvent(new iframe.contentWindow.Event('input',{bubbles:true}));};
    const css=()=>iframe.contentWindow.getComputedStyle(entry);const size=()=>entry.offsetHeight;
