@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=japa-3-cards-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=hold-for-voice-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56009,7 +56009,17 @@ installGlobalInputClearButtons();
       fab.setAttribute('aria-label', 'Open BACE AI');
       fab.setAttribute('aria-expanded', 'false');
       fab.setAttribute('aria-controls', 'bace-ai-panel');
-      fab.textContent = '✦';
+      const fabSpark=document.createElement('span');
+      fabSpark.textContent='\u2726';fabSpark.className='bace-ai-spark';fabSpark.setAttribute('aria-hidden','true');
+      const fabMic=document.createElement('span');
+      fabMic.className='bace-ai-mic-mark';fabMic.setAttribute('aria-hidden','true');
+      fabMic.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></svg>';
+      fab.append(fabSpark,fabMic);
+      fab.title='Tap for BACE AI. Hold for voice.';
+      function setFabVoice(mode){
+        fab.dataset.voice=mode;
+        fab.setAttribute('aria-label',mode==='listening'?'Stop BACE AI microphone':mode==='ready'?'BACE AI voice mode':'Open BACE AI');
+      }
 
       const panel = document.createElement('section');
       panel.id = 'bace-ai-panel';
@@ -56202,6 +56212,7 @@ installGlobalInputClearButtons();
         return card;
       }
       function stopVoice() {
+        setFabVoice('');
         const run = listening;
         listening = null;
         mic.removeAttribute('aria-pressed');
@@ -56246,6 +56257,8 @@ installGlobalInputClearButtons();
         const next = [token,hash,reportBatch()?.id || ''].join('|');
         if (scope !== next || !visible) {
           scope = next;
+          voiceChoice=null;
+          cancelFabHold();
           if (!panel.hidden) closePanel(true);
         }
         const canReport = !!reportBatch();
@@ -56396,6 +56409,7 @@ installGlobalInputClearButtons();
         return {installable,downloading};
       }
       function voiceUnavailable(message){
+        setFabVoice('');
         const card=showAnswer('Voice input');
         card.append(aiElement('p','',message));
         card.append(aiElement('p','','You can type a command or use your keyboard’s dictation if available.'));
@@ -56406,14 +56420,15 @@ installGlobalInputClearButtons();
         return /\b(?:Chrome|CriOS)\//.test(userAgent||'')&&!/\b(?:Edg|EdgA|EdgiOS|OPR|Opera|SamsungBrowser|Vivaldi|YaBrowser)\//.test(userAgent||'');
       }
       const onlineVoiceSupported=()=>!!Recognition&&isGoogleChrome(navigator.userAgentData?.brands,navigator.userAgent);
+      let voiceChoice=null;
       function voiceMenu(){
         if(listening){stopVoice();tell('');return;}
         chooser.hidden=true;
         if(!onlineVoiceSupported())return void startVoice();
         const card=showAnswer('Voice input');
         card.append(aiElement('p','','Online voice sends microphone audio to Google to turn it into text. Avoid names, contact details, and private notes.'));
-        answerButton(card,'Start online mic',()=>void startVoice(true));
-        answerButton(card,'Use offline mic',()=>void startVoice());
+        answerButton(card,'Start online mic',()=>{voiceChoice='online';void startVoice(true);});
+        answerButton(card,'Use offline mic',()=>{voiceChoice='offline';void startVoice();});
       }
       async function startVoice(online=false) {
         if(listening){stopVoice();tell('');return;}
@@ -56445,6 +56460,7 @@ installGlobalInputClearButtons();
           }
           run.interimResults=false;run.maxAlternatives=1;run.continuous=false;
           listening = run;
+          setFabVoice('listening');
           mic.setAttribute('aria-pressed','true');
           tell(online?'Listening online.':'Listening offline.');
           run.onresult = event => {
@@ -56468,7 +56484,43 @@ installGlobalInputClearButtons();
           if (current === epoch) { stopVoice(); voiceUnavailable(online?'Could not start Google speech.':'Could not start on-device speech.'); }
         } finally {if(voiceSetup===current)voiceSetup=null;}
       }
-      fab.addEventListener('click', () => {
+      let fabHold=null,suppressFabClickUntil=0;
+      function cancelFabHold(){
+        if(!fabHold)return;
+        clearTimeout(fabHold.timer);fabHold=null;
+        if(!listening)setFabVoice('');
+      }
+      fab.addEventListener('pointerdown',event=>{
+        if(event.button!==0||!event.isPrimary)return;
+        cancelFabHold();suppressFabClickUntil=0;
+        const hold={id:event.pointerId,x:event.clientX,y:event.clientY,ready:false};
+        fabHold=hold;
+        hold.timer=setTimeout(()=>{if(fabHold===hold){hold.ready=true;if(!listening)setFabVoice('ready');}},500);
+      });
+      window.addEventListener('pointermove',event=>{
+        if(fabHold?.id===event.pointerId&&Math.hypot(event.clientX-fabHold.x,event.clientY-fabHold.y)>12)cancelFabHold();
+      },{passive:true});
+      window.addEventListener('pointercancel',event=>{if(fabHold?.id===event.pointerId)cancelFabHold();});
+      window.addEventListener('blur',cancelFabHold);
+      fab.addEventListener('contextmenu',event=>{if(fabHold)event.preventDefault();});
+      window.addEventListener('pointerup',event=>{
+        if(fabHold?.id!==event.pointerId)return;
+        const held=fabHold.ready&&fab.contains(event.target);
+        cancelFabHold();
+        if(!held)return;
+        suppressFabClickUntil=performance.now()+700;
+        syncVisibility();
+        if(fab.style.display==='none')return;
+        if(listening){stopVoice();tell('');return;}
+        if(!panelOpen()){fab.setAttribute('aria-expanded','true');animatePanel(true);}
+        setFabVoice('ready');
+        if(voiceChoice==='online'&&onlineVoiceSupported())void startVoice(true);
+        else if(voiceChoice==='offline')void startVoice();
+        else voiceMenu();
+      });
+      fab.addEventListener('click', event => {
+        if(event.detail!==0&&performance.now()<suppressFabClickUntil){suppressFabClickUntil=0;return;}
+        if(listening){stopVoice();tell('');return;}
         syncVisibility();
         if (fab.style.display === 'none') return;
         if (panelOpen()) return closePanel();
