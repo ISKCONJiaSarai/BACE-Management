@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=ai-two-line-input-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-shared-data-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -31216,48 +31216,63 @@ label {
       if (typeof d === 'string') return d;
       return (d.devotee && d.devotee.id) || d.id || (d.name ? d.name.toLowerCase().trim() : 'unknown');
     }
-    function _morningRemarkKey(periodType, periodId, devKey) {
-      return 'bace_morning_remark_' + (periodType || 'general') + '_' + (periodId || 'default') + '_' + devKey;
+    let morningRemarks={token:null,rows:{},revision:0};
+    async function refreshMorningRemarks(){
+      const token=batchToken();
+      if(!token)return false;
+      if(morningRemarks.token!==token)morningRemarks={token,rows:{},revision:0};
+      const state=morningRemarks,version=state.revision;
+      try{
+        const res=await scopedPreachFetch('/api/attendance/morning-remarks',{cache:'no-store',signal:AbortSignal.timeout(9000)});
+        const out=await res.json();
+        if(!res.ok||!out.success||!out.remarks||state!==morningRemarks||version!==state.revision||token!==batchToken())return false;
+        const changed=JSON.stringify(state.rows)!==JSON.stringify(out.remarks);
+        state.rows=out.remarks;
+        if(changed&&/^#\/(?:mgmt|dept|attendance|att|morning)\b/.test(APP.route||'')&&!document.activeElement?.matches('[data-morning-remark]'))queueBaceDataRender();
+        return true;
+      }catch{return false;}
     }
-    function getMorningRemarksMap() {
-      try {
-        var raw = localStorage.getItem('bace_morning_remarks');
-        return raw ? JSON.parse(raw) : {};
-      } catch (e) { return {}; }
+    function exactMorningRemarkPeriod(periodType,periodId){
+      const dates=APP.morningData?.availableDates||APP.morningData?.dates||[];
+      if(periodType==='weekly'&&periodId==='latest_7'){
+        const week=getMorningAvailableWeeks(dates)[0];
+        if(week)return week.startDate+'_'+week.endDate;
+        return null;
+      }
+      if(periodType==='monthly'&&periodId==='current_month')return getMorningAvailableMonths(dates)[0]?.id||null;
+      return periodId;
     }
     function getMorningRemark(periodType, periodId, devKey) {
-      try {
-        if (typeof devKey === 'object') devKey = _morningDevKey(devKey);
-        var map = getMorningRemarksMap();
-        var k = (periodType || 'general') + '_' + (periodId || 'default') + '_' + devKey;
-        if (map[k] !== undefined && map[k] !== null && map[k] !== '') return map[k];
-        var fallback = localStorage.getItem('bace_morning_remark_' + k);
-        if (fallback) return fallback;
-        // Daily remarks must stay strictly scoped to their exact date (no cross-date leakage)
-        if (periodType === 'daily') return '';
-        var pPrefix = (periodType || '') + '_';
-        for (var mk in map) {
-          if (mk.startsWith(pPrefix) && mk.endsWith('_' + devKey) && map[mk]) return map[mk];
-        }
-        for (var mk2 in map) {
-          if (mk2.endsWith('_' + devKey) && map[mk2]) return map[mk2];
-        }
-        return '';
-      } catch (e) { return ''; }
+      if(typeof devKey==='object')devKey=_morningDevKey(devKey);
+      if(morningRemarks.token!==batchToken())return '';
+      periodId=exactMorningRemarkPeriod(periodType,periodId);
+      if(!periodId)return '';
+      const key=periodType+'_'+periodId+'_'+devKey;
+      return Object.hasOwn(morningRemarks.rows,key)?morningRemarks.rows[key]:'';
     }
-    function setMorningRemark(periodType, periodId, devKey, text) {
-      try {
-        if (typeof devKey === 'object') devKey = _morningDevKey(devKey);
-        var map = getMorningRemarksMap();
-        var k = (periodType || 'general') + '_' + (periodId || 'default') + '_' + devKey;
-        map[k] = text || '';
-        localStorage.setItem('bace_morning_remarks', JSON.stringify(map));
-        localStorage.setItem('bace_morning_remark_' + k, text || '');
-      } catch (e) { }
+    async function setMorningRemark(periodType, periodId, devKey, text) {
+      if(typeof devKey==='object')devKey=_morningDevKey(devKey);
+      const token=batchToken();
+      if(!token)return false;
+      periodId=exactMorningRemarkPeriod(periodType,periodId);
+      if(!periodId){toast('Choose a Morning Program date range first.');return false;}
+      if(morningRemarks.token!==token)morningRemarks={token,rows:{},revision:0};
+      const state=morningRemarks;
+      state.revision++;
+      try{
+        const res=await scopedPreachFetch('/api/attendance/morning-remarks',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({periodType,periodId,devKey,text})});
+        if(!res.ok)throw Error('not saved');
+        if(token!==batchToken())return false;
+        state.rows[periodType+'_'+periodId+'_'+devKey]=text.trim();
+        return true;
+      }catch{
+        if(token===batchToken()){toast('Morning Program remark was not saved. Check your access and try again.');queueBaceDataRender();}
+        return false;
+      }
     }
     function canEditMorningRemarks(devId) {
       var u = (APP && APP.user) || {};
-      if (!u || !u.role) return true;
+      if (!u || !u.role || !batchToken()) return false;
       var r = u.role;
       var email = (u.email || '').toLowerCase().trim();
       if (r === 'admin' || r === 'area_leader' || r === 'coordinator' || r === 'preaching_coord' || r === 'counsellor' || (typeof isBaceAdminEmail === 'function' && isBaceAdminEmail(email)) || (typeof isSuryaEmail === 'function' && isSuryaEmail(email))) return true;
@@ -33109,7 +33124,7 @@ label {
       </div>
       <div style="margin-bottom:8px">
         <div style="font-size:10.5px;font-weight:700;color:var(--ink-3);margin-bottom:3px">📝 Remarks:</div>
-        <input type="text" value="${esc(getMorningRemark(periodKey, periodKey === 'weekly' ? (APP.morningSelectedWeek || 'latest_7') : (APP.morningSelectedMonth || 'current_month'), _morningDevKey(d)))}" placeholder="Add remarks for this devotee…" oninput="setMorningRemark('${periodKey}', '${periodKey === 'weekly' ? (APP.morningSelectedWeek || 'latest_7') : (APP.morningSelectedMonth || 'current_month')}', '${esc(_morningDevKey(d))}', this.value)" style="width:100%;padding:5px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)" ${canEditMorningRemarks(_morningDevKey(d)) ? '' : 'readonly'}>
+        <input type="text" value="${esc(getMorningRemark(periodKey, periodKey === 'weekly' ? (APP.morningSelectedWeek || 'latest_7') : (APP.morningSelectedMonth || 'current_month'), _morningDevKey(d)))}" placeholder="Add remarks for this devotee…" data-morning-remark maxlength="1000" onchange="setMorningRemark('${periodKey}', '${periodKey === 'weekly' ? (APP.morningSelectedWeek || 'latest_7') : (APP.morningSelectedMonth || 'current_month')}', '${esc(_morningDevKey(d))}', this.value)" style="width:100%;padding:5px 8px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)" ${canEditMorningRemarks(_morningDevKey(d)) ? '' : 'readonly'}>
       </div>
 
       <!-- Daily punches -->
@@ -34055,7 +34070,7 @@ label {
                            value="${esc(curRemark)}"
                            placeholder="Add remark…"
                            class="morning-remark-input"
-                           oninput="setMorningRemark('weekly','${esc(selectedWeekId)}','${esc(devKey)}',this.value)"
+                           data-morning-remark maxlength="1000" onchange="setMorningRemark('weekly','${esc(selectedWeekId)}','${esc(devKey)}',this.value)"
                            style="width:100%;min-width:90px;padding:3px 7px;font-size:11.5px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink)"
                            ${canEdit ? '' : 'readonly title="Read-only"'} />
                   </td>
@@ -34205,7 +34220,7 @@ label {
                            value="${esc(curRemark)}"
                            placeholder="Add remark…"
                            class="morning-remark-input"
-                           oninput="setMorningRemark('monthly','${esc(selectedMonthId)}','${esc(devKey)}',this.value)"
+                           data-morning-remark maxlength="1000" onchange="setMorningRemark('monthly','${esc(selectedMonthId)}','${esc(devKey)}',this.value)"
                            style="width:100%;min-width:90px;padding:3px 7px;font-size:11.5px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink)"
                            ${canEdit ? '' : 'readonly title="Read-only"'} />
                   </td>
@@ -44052,59 +44067,56 @@ label {
     }
 
     /* Follow-ups MongoDB API Sync */
+    let followupRead=null, followupRevision=0, followupWrites=0;
     async function fetchFollowupsFromBackend() {
-      try {
-        const res = await scopedPreachFetch('/api/followups');
-        if (!res.ok) return;
-        const json = await res.json();
-        if (json && json.success && Array.isArray(json.data)) {
-          let deletedIds = new Set();
-          try {
-            const delRaw = localStorage.getItem('bace_deleted_followups_store');
-            if (delRaw) deletedIds = new Set(JSON.parse(delRaw));
-          } catch (e) { }
+      const token=batchToken();
+      if(!token || followupWrites) return false;
+      if(followupRead?.token===token) return followupRead.promise;
+      const job={token},revision=followupRevision;
+      followupRead=job;
+      job.promise=(async()=>{
+        try {
+          const res=await scopedPreachFetch('/api/followups',{cache:'no-store'});
+          if(!res.ok)return false;
+          const json=await res.json();
+          if(token!==batchToken()||revision!==followupRevision||!json.success||!Array.isArray(json.data))return false;
+          const changed=JSON.stringify(DB.followups)!==JSON.stringify(json.data);
+          DB.followups=json.data;
+          if(changed&&(!APP.route||APP.route==='#/'||/^#\/(followups?|batch|home|reports)\b/.test(APP.route)))queueBaceDataRender();
+          return true;
+        }catch{return false;}
+        finally{if(followupRead===job)followupRead=null;}
+      })();
+      return job.promise;
+    }
 
-          if (json.data.length > 0) {
-            const remoteMap = new Map();
-            json.data.forEach(item => {
-              const fid = item.customId || item.id;
-              if (!deletedIds.has(fid) && !deletedIds.has(item.id)) {
-                remoteMap.set(fid, item);
-              }
-            });
-            (DB.followups || []).forEach(local => {
-              if (!deletedIds.has(local.id)) {
-                remoteMap.set(local.id, Object.assign({}, remoteMap.get(local.id) || {}, local));
-              }
-            });
-            DB.followups = Array.from(remoteMap.values());
-            saveFollowupsToStorage();
-            if (APP.route && (APP.route.startsWith('#/followup') || APP.route.startsWith('#/batch'))) render();
-          } else if (DB.followups && DB.followups.length > 0) {
-            // Never upload cached follow-ups when shared data is empty.
-          }
+    async function writeSharedFollowup(url, method, body) {
+      const token=batchToken();
+      if(!token)return false;
+      followupRevision++;
+      followupWrites++;
+      try {
+        const res=await scopedPreachFetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+        if(!res.ok)throw Error('not saved');
+        return token===batchToken();
+      } catch {
+        if(token===batchToken())toast('Follow-up change was not saved to BACE.');
+        return false;
+      } finally {
+        followupWrites--;
+        if(!followupWrites&&batchToken()){
+          if(followupRead?.token===batchToken())await followupRead.promise;
+          await void fetchFollowupsFromBackend();
         }
-      } catch (e) {
-        // Graceful offline fallback
       }
     }
 
-    async function syncFollowupSaveToBackend(fu) {
-      try {
-        await scopedPreachFetch('/api/followups', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(fu)
-        });
-      } catch (e) { }
+    function syncFollowupSaveToBackend(fu) {
+      return writeSharedFollowup('/api/followups','POST',fu);
     }
 
-    async function syncFollowupDeleteToBackend(fuId) {
-      try {
-        await scopedPreachFetch('/api/followups/' + encodeURIComponent(fuId), {
-          method: 'DELETE'
-        });
-      } catch (e) { }
+    function syncFollowupDeleteToBackend(fuId) {
+      return writeSharedFollowup('/api/followups/'+encodeURIComponent(fuId),'DELETE');
     }
 
     async function syncAllFollowupsToBackend() {
@@ -45114,20 +45126,20 @@ label {
       const done = acts.filter(a => a.status.startsWith('Completed')).length;
       const missed = acts.filter(a => a.status === 'Missed').length;
       const att = DB.attendance.filter(a => inRange(a.date, from, to));
-      const attPct = pct(att.filter(a => a.status === 'Present').length, att.length);
+      const attPct = att.length ? pct(att.filter(a => a.status === 'Present').length, att.length) : null;
       const contacts = DB.contacts.filter(c => inRange(c.firstContact, from, to));
       const months = monthsBack(6);
-      const overallAttRate = pct(DB.attendance.filter(a => a.status === 'Present').length, DB.attendance.length) || 85;
       const attTrend = months.map(x => {
         const rec = DB.attendance.filter(a => { const d = parseDate(a.date); return d && d.getMonth() === x.m && d.getFullYear() === x.y });
         const p = rec.filter(a => a.status === 'Present').length;
         const abs = rec.filter(a => a.status === 'Absent').length;
-        const rate = rec.length > 0 ? pct(p, rec.length) : overallAttRate;
+        const rate = rec.length > 0 ? pct(p, rec.length) : null;
         return {
           label: x.label, v: rate,
           tip: `${x.label} ${x.y}\nAttendance: ${rate}%\nPresent: ${p}\nAbsent: ${abs}\nTotal records: ${rec.length}`
         }
       });
+      const recordedTrend=attTrend.filter(x=>x.v!==null);
       const tab = APP.tab.rep || 'Overview';
       const tabs = ['Overview', 'Departments', 'Preaching', 'Attendance'];
       const filters = `<div class="card" style="margin-bottom:15px"><div class="toolbar">
@@ -45142,11 +45154,11 @@ label {
      ${stat('Activities', acts.length, 'in this range', { em: '📋', r: '#/assign' })}
      ${stat('Completed', done, `${pct(done, done + missed)}% completion`, { em: '✅', act: 'drill-list', arg: 'Completed' })}
      ${stat('Missed', missed, 'click to see which', { em: '⚠️', act: 'drill-list', arg: 'Missed', tint: missed > 0 })}
-     ${stat('Attendance', attPct + '%', `${att.length} records`, { em: '📊', r: '#/attendance' })}
+     ${stat('Attendance', attPct===null?'Not recorded':attPct+'%', `${att.length} records`, { em: '📊', r: '#/attendance' })}
      ${stat('New contacts', contacts.length, 'first met in range', { em: '🌱', act: 'go', r: '#/contacts' })}
      ${stat('Devotees', STATS().total, `${STATS().neu} new`, { em: '👥', act: 'go', r: '#/devotees' })}</div>
     <div class="grid g-2-1" style="margin-bottom:15px">
-     ${section('Attendance trend — hover for exact numbers', `<div class="card-b">${lineChart(attTrend, { unit: '%' })}</div>`)}
+     ${section('Attendance trend — hover for exact numbers', `<div class="card-b">${recordedTrend.length?lineChart(recordedTrend, { unit: '%' }):'<p class="muted">No attendance recorded in the chart period.</p>'}</div>`)}
      ${section('Activity mix', `<div class="card-b">${barChart(ACTIVITY_TYPES.map(([t]) => ({
         l: t, v: acts.filter(a => a.type === t).length,
         tip: `${t}\nTotal: ${acts.filter(a => a.type === t).length}\nCompleted: ${acts.filter(a => a.type === t && a.status.startsWith('Completed')).length}`
@@ -53921,9 +53933,9 @@ label {
           const curVal = getMorningRemark('daily', dt, devKey);
           const nextVal = window.prompt(`Dated remark for ${devName} (${fmtD(dt)}):\n(Leave blank to clear)`, curVal);
           if (nextVal !== null) {
-            setMorningRemark('daily', dt, devKey, nextVal.trim());
-            toast(nextVal.trim() ? 'Dated remark saved' : 'Dated remark cleared', '📝');
-            render();
+            void setMorningRemark('daily', dt, devKey, nextVal.trim()).then(saved=>{
+              if(saved){toast(nextVal.trim() ? 'Dated remark saved' : 'Dated remark cleared');render();}
+            });
           }
           break;
         }
@@ -55063,7 +55075,7 @@ label {
     loadDevoteesFromStorage();
     loadPreachingFilters();
     loadAttendanceFromStorage();
-    loadFollowupsFromStorage();
+    DB.followups=[]; // Do not treat device backups as shared data.
     fetchFollowupsFromBackend();
     try {
       const sbAttB = localStorage.getItem('bace_att_batch');
@@ -55357,11 +55369,12 @@ label {
     const batchScreen=()=> /^#\/(preaching|batches|batch|batch-attendance|preaching-reports|admin)\b/.test(baceRoute());
     function refreshBaceRoute(){
       const route=baceRoute();
+      if(route==='#/'||/^#\/(followups?|batch|reports)\b/.test(route))void fetchFollowupsFromBackend();
       if(batchScreen()||route==='#/devotees'||route==='#/')void loadBatchesFromBackend().then(()=>{
         if(/^#\/(preaching|batches|preaching-reports)\b/.test(baceRoute()))for(const b of permittedBatches('view'))if(!preachAttendance.has(b.id))void loadPreachAttendance(b.id);
       });
       if(/^#\/(devotees|devotee|admin|batch)\b/.test(route))void syncDevoteesFromServer();
-      if(/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(route)){void loadRostersFromBackend();void loadMorningAttendanceFromBackend();}
+      if(/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(route)){void loadRostersFromBackend();void loadMorningAttendanceFromBackend();void refreshMorningRemarks();}
     }
     APP._booting = true;
     (async function bootAppWithSplash() {
@@ -56257,6 +56270,10 @@ installGlobalInputClearButtons();
             list.append(aiElement('li','',clean));
           }else{list=null;card.append(aiElement('p','',clean));}
         }
+        const topicRoute={preaching:'open-preaching',departments:'open-departments',calendar:'open-calendar'}[action];
+        const link=navigation.get(topicRoute);
+        const siteNav=link&&[...NAV_TOP,...NAV_BOTTOM,...PILLARS.flatMap(x=>x.items||[])].find(x=>x.r===link.path);
+        if(siteNav?.t&&(!link.permission||can(link.permission)))answerButton(card,siteNav.t,()=>runAction(topicRoute));
         if(action==='exports')answerButton(card,'Choose a report',()=>chooseReport('report-picker'));
       }
       function showStats(title,subtitle,metrics,bars=[],scale=100) {
@@ -56476,12 +56493,16 @@ installGlobalInputClearButtons();
         }catch{if(allowed())tell('I could not load the live roster. Please try again.');}
         finally{busy=false;}
       }
-      function showCalendarAgenda(question){
+      async function showCalendarAgenda(question){
         chooser.hidden=true;
+        const token=batchToken(),current=epoch;
+        const fresh=await loadSharedProgrammes(true);
+        if(!token||token!==batchToken()||current!==epoch)return;
+        if(!fresh)return tell('I could not check the latest calendar. Please try again.');
         const tomorrow=/\btomorrow\b/.test(question);
         const week=/\b(?:this week|next seven days)\b/.test(question)&&!tomorrow;
-        const now=new Date();
-        const from=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(tomorrow?1:0));
+        const [iy,im,day]=istTodayIso().split('-').map(Number);
+        const from=new Date(iy,im-1,day+(tomorrow?1:0),12);
         if(week&&/\bthis week\b/.test(question))from.setDate(from.getDate()-(from.getDay()+6)%7);
         const to=new Date(from);if(week)to.setDate(to.getDate()+6);
         const a=iso(from),b=iso(to);
@@ -56570,7 +56591,7 @@ installGlobalInputClearButtons();
           if (action==='devotee-stats') {
             chooser.hidden=true;
             if(!can('directory'))return tell('Devotee stats are not available with your access.');
-            await syncDevoteesFromServer(devoteeSyncState==='error');
+            await syncDevoteesFromServer(true);
             if(current!==epoch || localStorage.getItem('bace_token')!==token || !can('directory'))return;
             if(directorySource?.token!==token || devoteeSyncState==='error' || devoteeSyncState==='sign-in')return tell(devoteeSyncState==='loading'?'Devotee stats are not ready yet. Try again in a moment.':'Could not load devotee stats. Try again.');
             const rows=currentDirectoryRows().filter(d=>!isHiddenFromDirectory(d)&&canViewInDirectory(d));
@@ -56609,7 +56630,8 @@ installGlobalInputClearButtons();
           }
           if (action === 'summary') {
             setStatus('Loading summary.');
-            if (!preachAttendance.get(b.id)?.ready) await loadPreachAttendance(b.id,true);
+            const [fresh,scheduleFresh]=await Promise.all([loadPreachAttendance(b.id,true),loadSharedProgrammes(true)]);
+          if((!fresh||!scheduleFresh)&&current===epoch&&batchToken()===token)return tell('I could not verify the latest batch records. Please try again.');
             if (current !== epoch || localStorage.getItem('bace_token')!==token || !batchesAllowed().some(x=>x.id===b.id)) return;
             const range = chosen.range;
             const report = computePreachReportRange(b.id,range.from,range.to);

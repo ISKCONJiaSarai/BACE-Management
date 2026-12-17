@@ -3,6 +3,48 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const { Devotee, Attendance } = require('../models');
 router.use('/preaching',require('./batchAttendanceRoutes'));
+const {Batch}=require('../models');
+const {requireApproved,rights,scopes,validRef,byRef,id}=require('../middleware/preachingAccess');
+const morningRemarkSchema=new mongoose.Schema({
+  periodType:{type:String,required:true}, periodId:{type:String,required:true},
+  devotee:{type:mongoose.Schema.Types.ObjectId,required:true}, text:{type:String,required:true}
+},{timestamps:true});
+morningRemarkSchema.index({periodType:1,periodId:1,devotee:1},{unique:true});
+const MorningRemark=mongoose.models.MorningRemark||mongoose.model('MorningRemark',morningRemarkSchema);
+async function morningRemarkScope(req){
+  if(rights(req.user,req.devotee).privileged || ['area_leader','coordinator','preaching_coord','preaching_manager'].includes(req.user.role))return {};
+  if(!req.devotee)return null;
+  const allowed=scopes(req.user,req.devotee,await Batch.find().lean(),'edit').filter(x=>/^[a-f0-9]{24}$/i.test(x));
+  return allowed.length?{batch:{$in:allowed}}:null;
+}
+router.get('/morning-remarks',...requireApproved,async(req,res,next)=>{
+  try{
+    const scope=await morningRemarkScope(req);
+    if(!scope)return res.json({success:true,remarks:{}});
+    const people=await Devotee.find(scope).select('_id customId').lean();
+    const names=new Map(people.map(d=>[id(d),String(d.customId||id(d))]));
+    const rows=await MorningRemark.find({devotee:{$in:people.map(d=>d._id)}}).select('periodType periodId devotee text').lean();
+    const remarks=Object.fromEntries(rows.flatMap(x=>{
+      const key=id(x.devotee),custom=names.get(key);
+      return custom?[...new Set([key,custom])].map(k=>[x.periodType+'_'+x.periodId+'_'+k,x.text]):[];
+    }));
+    res.json({success:true,remarks});
+  }catch(e){next(e);}
+});
+router.put('/morning-remarks',...requireApproved,async(req,res,next)=>{
+  try{
+    const {periodType,periodId,devKey,text}=req.body||{};
+    if(!['daily','weekly','monthly'].includes(periodType)||!validRef(periodId)||!validRef(devKey)||typeof text!=='string'||text.length>1000)return res.sendStatus(400);
+    const scope=await morningRemarkScope(req);
+    if(!scope)return res.sendStatus(403);
+    const person=await Devotee.findOne({$and:[byRef(devKey),scope]}).select('_id').lean();
+    if(!person)return res.sendStatus(404);
+    const key={periodType,periodId,devotee:person._id}, cleaned=text.trim();
+    if(cleaned)await MorningRemark.updateOne(key,{$set:{text:cleaned}},{upsert:true});
+    else await MorningRemark.deleteOne(key);
+    res.json({success:true});
+  }catch(e){next(e);}
+});
 
 // Helper to escape regex special characters
 const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
