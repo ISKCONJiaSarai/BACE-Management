@@ -22316,7 +22316,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=ai-compact-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=ai-answers-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56190,6 +56190,56 @@ installGlobalInputClearButtons();
         msgs.textContent = text || '';
         msgs.scrollTop = 0;
       }
+      function aiElement(tag,className,value) {
+        const el=document.createElement(tag);
+        if(className)el.className=className;
+        if(value!=null)el.textContent=String(value);
+        return el;
+      }
+      function showAnswer(title,subtitle='') {
+        tell('');msgs.hidden=false;
+        const card=aiElement('div','bace-ai-answer');
+        card.append(aiElement('strong','bace-ai-answer-title',title));
+        if(subtitle)card.append(aiElement('small','bace-ai-answer-sub',subtitle));
+        msgs.append(card);return card;
+      }
+      function answerButton(card,label,onClick) {
+        const button=aiElement('button','bace-ai-answer-btn',label);
+        button.type='button';button.addEventListener('click',onClick);card.append(button);
+      }
+      function showGuide(action,reply,live=false) {
+        const title={navigation:'Website guide',attendance:'Mark attendance',exports:'Export a report'}[action];
+        const card=showAnswer(title,live?'Gemini':'BACE guide');
+        let list=null;
+        for(const line of String(reply).slice(0,3000).split(/\r?\n/)){
+          const entry=line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/);
+          const clean=(entry?.[1]||line).replace(/^\s*#{1,6}\s*/,'').replace(/[*_`]/g,'').trim();
+          if(!clean)continue;
+          if(entry){
+            if(!list){list=aiElement('ul','bace-ai-guide-list');card.append(list);}
+            list.append(aiElement('li','',clean));
+          }else{list=null;card.append(aiElement('p','',clean));}
+        }
+        if(action==='exports')answerButton(card,'Choose a report',()=>chooseReport('report-picker'));
+      }
+      function showStats(title,subtitle,metrics,bars=[],scale=100) {
+        const card=showAnswer(title,subtitle);
+        const tiles=aiElement('dl','bace-ai-tiles');
+        for(const [label,value] of metrics){
+          const tile=aiElement('div','bace-ai-tile');
+          tile.append(aiElement('dt','',label),aiElement('dd','',value));tiles.append(tile);
+        }
+        card.append(tiles);
+        for(const [label,value] of bars){
+          const row=aiElement('div','bace-ai-bar');
+          const captions=aiElement('div','bace-ai-bar-label');
+          captions.append(aiElement('span','',label),aiElement('strong','',scale===100&&label==='Recorded attendance'?value+'%':value));
+          const meter=aiElement('progress','');
+          meter.max=Math.max(1,scale);meter.value=value;meter.setAttribute('aria-label',label);
+          row.append(captions,meter);card.append(row);
+        }
+        return card;
+      }
       function stopVoice() {
         const run = listening;
         listening = null;
@@ -56313,8 +56363,9 @@ installGlobalInputClearButtons();
               const level=Number(b.level);
               if(Number.isInteger(level)&&level>0)byLevel.set(level,(byLevel.get(level)||0)+1);
             }
-            const breakdown=[...byLevel].sort(([a],[b])=>a-b).map(([level,count])=>'L'+level+': '+count).join('  |  ');
-            return tell('Devotees you can view: '+rows.length+'\nWith a batch: '+assigned+'\nWithout a batch: '+(rows.length-assigned)+(breakdown?'\nBy batch level: '+breakdown:''));
+            const levels=[...byLevel].sort(([a],[b])=>a-b).map(([level,count])=>['Level '+level,count]);
+            return showStats('Devotee stats','Based on the directory you can view',
+              [['Total',rows.length],['In a batch',assigned],['Unassigned',rows.length-assigned]],levels,rows.length);
           }
           if (help.has(action)) {
             tell('Thinking…');
@@ -56324,8 +56375,8 @@ installGlobalInputClearButtons();
             });
             const out = await res.json().catch(() => ({}));
             if (current !== epoch) return;
-            if (!res.ok || !out.success) return tell(help.get(action));
-            return tell(out.reply || help.get(action));
+            if (!res.ok || !out.success || !out.reply) return showGuide(action,help.get(action));
+            return showGuide(action,out.reply,true);
           }
           const b = batchesAllowed().find(b=>b.id===chosen?.bid);
           if (!b) return tell('Open a batch you have report access to first.');
@@ -56342,15 +56393,16 @@ installGlobalInputClearButtons();
             if (!report?.batch) return tell('Saved attendance isn’t available for this period.');
             const stats = report.batch;
             const attended = (report.students || []).filter(s => (s.present || 0) > 0).length;
-            tell(formatPeriodBadge(range.from,range.to)+'\nClasses held: '+stats.held+
-              '\nAttendance: '+(stats.rate==null?'Not recorded':stats.rate+'%')+
-              '\nStudents attended: '+attended);
+            const card=showStats(b.name+' summary',formatPeriodBadge(range.from,range.to),
+              [['Classes held',stats.held],['Students attended',attended],['Attendance',stats.rate==null?'Not recorded':stats.rate+'%']],
+              stats.rate==null?[]:[['Recorded attendance',stats.rate]]);
+            answerButton(card,'Preview batch PDF',()=>void runAction('batch-pdf',{bid:b.id,range}));
             return;
           }
           const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF,'followup-pdf':openFollowupReportPDF}[action];
           if (pdf) { closePanel(); await pdf(b.id,chosen.range); }
         } catch {
-          if (current === epoch) tell(help.get(action) || 'Couldn’t complete that. Try again.');
+          if (current === epoch) { if(help.has(action))showGuide(action,help.get(action));else tell('Couldn’t complete that. Try again.'); }
         } finally { busy = false; }
       }
       async function startVoice() {
