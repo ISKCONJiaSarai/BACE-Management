@@ -30640,10 +30640,12 @@
       margin: 20px auto;
       padding: ${isLandscape ? '10mm 12mm' : '12mm 15mm'};
       background: #ffffff;
-      font-size: 11px;
+      font-size: 11.5px;
       line-height: 1.45;
       box-shadow: 0 16px 40px rgba(0,0,0,0.25), 0 0 0 1px rgba(0,0,0,0.06);
     }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { overflow-wrap: anywhere; word-break: break-word; }
     h1, h2, h3, .report-title, .stat-card .val {
       font-family: 'Cinzel', 'Outfit', sans-serif;
     }
@@ -42634,6 +42636,7 @@ label {
     const preachRate=x=>x.rate==null?'–':x.rate+'%'+(x.provisional?'*':'');
     let preachSadhanaModal=null;
     let preachSpDetailKey='';
+    let preachSpJapaSliceKey='';
     function preachStudentProgressPanel(bid){
       const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
       if(!state?.ready||state.failed)return state?.failed?'<div class="card pad" style="text-align:center"><button class="btn sm" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button></div>':'<div class="bace-data-placeholder" role="status" aria-label="Opening student progress"></div>';
@@ -42648,17 +42651,61 @@ label {
       const regCount=rated.filter(r=>r.rate>=75).length, modCount=rated.filter(r=>r.rate>=50&&r.rate<75).length, lowCount=rated.filter(r=>r.rate<50).length, unmCount=rows.length-rated.length;
       const japaRows=rows.filter(r=>r.sadhana.rounds!=null&&r.sadhana.rounds>=0);
       const avgJapa=japaRows.length?Math.round(japaRows.reduce((s,r)=>s+r.sadhana.rounds,0)/japaRows.length*10)/10:null;
-      const j16=japaRows.filter(r=>r.sadhana.rounds>=16).length, j8=japaRows.filter(r=>r.sadhana.rounds>=8&&r.sadhana.rounds<16).length, jLow=japaRows.filter(r=>r.sadhana.rounds<8).length, jUnm=rows.length-japaRows.length;
+      const japaBuckets=[
+        {key:'j16',label:'16+ rds',color:'#10b981',items:japaRows.filter(r=>r.sadhana.rounds>=16)},
+        {key:'j8',label:'8–15 rds',color:'#6366f1',items:japaRows.filter(r=>r.sadhana.rounds>=8&&r.sadhana.rounds<16)},
+        {key:'jLow',label:'0–7 rds',color:'#f59e0b',items:japaRows.filter(r=>r.sadhana.rounds<8)},
+        {key:'jUnm',label:'Unrecorded',color:'#94a3b8',items:rows.filter(r=>r.sadhana.rounds==null||r.sadhana.rounds<0)}
+      ];
+      const totalMembers=rows.length;
+      let pieOffset=0;
+      const pieSlices=totalMembers?japaBuckets.map(bk=>{
+        const cnt=bk.items.length;
+        if(!cnt)return '';
+        const pct=cnt/totalMembers*100, start=pieOffset;
+        pieOffset+=pct;
+        const isOn=preachSpJapaSliceKey===bk.key;
+        return '<circle class="bace-sp-pie-slice'+(isOn?' is-on':'')+'" cx="44" cy="44" r="30" pathLength="100" fill="none" stroke="'+bk.color+'" stroke-width="'+(isOn?'19':'16')+'" stroke-dasharray="'+pct+' '+(100-pct)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 44 44)" data-act="toggle-sp-japa-slice" data-slice="'+bk.key+'" role="button" tabindex="0" aria-label="'+esc(bk.label)+': '+cnt+' students"/>';
+      }).join(''):'';
+      const pieSvg='<svg class="bace-sp-pie-svg" viewBox="0 0 88 88" role="img" aria-label="Japa distribution pie chart">'
+        +'<circle cx="44" cy="44" r="30" fill="none" stroke="var(--line)" stroke-width="16"/>'
+        +pieSlices
+        +'<text x="44" y="42" text-anchor="middle" dominant-baseline="central" fill="var(--ink)" font-family="var(--f-head)" font-size="14" font-weight="800">'+(avgJapa==null?'–':avgJapa)+'</text>'
+        +'<text x="44" y="55" text-anchor="middle" dominant-baseline="central" fill="var(--ink-3)" font-size="7.5" font-weight="750">AVG RDS</text>'
+        +'</svg>';
+      const pieLegend='<div class="bace-sp-pie-legend">'+japaBuckets.map(bk=>{
+        const isOn=preachSpJapaSliceKey===bk.key;
+        return '<button type="button" class="bace-sp-pie-pill'+(isOn?' is-on':'')+'" data-act="toggle-sp-japa-slice" data-slice="'+bk.key+'" aria-pressed="'+isOn+'">'
+          +'<i style="background:'+bk.color+'"></i><span>'+esc(bk.label)+'</span><b>'+bk.items.length+'</b></button>';
+      }).join('')+'</div>';
+      const activeSlice=japaBuckets.find(bk=>bk.key===preachSpJapaSliceKey);
+      let sliceDetailHtml='';
+      if(activeSlice){
+        const cnt=activeSlice.items.length;
+        const pct=totalMembers?Math.round(cnt*100/totalMembers):0;
+        const sliceRated=activeSlice.items.filter(r=>r.rate!=null);
+        const sliceAtt=sliceRated.length?Math.round(sliceRated.reduce((s,r)=>s+r.rate,0)/sliceRated.length)+'%':'–';
+        const avgRds=activeSlice.key!=='jUnm'&&cnt?Math.round(activeSlice.items.reduce((s,r)=>s+(r.sadhana.rounds||0),0)/cnt*10)/10:null;
+        sliceDetailHtml='<div class="bace-sp-japa-detail">'
+          +'<span class="bace-sp-chip" style="background:'+activeSlice.color+'22;color:'+activeSlice.color+'">'+esc(activeSlice.label)+': '+cnt+' ('+pct+'%)</span>'
+          +'<span>Avg Att: <b>'+sliceAtt+'</b></span>'
+          +(avgRds!=null?'<span>· Avg Japa: <b>'+avgRds+' rds</b></span>':'')
+          +'</div>';
+      }
       const spStat=(key,tone,icon,lbl,val)=>'<button type="button" class="bace-sp-stat is-'+tone+(preachSpDetailKey===key?' is-on':'')+'" data-act="toggle-sp-stat" data-k="'+key+'" aria-pressed="'+(preachSpDetailKey===key)+'"><span class="bace-sp-stat-top"><span>'+icon+'</span><span>'+lbl+'</span></span><strong>'+esc(String(val))+'</strong></button>';
-      const statBar='<div class="bace-sp-stats">'
+      const leftStack='<div class="bace-sp-left">'
         +spStat('students','indigo','👥','Students',rows.length)
         +spStat('att','green','📈','Avg Att.',avgAtt==null?'–':avgAtt+'%')
-        +spStat('japa','amber','📿','Avg Japa',avgJapa==null?'–':avgJapa)
         +'</div>';
+      const japaCard='<div class="bace-sp-japa-card">'
+        +'<div class="bace-sp-japa-head"><span class="bace-sp-japa-title"><span>📿</span><span>Japa Rounds</span></span><span class="bace-sp-japa-avg">'+(avgJapa==null?'No data':'Avg '+avgJapa+' rds')+'</span></div>'
+        +'<div class="bace-sp-pie-wrap">'+pieSvg+pieLegend+'</div>'
+        +sliceDetailHtml
+        +'</div>';
+      const heroGrid='<div class="bace-sp-hero">'+leftStack+japaCard+'</div>';
       const detailMap={
         students:'<span class="bace-sp-chip is-indigo">Total: '+rows.length+'</span><span class="bace-sp-chip is-green">Regular (≥75%): '+regCount+'</span><span class="bace-sp-chip is-amber">Needs Care (&lt;50%): '+lowCount+'</span>',
-        att:'<span class="bace-sp-chip is-green">≥75%: '+regCount+'</span><span class="bace-sp-chip is-indigo">50–74%: '+modCount+'</span><span class="bace-sp-chip is-amber">&lt;50%: '+lowCount+'</span><span class="bace-sp-chip is-muted">No marks: '+unmCount+'</span>',
-        japa:'<span class="bace-sp-chip is-green">16+ rds: '+j16+'</span><span class="bace-sp-chip is-indigo">8–15 rds: '+j8+'</span><span class="bace-sp-chip is-amber">0–7 rds: '+jLow+'</span><span class="bace-sp-chip is-muted">Unrecorded: '+jUnm+'</span>'
+        att:'<span class="bace-sp-chip is-green">≥75%: '+regCount+'</span><span class="bace-sp-chip is-indigo">50–74%: '+modCount+'</span><span class="bace-sp-chip is-amber">&lt;50%: '+lowCount+'</span><span class="bace-sp-chip is-muted">No marks: '+unmCount+'</span>'
       };
       const detailStrip=preachSpDetailKey&&detailMap[preachSpDetailKey]?'<div class="bace-sp-detail is-'+preachSpDetailKey+'">'+detailMap[preachSpDetailKey]+'</div>':'';
       const headBar='<div class="bace-sp-headbar"><span class="bace-sp-sub">STUDENT PROGRESS · ALL TIME</span>'+(canReport?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-student-progress-pdf" data-b="'+esc(bid)+'">'+pdfIconSvg(15)+'<span>Student PDF</span></button>':'')+'</div>';
@@ -42674,7 +42721,7 @@ label {
             +'<div class="bace-sp-metric"><small>Current Reading</small><b>'+esc(hrText)+'</b></div>'
           +'</div></div>';
       }).join(''):'<div class="card pad"><p class="tiny" style="margin:0">No members recorded.</p></div>';
-      return '<section class="bace-sp-wrap">'+headBar+statBar+detailStrip+'<div class="bace-sp-list">'+cards+'</div></section>';
+      return '<section class="bace-sp-wrap">'+headBar+heroGrid+detailStrip+'<div class="bace-sp-list">'+cards+'</div></section>';
     }
     function openStudentSadhanaEdit(bid,did){
       if(!batchAccess(bid,'configure'))return;
@@ -42714,8 +42761,9 @@ label {
         toast('Sadhana saved.');
       }catch(e){toast(e.message||'Could not save sadhana.');}
     }
-    function buildPreachingA4ReportHtml({pageTitle,reportTitle,scopeLine,periodLine,bodyHtml}){
+    function buildPreachingA4ReportHtml({pageTitle,reportTitle,scopeLine,periodLine,bodyHtml,isLandscape}){
       const headerHtml = getStandardReportHTMLHeader({
+        isLandscape: !!isLandscape,
         pageTitle: pageTitle || 'BACE_Preaching_Report',
         previewTitle: reportTitle || 'Report',
         kicker: 'ISKCON BACE, JIA SARAI',
@@ -42733,12 +42781,12 @@ label {
           .p-a4-kpi small{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:#475569}
           .p-a4-kpi strong{display:block;font-size:18px;font-weight:800;margin-top:2px;color:#0f172a}
           .p-a4-sec{margin-bottom:14px;break-inside:avoid}
-          .p-a4-sec h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#334155;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin:0 0 8px}
-          table{width:100%;border-collapse:collapse;font-size:11px}
+          .p-a4-sec h2{font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#334155;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin:0 0 8px}
+          table{width:100%;border-collapse:collapse;font-size:11.5px;table-layout:fixed}
           thead{display:table-header-group}
           tr{break-inside:avoid}
-          th{background:#f1f5f9;color:#1e293b;text-align:left;padding:6px 8px;border:1px solid #cbd5e1;font-weight:800}
-          td{padding:6px 8px;border:1px solid #e2e8f0;vertical-align:top}
+          th{background:#f1f5f9;color:#1e293b;text-align:left;padding:7px 8px;border:1px solid #cbd5e1;font-weight:800;overflow-wrap:anywhere;word-break:break-word}
+          td{padding:7px 8px;border:1px solid #e2e8f0;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;line-height:1.4}
           .p-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#f1f5f9;color:#0f172a}
           .p-page-break{page-break-before:always;break-before:page}
         `
@@ -42770,24 +42818,272 @@ label {
       prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Overview Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml}));
     }
     async function openStudentProgressPDF(bid){
-      const b=batch(bid);if(!b?.access?.report)return;
+      const b=batch(bid), token=batchToken();
+      if(!b?.access?.report)return;
       const prev=openReportPreview(null,b.name+' · Student Progress');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
+      let allNotes=[];
+      if(token){
+        try{
+          const res=await fetch(preachAttURL(bid)+'/call-notes',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+          const out=await res.json();
+          if(res.ok&&out.success&&Array.isArray(out.notes))allNotes=out.notes;
+        }catch{}
+      }
+      const notesByMember=new Map();
+      for(const n of allNotes){
+        const k=String(n.memberId||'');
+        if(!k)continue;
+        if(!notesByMember.has(k))notesByMember.set(k,[]);
+        notesByMember.get(k).push(n);
+      }
       const state=preachAttendance.get(bid), todayIso=istTodayIso();
-      const rep=computePreachReportRange(bid,'2020-01-01',todayIso), rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
+      const rep=computePreachReportRange(bid,'2020-01-01',todayIso);
+      const stuMap=new Map((rep?.students||[]).map(s=>[s.id,s]));
       const rows=[...(state?.members||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{sensitivity:'base',numeric:true}));
-      const bodyHtml=rows.length?'<div class="p-a4-sec"><table><thead><tr><th>Student</th><th>Attendance %</th><th>Japa</th><th>Current Reading</th></tr></thead><tbody>'
+      const summarizeComments=(notes)=>{
+        const comments=notes.filter(n=>n.text&&n.text.trim());
+        if(!comments.length)return '—';
+        const seen=new Set();
+        const parts=[];
+        for(const c of comments){
+          const clean=c.text.trim().replace(/\s+/g,' ');
+          const key=clean.toLowerCase();
+          if(seen.has(key))continue;
+          seen.add(key);
+          const dt=c.createdAt?fmtD(String(c.createdAt).slice(0,10)):'';
+          const by=c.authorName?c.authorName.split(' ')[0]:'';
+          const tag=[dt,by].filter(Boolean).join(', ');
+          parts.push((tag?'['+tag+'] ':'')+clean);
+          if(parts.length>=6)break;
+        }
+        const extra=comments.length>parts.length?` (+${comments.length-parts.length} more)`:'';
+        return parts.join(' • ')+extra;
+      };
+      const bodyHtml=rows.length?'<div class="p-a4-sec"><table>'
+        +'<colgroup><col style="width:15%"><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:14%"><col style="width:29%"></colgroup>'
+        +'<thead><tr><th>Student</th><th>Attended</th><th>Attendance %</th><th>Positive Calls</th><th>Japa</th><th>Current Reading</th><th>Facilitator Remarks Summary</th></tr></thead><tbody>'
         +rows.map(m=>{
-          const r=rateById.get(m.id), s=preachMemberSadhana(bid,m);
-          const japa=s.rounds!=null&&s.rounds>0?s.rounds+' rounds/day':(s.rounds===0?'0 rounds/day':'Not recorded');
-          return '<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(r==null?'Not recorded':(Math.round(r*10)/10+'%'))+'</td><td>'+esc(japa)+'</td><td>'+esc(formatReadingBook(s))+'</td></tr>';
+          const st=stuMap.get(m.id), r=st?.rate, s=preachMemberSadhana(bid,m);
+          const attCount=st?`${st.present} / ${st.eligible}`:'0 / 0';
+          const mNotes=notesByMember.get(m.id)||[];
+          const posCount=mNotes.filter(n=>n.response==='Coming').length;
+          const totalResp=mNotes.filter(n=>n.response).length;
+          const posStr=totalResp?`${posCount} / ${totalResp} Coming`:'0';
+          const japa=s.rounds!=null&&s.rounds>0?s.rounds+' rds/day':(s.rounds===0?'0 rds/day':'Not recorded');
+          const remSummary=summarizeComments(mNotes);
+          return '<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(attCount)+'</td><td>'+esc(r==null?'Not recorded':(Math.round(r*10)/10+'%'))+'</td><td>'+esc(posStr)+'</td><td>'+esc(japa)+'</td><td>'+esc(formatReadingBook(s))+'</td><td style="font-size:10.5px;color:#334155">'+esc(remSummary)+'</td></tr>';
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>';
-      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
+    }
+    function generateCallingReportCanvas({ batchName, sessLine, counts, attStats, byFac }) {
+      const pad = 20, innerW = 600, totalW = innerW + pad * 2;
+      const pieCols = { 'Coming': '#10b981', 'Not coming': '#ef4444', 'No answer': '#6366f1', 'Not sure': '#f59e0b', 'Not contacted': '#94a3b8' };
+      const tmp = document.createElement('canvas').getContext('2d');
+      const wrapLines = (text, maxW, font) => {
+        tmp.font = font;
+        const words = String(text || '').split(/\s+/).filter(Boolean);
+        if (!words.length) return [];
+        const lines = []; let cur = '';
+        for (const w of words) {
+          const test = cur ? cur + ' ' + w : w;
+          if (tmp.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; }
+          else cur = test;
+        }
+        if (cur) lines.push(cur);
+        return lines;
+      };
+      const sessLines = wrapLines(sessLine || 'Class Session', innerW - 60, 'bold 14.5px "Inter", -apple-system, sans-serif');
+      const pillH = Math.max(36, 16 + sessLines.length * 19);
+      const headerBlockH = 84 + pillH + 14;
+      const callingSecH = 178;
+      const attSecH = 92;
+      const facEntries = [...byFac.entries()];
+      let groupsH = 0;
+      const measuredGroups = facEntries.map(([fac, items]) => {
+        const mItems = items.map(r => {
+          const noteLines = r.text && r.text.trim() ? wrapLines(r.text.trim(), innerW - 52, '500 13.5px "Inter", -apple-system, sans-serif') : [];
+          const rowH = 38 + (noteLines.length ? noteLines.length * 18 + 6 : 0);
+          return { r, noteLines, rowH };
+        });
+        const gH = 40 + mItems.reduce((s, x) => s + x.rowH, 0) + 10;
+        groupsH += gH;
+        return { fac, mItems, gH };
+      });
+      if (!facEntries.length) groupsH = 58;
+      const footerH = 42;
+      const cardH = headerBlockH + callingSecH + attSecH + groupsH + footerH;
+      const totalH = cardH + pad * 2;
+      const canvas = document.createElement('canvas');
+      const scale = 2;
+      canvas.width = totalW * scale;
+      canvas.height = totalH * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      const rr = (x, y, w, h, r) => {
+        ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+      };
+      ctx.fillStyle = '#F4F6FA'; ctx.fillRect(0, 0, totalW, totalH);
+      rr(pad, pad, innerW, cardH, 16);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      drawUnifiedPosterHeader(ctx, pad, pad, innerW, 76, 'ISKCON BACE — JIA SARAI', `${batchName} · Calling Report`);
+
+      // Session info pill
+      rr(pad + 18, pad + 84, innerW - 36, pillH, 10);
+      ctx.fillStyle = '#F8FAFC'; ctx.fill();
+      ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#1E293B'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = 'bold 14.5px "Inter", -apple-system, sans-serif';
+      sessLines.forEach((ln, i) => ctx.fillText((i === 0 ? '📅 ' : '    ') + ln, pad + 30, pad + 93 + i * 19));
+
+      // Section 1: Calling Responses Pie
+      let cy = pad + headerBlockH;
+      ctx.fillStyle = '#475569'; ctx.font = 'bold 13px "Inter", -apple-system, sans-serif';
+      ctx.fillText('CALLING RESPONSES', pad + 20, cy + 4);
+      ctx.strokeStyle = '#E2E8F0'; ctx.beginPath(); ctx.moveTo(pad + 20, cy + 24); ctx.lineTo(pad + innerW - 20, cy + 24); ctx.stroke();
+
+      const pieCx = pad + 78, pieCy = cy + 96, pieR = 44;
+      const totalM = Object.values(counts).reduce((s, v) => s + v, 0);
+      let startAng = -Math.PI / 2;
+      if (totalM > 0) {
+        for (const [k, v] of Object.entries(counts)) {
+          if (!v) continue;
+          const sweep = (v / totalM) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(pieCx, pieCy, pieR, startAng, startAng + sweep);
+          ctx.strokeStyle = pieCols[k]; ctx.lineWidth = 20; ctx.stroke();
+          startAng += sweep;
+        }
+      } else {
+        ctx.beginPath(); ctx.arc(pieCx, pieCy, pieR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 20; ctx.stroke();
+      }
+      ctx.fillStyle = '#0F172A'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '800 20px "Inter", -apple-system, sans-serif';
+      ctx.fillText(String(totalM), pieCx, pieCy - 6);
+      ctx.fillStyle = '#64748B'; ctx.font = 'bold 10px "Inter", -apple-system, sans-serif';
+      ctx.fillText('TOTAL', pieCx, pieCy + 12);
+
+      // Legend items (2 columns to the right of pie)
+      const entries = Object.entries(counts);
+      entries.forEach(([k, v], idx) => {
+        const col = idx % 2, row = Math.floor(idx / 2);
+        const lx = pad + 156 + col * 212, ly = cy + 44 + row * 40;
+        rr(lx, ly, 200, 32, 8);
+        ctx.fillStyle = '#F8FAFC'; ctx.fill();
+        ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.beginPath(); ctx.arc(lx + 14, ly + 16, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = pieCols[k]; ctx.fill();
+        ctx.fillStyle = '#1E293B'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.font = '600 13.5px "Inter", -apple-system, sans-serif';
+        ctx.fillText(k, lx + 26, ly + 16);
+        ctx.fillStyle = '#0F172A'; ctx.textAlign = 'right';
+        ctx.font = '800 14.5px "Inter", -apple-system, sans-serif';
+        ctx.fillText(String(v), lx + 188, ly + 16);
+      });
+
+      // Section 2: Actual Attendance
+      cy += callingSecH;
+      ctx.fillStyle = '#475569'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = 'bold 13px "Inter", -apple-system, sans-serif';
+      ctx.fillText('ACTUAL ATTENDANCE', pad + 20, cy + 4);
+      ctx.strokeStyle = '#E2E8F0'; ctx.beginPath(); ctx.moveTo(pad + 20, cy + 24); ctx.lineTo(pad + innerW - 20, cy + 24); ctx.stroke();
+      const attItems = [
+        { k: 'Present', v: attStats.onTime || 0, c: '#10b981' },
+        ...(attStats.late ? [{ k: 'Late', v: attStats.late, c: '#f59e0b' }] : []),
+        { k: 'Absent', v: attStats.absent || 0, c: '#ef4444' },
+        { k: 'Excused', v: attStats.excused || 0, c: '#6366f1' }
+      ];
+      const attTotal = attItems.reduce((s, x) => s + x.v, 0);
+      if (!attTotal) {
+        ctx.fillStyle = '#64748B'; ctx.font = '600 14px "Inter", -apple-system, sans-serif';
+        ctx.fillText('Actual attendance: not recorded yet.', pad + 20, cy + 38);
+      } else {
+        const barW = innerW - 40;
+        rr(pad + 20, cy + 34, barW, 12, 6);
+        ctx.fillStyle = '#E2E8F0'; ctx.fill();
+        let bx = pad + 20;
+        ctx.save(); rr(pad + 20, cy + 34, barW, 12, 6); ctx.clip();
+        for (const it of attItems) {
+          if (!it.v) continue;
+          const segW = (it.v / attTotal) * barW;
+          ctx.fillStyle = it.c; ctx.fillRect(bx, cy + 34, segW + 0.5, 12);
+          bx += segW;
+        }
+        ctx.restore();
+        let px = pad + 20;
+        for (const it of attItems) {
+          const txt = `${it.k} ${it.v}`;
+          ctx.font = '700 13.5px "Inter", -apple-system, sans-serif';
+          const tw = ctx.measureText(txt).width + 32;
+          rr(px, cy + 54, tw, 26, 13);
+          ctx.fillStyle = '#F1F5F9'; ctx.fill();
+          ctx.beginPath(); ctx.arc(px + 13, cy + 67, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = it.c; ctx.fill();
+          ctx.fillStyle = '#0F172A'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(txt, px + 23, cy + 67);
+          px += tw + 8;
+        }
+      }
+
+      // Section 3: Facilitator-wise Calling Log
+      cy += attSecH;
+      if (!measuredGroups.length) {
+        ctx.fillStyle = '#64748B'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.font = '600 14.5px "Inter", -apple-system, sans-serif';
+        ctx.fillText('No calling responses recorded for this session yet.', pad + 20, cy + 12);
+      } else {
+        for (const grp of measuredGroups) {
+          rr(pad + 18, cy, innerW - 36, 32, 8);
+          ctx.fillStyle = '#EEF2FF'; ctx.fill();
+          ctx.fillStyle = '#312E81'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.font = '800 14.5px "Inter", -apple-system, sans-serif';
+          ctx.fillText(`👤 ${grp.fac} (${grp.mItems.length})`, pad + 30, cy + 16);
+          cy += 40;
+          for (const { r, noteLines, rowH } of grp.mItems) {
+            const resp = r.response || 'Noted';
+            const rCol = pieCols[resp] || '#64748B';
+            ctx.fillStyle = '#0F172A'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
+            ctx.fillText(String(r.memberName || r.memberId || ''), pad + 26, cy + 16);
+
+            ctx.font = '700 12.5px "Inter", -apple-system, sans-serif';
+            const bW = ctx.measureText(resp).width + 20;
+            rr(pad + innerW - 26 - bW, cy + 5, bW, 22, 11);
+            ctx.fillStyle = rCol + '20'; ctx.fill();
+            ctx.fillStyle = rCol; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(resp, pad + innerW - 26 - bW / 2, cy + 16);
+
+            if (noteLines.length) {
+              ctx.fillStyle = '#475569'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+              ctx.font = '500 13.5px "Inter", -apple-system, sans-serif';
+              noteLines.forEach((ln, idx) => ctx.fillText(ln, pad + 26, cy + 34 + idx * 18));
+            }
+            ctx.strokeStyle = '#F1F5F9'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(pad + 22, cy + rowH - 2); ctx.lineTo(pad + innerW - 22, cy + rowH - 2); ctx.stroke();
+            cy += rowH;
+          }
+          cy += 10;
+        }
+      }
+
+      // Footer
+      ctx.fillStyle = '#94A3B8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '600 11.5px "Inter", -apple-system, sans-serif';
+      ctx.fillText('ISKCON BACE Jia Sarai · Mobile Calling Summary', pad + innerW / 2, pad + cardH - 20);
+      rr(pad, pad, innerW, cardH, 16);
+      ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.5; ctx.stroke();
+      return canvas;
     }
     async function openCallingReportPDF(bid,cid){
       const b=batch(bid), token=batchToken();
       if(!b?.access?.report||!cid||!token)return;
-      const prev=openReportPreview(null,b.name+' · Calling Report');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
       const state=preachAttendance.get(bid), act=batchActs(bid).find(x=>x.id===cid);
       let latest=[];
@@ -42802,12 +43098,6 @@ label {
         const r=latestByMember.get(m.id)?.response;
         if(r&&Object.hasOwn(counts,r))counts[r]++;else counts['Not contacted']++;
       }
-      const pieCols={'Coming':'#10b981','Not coming':'#ef4444','No answer':'#6366f1','Not sure':'#f59e0b','Not contacted':'#94a3b8'};
-      const totalM=Object.values(counts).reduce((s,v)=>s+v,0);
-      let accDeg=0;
-      const grad=totalM?Object.entries(counts).filter(([,v])=>v>0).map(([k,v])=>{const d=360*v/totalM,s=accDeg;accDeg+=d;return pieCols[k]+' '+s.toFixed(1)+'deg '+accDeg.toFixed(1)+'deg';}).join(','):'#e2e8f0 0deg 360deg';
-      const pieHtml='<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><div style="width:96px;height:96px;border-radius:50%;background:conic-gradient('+grad+');flex:none"></div><div style="display:flex;flex-wrap:wrap;gap:6px">'
-        +Object.entries(counts).map(([k,v])=>'<span class="p-pill"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+pieCols[k]+';margin-right:5px"></i>'+esc(k)+' '+v+'</span>').join('')+'</div></div>';
       const sessMarks=state?.sessions?.find(x=>x.sessionId===cid)?.marks||[];
       const attStats={onTime:0,late:0,absent:0,excused:0};
       for(const mk of sessMarks){
@@ -42819,15 +43109,33 @@ label {
         if(!byFac.has(fac))byFac.set(fac,[]);
         byFac.get(fac).push(r);
       }
-      const groupsHtml=[...byFac.entries()].map(([fac,items])=>'<div class="p-a4-sec"><h2>'+esc(fac)+'</h2><table><thead><tr><th>Student</th><th>Response</th><th>Short note</th></tr></thead><tbody>'
-        +items.map(r=>'<tr><td><b>'+esc(r.memberName||r.memberId)+'</b></td><td>'+esc(r.response||'Noted')+'</td><td>'+esc(r.text||'—')+'</td></tr>').join('')+'</tbody></table></div>').join('')
-        ||'<div class="p-a4-sec"><p>No calling responses recorded for this session yet.</p></div>';
       const topic=act?preachSessionTitle(act,b):'Class', spk=act?preachSessionSpeaker(act):'', tm=act?(act.time||act.start||''):'';
       const sessLine=[topic,act?fmtD(act.date):'',tm,spk].filter(Boolean).join(' · ');
-      const bodyHtml='<div class="p-a4-sec"><h2>Calling Responses</h2>'+pieHtml+'</div>'
-        +'<div class="p-a4-sec"><h2>Actual Attendance</h2>'+preachBreakdownHtml(attStats,true)+'</div>'
-        +groupsHtml;
-      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Calling_Report',reportTitle:'Calling Report',scopeLine:b.name,periodLine:sessLine,bodyHtml}));
+      const canvas=generateCallingReportCanvas({batchName:b.name,sessLine,counts,attStats,byFac});
+      const dataUrl=canvas.toDataURL('image/png');
+      APP.callingModalData={batchName:b.name,sessLine,dataUrl,canvas};
+      APP.modal='custom';
+      APP.customModalHtml=`
+        <div class="modal wide" data-stop="1" style="max-width:720px;max-height:92vh;overflow-y:auto">
+          <div class="modal-h" style="display:flex;align-items:center;justify-content:space-between">
+            <h3 style="margin:0;display:flex;align-items:center;gap:8px"><span>📸</span> Calling Report (${esc(b.name)})</h3>
+            <button class="icon-btn" style="margin-left:auto" data-act="close-scrim">${ic('x')}</button>
+          </div>
+          <div class="modal-b" style="padding:16px;text-align:center">
+            <div style="margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
+              <button class="btn pri" data-act="download-calling-canvas">${ic('download')} Download Photo (PNG)</button>
+              <button class="btn" data-act="copy-calling-canvas">📋 Copy Photo</button>
+              <button class="btn btn-whatsapp" data-act="whatsapp-calling-canvas"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.8 14.12c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.18-4.95-4.38-.15-.2-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.14.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.03 1.12 1 2.06 1.31 2.36 1.46.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.29.39-.24.66-.14.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>Share to WhatsApp</button>
+            </div>
+            <div style="border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;display:inline-block;box-shadow:var(--sh-2);max-width:100%">
+              <img src="${dataUrl}" alt="Calling Report" style="width:100%;max-width:640px;display:block;height:auto">
+            </div>
+          </div>
+          <div class="modal-f" style="display:flex;justify-content:flex-end">
+            <button class="btn" data-act="close-scrim">Close</button>
+          </div>
+        </div>`;
+      render();
     }
     let preachCombinedSel=null;
     function openCombinedExportPicker(){
@@ -49552,6 +49860,11 @@ label {
           preachSpDetailKey=preachSpDetailKey===k?'':k;
           render();break;
         }
+        case 'toggle-sp-japa-slice':stop();{
+          const sl=t.dataset.slice||'';
+          preachSpJapaSliceKey=preachSpJapaSliceKey===sl?'':sl;
+          render();break;
+        }
 
         case 'open-batch-reports-dual': stop(); {
           openBatchReportsDualModal(id, 'students');
@@ -52301,6 +52614,33 @@ label {
           }
           const shortTitle = `🪷 *Deity Dressing Schedule*\n${monthFmt}`;
           shareCanvasPhotoToWhatsApp(APP.dressingModalData.canvas, `deity_dressing_schedule_${month}.png`, shortTitle);
+          break;
+        }
+        case 'download-calling-canvas': stop(); {
+          if (!APP.callingModalData) break;
+          const link = document.createElement('a');
+          const safe = (APP.callingModalData.batchName || 'batch').replace(/[^a-z0-9_-]+/gi, '_');
+          link.download = `${safe}_Calling_Report.png`;
+          link.href = APP.callingModalData.dataUrl;
+          document.body.appendChild(link); link.click(); document.body.removeChild(link);
+          toast('Calling report photo downloaded!', '📥');
+          break;
+        }
+        case 'copy-calling-canvas': stop(); {
+          if (!APP.callingModalData?.canvas) break;
+          APP.callingModalData.canvas.toBlob(async blob => {
+            try {
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              toast('Calling report photo copied! Paste in WhatsApp with Ctrl+V', '📋');
+            } catch { toast('Failed to copy to clipboard', '⚠️'); }
+          });
+          break;
+        }
+        case 'whatsapp-calling-canvas': stop(); {
+          if (!APP.callingModalData?.canvas) break;
+          const safe = (APP.callingModalData.batchName || 'batch').replace(/[^a-z0-9_-]+/gi, '_');
+          const shortTitle = `📞 *${APP.callingModalData.batchName} Calling Report*\n${APP.callingModalData.sessLine || ''}`;
+          shareCanvasPhotoToWhatsApp(APP.callingModalData.canvas, `${safe}_Calling_Report.png`, shortTitle);
           break;
         }
 

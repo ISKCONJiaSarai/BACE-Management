@@ -129,6 +129,31 @@ router.post(notesURL,batchAccess,callMember,async(req,res,next)=>{
   next(e);
  }
 });
+router.get('/:batchId/call-notes',batchAccess,async(req,res,next)=>{
+ try{
+  const b=req.preachingBatch,bid=id(b);
+  if(!rights(req.user,req.devotee,b).report)return res.sendStatus(403);
+  const rows=await Devotee.find({batch:b._id}).select('_id customId name').lean();
+  const memberKeyById=new Map(rows.map(r=>[id(r),r.customId||id(r)]));
+  const notes=await CallNote.find({batch:bid}).sort({createdAt:-1,_id:1}).limit(2000).lean();
+  const missingAuthors=[...new Set(notes.filter(n=>!n.authorName&&n.author).map(n=>n.author))];
+  const authorNames=new Map();
+  if(missingAuthors.length){
+   const users=await User.find({_id:{$in:missingAuthors.filter(a=>/^[a-f0-9]{24}$/i.test(a))}}).populate('devotee','name').select('username devotee').lean();
+   for(const u of users)authorNames.set(id(u),u.devotee?.name||u.username||'Staff');
+  }
+  const list=notes.map(n=>({
+   id:n._id,
+   memberId:memberKeyById.get(n.member)||n.member,
+   sessionId:n.sessionId||null,
+   response:n.response||'',
+   text:n.text||'',
+   authorName:n.authorName||authorNames.get(n.author)||'Staff',
+   createdAt:n.createdAt
+  }));
+  res.json({success:true,notes:list});
+ }catch(e){next(e)}
+});
 router.get('/:batchId/sessions/:sessionId/call-responses',batchAccess,async(req,res,next)=>{
  try{
   const b=req.preachingBatch,bid=id(b),sessionId=req.params.sessionId;
