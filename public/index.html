@@ -30535,15 +30535,13 @@
       dialog.innerHTML = '<div style="display:flex;flex-direction:column;height:100%">' +
         '<header style="flex:none;background:#0f172a;color:white;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));display:flex;align-items:center;flex-wrap:wrap;gap:8px;font:600 15px system-ui">' +
         '<span id="bace-report-preview-heading" style="flex:1;min-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(titleLabel) + '</span>' +
-        '<button type="button" data-report-download disabled style="min-height:40px;border:0;border-radius:8px;padding:0 13px;font:700 13.5px system-ui;background:linear-gradient(135deg,#F6DA6A,#E8C34A);color:#21163F;cursor:pointer">Download PDF</button>' +
-        '<button type="button" data-report-print disabled style="min-height:40px;border:0;border-radius:8px;padding:0 12px;font:700 13.5px system-ui;background:#fff;color:#0f172a;cursor:pointer">Print</button>' +
-        '<button type="button" data-report-close autofocus style="min-height:40px;border:1px solid #94a3b8;border-radius:8px;padding:0 10px;font:600 13.5px system-ui;background:#0f172a;color:#fff;cursor:pointer">✕</button></header>' +
+        '<button type="button" data-report-print disabled style="min-height:44px;border:0;border-radius:8px;padding:0 12px;font:700 13.5px system-ui;background:#fff;color:#0f172a;cursor:pointer">Print / Save as PDF</button>' +
+        '<button type="button" data-report-close aria-label="Close report preview" autofocus style="min-height:44px;border:1px solid #94a3b8;border-radius:8px;padding:0 10px;font:600 13.5px system-ui;background:#0f172a;color:#fff;cursor:pointer">✕</button></header>' +
         '<p data-report-message role="status" hidden style="margin:0;padding:6px 12px;font:13px system-ui;background:#fff;color:#0f172a"></p>' +
         '<iframe title="Report document" sandbox="allow-same-origin allow-modals" style="display:block;flex:1;min-height:0;width:100%;border:0"></iframe>' +
         '<div style="height:env(safe-area-inset-bottom,0px);flex:none"></div></div>';
 
       const frame = dialog.querySelector('iframe');
-      const downloadButton = dialog.querySelector('[data-report-download]');
       const printButton = dialog.querySelector('[data-report-print]');
       const message = dialog.querySelector('[data-report-message]');
       const closeButton = dialog.querySelector('[data-report-close]');
@@ -30556,43 +30554,51 @@
       closeButton.onclick = cleanUp;
       dialog.addEventListener('cancel', event => { event.preventDefault(); cleanUp(); });
       dialog.addEventListener('bace-dispose', cleanUp, { once: true });
-      const triggerPrintOrPdf = (isPdf) => {
-        message.hidden = false;
-        message.textContent = isPdf ? 'Choose "Save as PDF" in your print destination to save the portable A4 PDF.' : 'Opening print dialog…';
+      printButton.onclick = () => {
+        const reportWindow = frame.contentWindow;
         try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
+          if (typeof reportWindow?.print !== 'function') throw new Error('Print unavailable');
+          message.hidden = true;
+          reportWindow.focus();
+          reportWindow.print();
         } catch {
-          message.textContent = 'Printing is unavailable here. Open BACE in your regular browser and retry this export.';
+          message.textContent = 'Printing is unavailable here. Open BACE in your browser and retry this export.';
+          message.hidden = false;
         }
       };
-      downloadButton.onclick = () => triggerPrintOrPdf(true);
-      printButton.onclick = () => triggerPrintOrPdf(false);
-      function syncPreviewScale(){
-        const doc=frame.contentDocument;
-        if(!doc?.documentElement?.hasAttribute('data-bace-report-preview')||!doc.body)return;
-        doc.body.style.zoom='1';
-        const avail=Math.max(240,frame.clientWidth-16), full=doc.body.offsetWidth||794;
-        if(avail<full)doc.body.style.zoom=String(Math.max(0.32,avail/full));
-      }
       frame.addEventListener('load', () => {
         if (!frame.contentDocument?.documentElement?.hasAttribute('data-bace-report-preview')) return;
-        syncPreviewScale();
-        downloadButton.disabled = false;
         printButton.disabled = false;
         message.hidden = true;
       });
-      const onResize=()=>syncPreviewScale();
-      window.addEventListener('resize',onResize);
-      dialog.addEventListener('bace-dispose',()=>window.removeEventListener('resize',onResize),{once:true});
 
+      // Reflow the preview, not the printable A4 document. Do not use CSS zoom:
+      // iOS can size the embedded viewport differently from the outer dialog.
       const previewScreenStyles = '<style>@media screen {' +
-        'html[data-bace-report-preview]{background:#cbd5e1}' +
-        'html[data-bace-report-preview] body{margin:10px auto;box-shadow:0 8px 28px rgba(15,23,42,.18)}' +
+        'html[data-bace-report-preview]{background:#cbd5e1;-webkit-text-size-adjust:100%}' +
+        'html[data-bace-report-preview] body{margin:10px auto;width:calc(100% - 20px);padding:clamp(14px,4vw,42px);box-shadow:0 8px 28px rgba(15,23,42,.18)}' +
         'html[data-bace-report-preview] .no-print-bar{display:none}' +
-        '}@media print{html[data-bace-report-preview] body{zoom:1!important;margin:0!important;box-shadow:none!important}}</style>';
+        'html[data-bace-report-preview] .table-box{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}' +
+        'html[data-bace-report-preview] .table-box table{table-layout:auto}' +
+        'html[data-bace-report-preview] .table-box th{overflow-wrap:normal;word-break:normal}' +
+        'html[data-bace-report-preview] .morning-attendance-register table{min-width:720px}' +
+        'html[data-bace-report-preview] .preview-table-hint{display:none}' +
+        '@media(max-width:640px){' +
+        'html[data-bace-report-preview] .header-grid{grid-template-columns:1fr 1fr;column-gap:12px;row-gap:10px}' +
+        'html[data-bace-report-preview] .header-grid .header-center{grid-row:2;grid-column:1/-1;min-width:0;text-align:center}' +
+        'html[data-bace-report-preview] .header-grid .header-right{grid-row:1;grid-column:2}' +
+        'html[data-bace-report-preview] .report-title{font-size:clamp(17px,5vw,24px);line-height:1.24;overflow-wrap:normal}' +
+        'html[data-bace-report-preview] .report-subtitle .report-duration{flex-basis:100%;text-align:center;line-height:1.4}' +
+        'html[data-bace-report-preview] .report-subtitle .report-duration-separator{display:none}' +
+        'html[data-bace-report-preview] .meta-box,html[data-bace-report-preview] .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}' +
+        'html[data-bace-report-preview] .meta-item{min-width:0}' +
+        'html[data-bace-report-preview] .pdf-bar-grid{gap:6px;padding-left:0;padding-right:0}' +
+        'html[data-bace-report-preview] .preview-table-hint{display:block!important;margin:0 0 6px;font-size:12px;color:#475569}' +
+        '}}@media print{.preview-table-hint{display:none!important}}</style>';
+
       const setPreviewHtml = (docHtml) => {
         if (!docHtml) return;
+        printButton.disabled = true;
         frame.srcdoc = docHtml
           .replace('<html>', '<html data-bace-report-preview>')
           .replace('</head>', previewScreenStyles + '</head>');
@@ -31174,8 +31180,8 @@ label {
       <div class="org-kicker">${kicker}</div>
       <h1 class="report-title">${reportTitle}</h1>
       <div class="report-subtitle">
-        ${durationStr ? `<span>📅 ${durationLabel}: <strong>${durationStr}</strong></span>` : ''}
-        ${durationStr && badges.length ? `<span style="opacity:0.35">|</span>` : ''}
+        ${durationStr ? `<span class="report-duration">📅 ${durationLabel}: <strong>${durationStr}</strong></span>` : ''}
+        ${durationStr && badges.length ? `<span class="report-duration-separator" style="opacity:0.35">|</span>` : ''}
         ${badges.map(b => `<span class="${b.class || 'level-badge'}" ${b.style ? `style="${b.style}"` : ''}>${b.text}</span>`).join(' ')}
       </div>
     </div>
@@ -31613,7 +31619,8 @@ label {
   </div>
 
   <div class="section-title">📋 Devotee Attendance Register (${visibleDevs.length} Devotees Listed)</div>
-  <div class="table-box">
+  <p class="preview-table-hint" style="display:none">Swipe the table to see all columns.</p>
+  <div class="table-box morning-attendance-register" tabindex="0" role="region" aria-label="Devotee Attendance Register">
     <table>
       <thead>
         <tr>
