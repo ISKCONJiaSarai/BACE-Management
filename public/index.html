@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-bhoga-context-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-pending-context-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56364,7 +56364,7 @@ installGlobalInputClearButtons();
         const lostReportAccess=reportAccess&&[...reportAccess].some(id=>!nextReports.has(id));
         reportAccess=nextReports;
         if(accessScope!==nextAccess||lostReportAccess){
-          accessScope=nextAccess;epoch++;conversation=null;
+          accessScope=nextAccess;epoch++;conversation=null;pendingRequest=null;
           closePanel(true);history.replaceChildren();setStatus();
         }
         if (scope !== next || !visible) {
@@ -56388,7 +56388,11 @@ installGlobalInputClearButtons();
       }
 
       // Conversation references stay in this page only and never go to Gemini.
-      let conversation=null;
+      let conversation=null, pendingRequest=null;
+      function rememberClarification(question, previous){
+        pendingRequest={question,previous:previous?.kind==='clarify'?previous.previous||null:previous||null};
+        conversation={kind:'clarify',question,previous:pendingRequest.previous};
+      }
       const calendarPeriod=/\b(?:day after tomorrow|today|tomorrow|yesterday|this week|next seven days)\b/i;
       const shortPeriod=/^(?:(?:and|what about|how about|for|on|the)\s+)*(?:day after tomorrow|today|tomorrow|yesterday|this week|next seven days|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})[?.!]*$/i;
       const dutyDayWords=/\b(?:day after tomorrow|today|tomorrow|yesterday|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})\b/i;
@@ -56774,7 +56778,7 @@ installGlobalInputClearButtons();
           let found=matchNamedRecords(term,rows);
           if(!found.length&&!reportQuery&&/\b(?:class|events?|programmes?|programs?)\b/.test(term))found=matchNamedRecords(term.replace(/\s+(?:class|events?|programmes?|programs?)$/,''),rows);
           if(!found.length){
-            conversation={kind:'clarify',question};
+            rememberClarification(question,previous);
             return tell(askBaceClarification(question,previous));
           }
           found.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
@@ -56842,8 +56846,22 @@ installGlobalInputClearButtons();
         else if(/^(thank(s| you)( so much| very much)?|great thanks|that helps)$/.test(s))reply='You\u2019re welcome!';
         if(reply){chooser.hidden=true;tell(reply);return;}
         if(busy)return tell('Give me a moment to finish checking that.');
+        if(/^(?:(?:okay|please)\s+)?(?:forget (?:it|that)|never mind|leave it|let(?:'|’)s move on|next (?:one|question))[.!?]*$/i.test(words)){
+          pendingRequest=null;conversation=null;chooser.hidden=true;return tell('Okay. What would you like to ask next?');
+        }
         const previous=conversation;
         const effective=continueBaceQuestion(words,previous);
+        if(previous?.kind==='clarify'&&previous.previous&&effective===words){
+          const carried=continueBaceQuestion(words,previous.previous);
+          if(carried!==words)return dispatchBaceQuestion(carried,previous.previous);
+        }
+        return dispatchBaceQuestion(effective,previous);
+      }
+      function dispatchBaceQuestion(effective,previous){
+        const priorPending=pendingRequest;
+        // A recognized new task replaces the old task. If we need clarification
+        // again, retain the previous useful task rather than just its wording.
+        pendingRequest=null;
         let action=parseCommand(effective);
         const q=effective.toLowerCase();
         const namedBatches=batchesAllowed().filter(b=>{
@@ -56881,7 +56899,7 @@ installGlobalInputClearButtons();
           !/^(?:how|why|where|can i|do i|is there)\b/i.test(q)&&
           !/\b(?:pdf|export|download|print|edit|delete)\b/i.test(q)&&
           !['', 'help', 'navigation', 'website', 'report', 'reports'].includes(namedLookupTerm(effective));
-        if(bareLookup)return void answerNamedRecord(effective,previous);
+        if(bareLookup)return void answerNamedRecord(effective,priorPending?.previous||previous);
         const details=websiteQuestion(effective,action);
         if(details){conversation={kind:'guide',topic:details.topic};return void answerWebsiteQuestion(details);}
         if(previous?.kind==='guide'&&/^(?:and )?(?:on|for) (?:my |a |the )?(?:phone|mobile|android)[?.!]*$/i.test(q))return void answerWebsiteQuestion({topic:previous.topic,intent:'find',mobile:true});
@@ -56890,8 +56908,9 @@ installGlobalInputClearButtons();
           return void runAction(action);
         }
         chooser.hidden=true;
-        conversation={kind:'clarify',question:effective};
-        tell(askBaceClarification(effective,previous));
+        const anchor=priorPending?.previous||previous;
+        rememberClarification(effective,anchor);
+        tell(askBaceClarification(effective,anchor));
       }
       async function runAction(action,chosen=null) {
         if (busy || panel.hidden || !APP.user) return;
@@ -57101,7 +57120,7 @@ installGlobalInputClearButtons();
             stopVoice();showVoiceTranscript('');
             if(corrected.clarify){
               showQuestion(corrected.text,true);
-              conversation={kind:'clarify',question:corrected.text};
+              rememberClarification(corrected.text,conversation);
               return tell(corrected.clarify);
             }
             if(corrected.text)handleQuestion(corrected.text,true);else tell('No command heard. Tap the mic to try again.');

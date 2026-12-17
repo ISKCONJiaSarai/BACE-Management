@@ -19,7 +19,7 @@ c.mountBaceChart=(card,options)=>{chart=options;};
   a.deepEqual(Array.from(c.dutyRows(key,roster,'2026-12-17',query),x=>x.service),[label],q);
  }
  a.equal(c.dutyQuestion('How do I edit the cleaning roster?'),null);
- vm.runInContext(part('      let conversation=null;','      function parseCommand')+'\nObject.assign(this,{continueBaceQuestion,askBaceClarification,dutyDate});',c);
+ vm.runInContext(part('      let conversation=null, pendingRequest=null;','      function parseCommand')+'\nObject.assign(this,{continueBaceQuestion,askBaceClarification,dutyDate});',c);
  const first='who is ring is tomorrow both evening and morning';
  a.equal(c.askBaceClarification(first,null),'Which service should I check for tomorrow?');
  const effective=c.continueBaceQuestion('I mean Bhoga offering',{kind:'clarify',question:first});
