@@ -55943,89 +55943,211 @@ installGlobalInputClearButtons();
       syncAll();
     })();
 
+
     (function initBaceFloatingAi() {
       const fab = document.createElement('button');
       fab.type = 'button';
       fab.className = 'bace-ai-fab';
-      fab.setAttribute('aria-label', 'Open BACE AI Assistant');
-      fab.title = 'BACE AI Assistant (Read-only)';
-      fab.innerHTML = '✨';
+      fab.setAttribute('aria-label', 'Open BACE AI');
+      fab.setAttribute('aria-expanded', 'false');
+      fab.setAttribute('aria-controls', 'bace-ai-panel');
+      fab.textContent = '✦';
 
       const panel = document.createElement('section');
+      panel.id = 'bace-ai-panel';
       panel.className = 'bace-ai-panel';
       panel.hidden = true;
-      panel.setAttribute('aria-label', 'BACE AI Assistant');
-      panel.innerHTML = `
-        <div class="bace-ai-head">
-          <div class="bace-ai-head-title"><span>✨ BACE AI</span><span class="bace-ai-badge">Read-only · No PII</span></div>
-          <button type="button" class="icon-btn" style="color:#fff" data-ai-close aria-label="Close AI assistant">✕</button>
-        </div>
-        <div class="bace-ai-msgs" id="bace-ai-msgs">
-          <div class="bace-ai-msg is-bot">Hare Krishna! Choose a topic for general website help. I don’t access student records or make changes.</div>
-        </div>
-        <div class="bace-ai-chips" role="group" aria-label="Choose a help topic">
-          <button type="button" class="bace-ai-chip" data-ai-topic="navigation">Website navigation</button>
-          <button type="button" class="bace-ai-chip" data-ai-topic="attendance">Attendance help</button>
-          <button type="button" class="bace-ai-chip" data-ai-topic="exports">Export help</button>
-        </div>
-      `;
+      panel.setAttribute('aria-label', 'BACE AI');
+      panel.innerHTML = [
+        '<div class="bace-ai-head"><strong>BACE AI</strong><button type="button" data-ai-close aria-label="Close BACE AI">×</button></div>',
+        '<div class="bace-ai-chips" role="group" aria-label="Assistant actions">',
+        '<button type="button" class="bace-ai-chip" data-ai-action="navigation">Website help</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="attendance">Attendance help</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="exports">Export help</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="batch-pdf" data-ai-report hidden>Batch PDF</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="student-pdf" data-ai-report hidden>Student PDF</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="followup-pdf" data-ai-report hidden>Follow-up PDF</button>',
+        '</div>',
+        '<div class="bace-ai-msgs" role="status" aria-live="polite" hidden></div>',
+        '<div class="bace-ai-controls"><button type="button" data-ai-voice aria-label="Voice command" title="Voice command">🎙</button>',
+        '<form class="bace-ai-form"><input type="text" aria-label="Type a command" placeholder="Type a command" maxlength="160" autocomplete="off"><button type="submit">Go</button></form></div>'
+      ].join('');
+      document.body.append(fab, panel);
+      const msgs = panel.querySelector('.bace-ai-msgs');
+      const mic = panel.querySelector('[data-ai-voice]');
+      const form = panel.querySelector('form');
+      const input = form.querySelector('input');
+      const buttons = [...panel.querySelectorAll('[data-ai-action]')];
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let listening = null, epoch = 0, busy = false, scope = null;
+      const help = new Set(['navigation','attendance','exports']);
 
-      document.body.appendChild(fab);
-      document.body.appendChild(panel);
-
-      const msgsEl = panel.querySelector('#bace-ai-msgs');
-      const topicButtons = [...panel.querySelectorAll('[data-ai-topic]')];
-
-      function syncVisibility() {
-        const loggedIn = !!(typeof APP !== 'undefined' && APP.user && localStorage.getItem('bace_token'));
-        const adminPage = /admin/i.test(String(location.hash || ''));
-        const visible = loggedIn && !adminPage;
-        fab.style.display = visible ? 'grid' : 'none';
-        if (!visible) panel.hidden = true;
-      }
-      setInterval(syncVisibility, 1200);
-      window.addEventListener('hashchange', syncVisibility);
-      syncVisibility();
-
-      function appendMsg(text, who) {
-        const div = document.createElement('div');
-        div.className = 'bace-ai-msg ' + (who === 'user' ? 'is-user' : 'is-bot');
-        div.textContent = text;
-        msgsEl.appendChild(div);
-        msgsEl.scrollTop = msgsEl.scrollHeight;
-        return div;
-      }
-
-      async function askAi(button) {
-        const token = localStorage.getItem('bace_token');
-        if (!token || topicButtons.some(btn => btn.disabled)) return;
-        appendMsg(button.textContent, 'user');
-        topicButtons.forEach(btn => { btn.disabled = true; });
-        const thinking = appendMsg('Thinking.', 'bot');
+      function reportBatch() {
+        const m = /^#\/batch\/([^/?]+)$/.exec(String(location.hash || '').split('?')[0]);
+        if (!m) return null;
         try {
-          const res = await fetch('/api/ai/chat', {
-            method: 'POST',
-            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ topic: button.dataset.aiTopic }),
-            signal: AbortSignal.timeout(25000)
-          });
-          const out = await res.json().catch(() => ({}));
-          if (!res.ok || !out.success) throw new Error(out.message || 'AI is currently unavailable.');
-          thinking.textContent = out.reply;
-        } catch (err) {
-          thinking.textContent = err.message || 'Could not reach BACE AI.';
-        } finally {
-          topicButtons.forEach(btn => { btn.disabled = false; });
-          msgsEl.scrollTop = msgsEl.scrollHeight;
+          const b = batch(decodeURIComponent(m[1]));
+          return b?.access?.report ? b : null;
+        } catch { return null; }
+      }
+      function tell(text) {
+        msgs.hidden = !text;
+        msgs.textContent = text || '';
+        msgs.scrollTop = 0;
+      }
+      function stopVoice() {
+        const run = listening;
+        listening = null;
+        mic.removeAttribute('aria-pressed');
+        if (run) { try { run.abort(); } catch {} }
+      }
+      function closePanel() {
+        epoch++;
+        stopVoice();
+        panel.hidden = true;
+        fab.setAttribute('aria-expanded','false');
+        input.value = '';
+        tell('');
+      }
+      function syncVisibility() {
+        const token = localStorage.getItem('bace_token');
+        const hash = String(location.hash || '');
+        const visible = !!APP.user && !!token && !/^#\/(admin|devotees|devotee)\b/i.test(hash);
+        fab.style.display = visible ? 'grid' : 'none';
+        const next = [token,hash,reportBatch()?.id || ''].join('|');
+        if (scope !== next || !visible) {
+          scope = next;
+          if (!panel.hidden) closePanel();
+        }
+        const canReport = !!reportBatch();
+        buttons.forEach(b => { if (b.hasAttribute('data-ai-report')) b.hidden = !canReport; });
+      }
+
+      function parseCommand(text) {
+        const s = String(text || '').toLowerCase().replace(/[^a-z\s-]/g,' ').replace(/\s+/g,' ').trim();
+        if (/^(?:(?:please|open|show|generate|export|download|preview|me|the) )*(?:batch|student|students|follow[ -]?up) (?:pdf|report)$/.test(s)) {
+          if (/\bstudents?\b/.test(s)) return 'student-pdf';
+          if (/\bfollow[ -]?up\b/.test(s)) return 'followup-pdf';
+          return 'batch-pdf';
+        }
+        if (/^(?:(?:please|give|show|read|summari[sz]e|me|the|this) )*(?:batch summary|summary|batch)$/.test(s)) return 'summary';
+        if (/\b(?:export|pdf|download)\b/.test(s)) return 'exports';
+        if (/\battendance\b/.test(s)) return 'attendance';
+        if (/\b(?:navigate|navigation|website|help|home|calendar|department|preaching)\b/.test(s)) return 'navigation';
+        return null;
+      }
+
+      async function runAction(action) {
+        if (busy || panel.hidden || !APP.user) return;
+        const token = localStorage.getItem('bace_token'), current = epoch;
+        if (!token) return;
+        if (!action) return tell('Try “website help”, “batch summary”, or “student PDF”.');
+        busy = true;
+        try {
+          if (help.has(action)) {
+            tell('Thinking…');
+            const res = await fetch('/api/ai/chat', {
+              method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body: JSON.stringify({topic: action}), signal: AbortSignal.timeout(25000)
+            });
+            const out = await res.json().catch(() => ({}));
+            if (current !== epoch) return;
+            if (!res.ok || !out.success) return tell(out.message || 'Gemini is unavailable.');
+            return tell(out.reply);
+          }
+          const b = reportBatch();
+          if (!b) return tell('Open a batch you have report access to first.');
+          if (action === 'summary') {
+            tell('Loading summary…');
+            if (!preachAttendance.get(b.id)?.ready) await loadPreachAttendance(b.id,true);
+            if (current !== epoch || reportBatch()?.id !== b.id) return;
+            const range = preachBatchDateRange(b.id);
+            const report = computePreachReportRange(b.id,range.from,range.to);
+            if (!report?.batch) return tell('Saved attendance isn’t available for this period.');
+            const stats = report.batch;
+            const attended = (report.students || []).filter(s => (s.present || 0) > 0).length;
+            tell(formatPeriodBadge(range.from,range.to)+'\nClasses held: '+stats.held+
+              '\nAttendance: '+(stats.rate==null?'Not recorded':stats.rate+'%')+
+              '\nStudents attended: '+attended);
+            return;
+          }
+          const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF,'followup-pdf':openFollowupReportPDF}[action];
+          if (pdf) { closePanel(); await pdf(b.id); }
+        } catch {
+          if (current === epoch) tell('Couldn’t complete that. Try again.');
+        } finally { busy = false; }
+      }
+      async function startVoice() {
+        if (listening) { stopVoice(); tell(''); return; }
+        if (!Recognition || typeof Recognition.available !== 'function') {
+          tell('Private voice isn’t supported in this browser. Use the buttons or type.');
+          return;
+        }
+        const current = epoch;
+        const lang = 'en-IN';
+        try {
+          const run = new Recognition();
+          if (!('processLocally' in run)) return tell('Private voice is unavailable. Use the buttons or type.');
+          run.lang = lang;
+          run.interimResults = false;
+          run.maxAlternatives = 1;
+          run.processLocally = true;
+          const options = {langs:[lang],processLocally:true};
+          let ready = await Recognition.available(options);
+          if (current !== epoch || panel.hidden || listening) return;
+          if (ready === 'downloadable' && typeof Recognition.install === 'function') {
+            tell('Downloading the browser’s offline voice pack…');
+            if (!(await Recognition.install(options))) return tell('Couldn’t install voice. Use the buttons or type.');
+            ready = await Recognition.available(options);
+          }
+          if (current !== epoch || panel.hidden || listening) return;
+          if (ready !== 'available') return tell('Offline voice is unavailable. Use the buttons or type.');
+          listening = run;
+          mic.setAttribute('aria-pressed','true');
+          tell('Listening…');
+          run.onresult = event => {
+            if (listening !== run || current !== epoch) return;
+            const command = parseCommand(event.results?.[0]?.[0]?.transcript);
+            stopVoice();
+            void runAction(command);
+          };
+          run.onerror = () => {
+            if (listening !== run) return;
+            stopVoice();
+            tell('Couldn’t use the microphone. Use the buttons or type.');
+          };
+          run.onend = () => {
+            if (listening !== run) return;
+            stopVoice();
+            tell('No command heard. Tap the mic to try again.');
+          };
+          run.start();
+        } catch {
+          if (current === epoch) { stopVoice(); tell('Couldn’t start voice. Use the buttons or type.'); }
         }
       }
-
       fab.addEventListener('click', () => {
-        panel.hidden = !panel.hidden;
-        if (!panel.hidden) topicButtons[0]?.focus();
+        syncVisibility();
+        if (fab.style.display === 'none') return;
+        if (!panel.hidden) return closePanel();
+        panel.hidden = false;
+        fab.setAttribute('aria-expanded','true');
       });
-      panel.querySelector('[data-ai-close]').addEventListener('click', () => { panel.hidden = true; });
-      topicButtons.forEach(btn => btn.addEventListener('click', () => void askAi(btn)));
+      panel.querySelector('[data-ai-close]').addEventListener('click', () => { closePanel(); fab.focus(); });
+      panel.addEventListener('keydown', event => { if (event.key === 'Escape') { closePanel(); fab.focus(); } });
+      buttons.forEach(button => button.addEventListener('click', () => void runAction(button.dataset.aiAction)));
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const action = parseCommand(input.value);
+        input.value = '';
+        input.blur();
+        void runAction(action);
+      });
+      mic.addEventListener('click', () => void startVoice());
+      setInterval(syncVisibility,1200);
+      window.addEventListener('hashchange',syncVisibility);
+      syncVisibility();
     })();
 
   </script>
