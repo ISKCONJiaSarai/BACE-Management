@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=follow-up-filters-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=cal-compact-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -45201,9 +45201,26 @@ label {
     /* =========================================================================
        📅 CALENDAR
        ========================================================================= */
+    let calSlideDir = '';
+    (function initCalSwipe() {
+      let sx = 0, sy = 0, active = false;
+      document.addEventListener('touchstart', e => {
+        if (!e.target.closest('[data-cal-swipe]') || e.touches.length !== 1) { active = false; return; }
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; active = true;
+      }, { passive: true });
+      document.addEventListener('touchend', e => {
+        if (!active || !e.changedTouches.length) return;
+        active = false;
+        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+        const step = dx < 0 ? 1 : -1;
+        APP.filters.calOff = (APP.filters.calOff || 0) + step;
+        calSlideDir = step > 0 ? 'next' : 'prev';
+        render();
+      }, { passive: true });
+    })();
     function viewCalendar() {
-      const defaultCalView = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'day' : 'week';
-      const view = APP.filters.calView || defaultCalView;
+      const view = APP.filters.calView || 'week';
       const off = APP.filters.calOff || 0;
       const selDateStr = APP.filters.calSelectedDate || iso(TODAY);
       let selD = new Date(selDateStr + 'T00:00:00');
@@ -45261,7 +45278,25 @@ label {
           weekDays.push({ date, dayShort, dayFull, dNum: dObj.getDate(), dayActs, isToday });
         }
 
-        viewHtml = `<div class="cal-week-grid">
+        const weekStrip = `<div class="cal-week-strip">${weekDays.map(w => `
+          <button type="button" class="cal-wday ${w.isToday ? 'is-today' : ''} ${w.date === selDateStr ? 'is-sel' : ''}" data-act="cal-select-week-day" data-date="${w.date}">
+            <small>${w.dayShort}</small>
+            <b>${w.dNum}</b>
+            <span class="cal-wdots">${w.dayActs.slice(0, 3).map(e => `<i style="background:${colors[e.cat] || 'var(--saffron)'}"></i>`).join('')}</span>
+          </button>`).join('')}</div>`;
+        const activeWeekDay = weekDays.find(w => w.date === selDateStr) || weekDays.find(w => w.isToday) || weekDays[0];
+        const mobActs = activeWeekDay ? activeWeekDay.dayActs : [];
+        const mobAgenda = `<div class="cal-week-agenda is-mob-only">${mobActs.length
+          ? mobActs.map(e => `<div class="cal-ev-card" style="border-left-color:${colors[e.cat] || 'var(--saffron)'}" data-act="open-activity" data-id="${e.id}">
+              <div class="cal-ev-main">
+                <div class="cal-ev-title">${esc(e.name)}</div>
+                <div class="cal-ev-sub"><span>${e.start ? esc(e.start + (e.end ? '–' + e.end : '')) : 'All day'}</span><span>·</span><span>${typeEmoji(e.type)} ${esc(e.cat)}</span><span>·</span><span>${esc(scopeName(e))}</span></div>
+              </div>
+              <div class="cal-ev-right">${sbadge(e.status)}</div>
+            </div>`).join('')
+          : `<div class="tiny" style="color:var(--ink-3);padding:14px 6px;text-align:center">No activities on ${esc(activeWeekDay?.dayFull || 'this day')}.</div>`
+        }</div>`;
+        viewHtml = `${weekStrip}${mobAgenda}<div class="cal-week-grid cal-week-desktop">
       ${weekDays.map(w => `
         <div class="cal-week-col ${w.isToday ? 'today' : ''}">
           <div class="cal-week-head" data-act="cal-jump-day" data-date="${w.date}" title="Click to view day agenda for ${w.dayFull}">
@@ -45354,27 +45389,33 @@ label {
       }
 
       const upcoming = DB.activities.filter(a => a.date >= iso(TODAY)).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 8);
+      const slideCls = calSlideDir ? `is-${calSlideDir}` : '';
+      calSlideDir = '';
+      const compactPeriod = view === 'week'
+        ? (() => {
+            const anchor = new Date(selD.getFullYear(), selD.getMonth(), selD.getDate() + off * 7);
+            const sun = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - anchor.getDay());
+            const sat = new Date(sun.getFullYear(), sun.getMonth(), sun.getDate() + 6);
+            return sun.getMonth() === sat.getMonth()
+              ? `${sun.getDate()}–${sat.getDate()} ${MON[sat.getMonth()]}`
+              : `${sun.getDate()} ${MON[sun.getMonth()]}–${sat.getDate()} ${MON[sat.getMonth()]}`;
+          })()
+        : periodTitle;
       return head('📅 Community', 'Community calendar', 'Seva, classes, events, festivals and camps in one place',
         `<button class="btn pri" data-act="open-calendar-program">${ic('plus')}Add to calendar</button>`, 'lg-page-head') +
         `<div class="card" style="margin-bottom:15px">
-    <div class="toolbar cal-toolbar">
-      <div class="cal-view-switch">
-        <button class="chip ${view === 'month' ? 'on' : ''}" data-act="cal-view" data-v="month">Month</button>
-        <button class="chip ${view === 'week' ? 'on' : ''}" data-act="cal-view" data-v="week">Week</button>
-        <button class="chip ${view === 'day' ? 'on' : ''}" data-act="cal-view" data-v="day">Day</button>
+    <div class="cal-compact-bar">
+      <div class="cal-seg" role="tablist" aria-label="Calendar view">
+        ${[['week', 'W'], ['month', 'M'], ['day', 'D']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${view === k}" class="${view === k ? 'on' : ''}" data-act="cal-view" data-v="${k}">${l}</button>`).join('')}
       </div>
-      <div class="cal-nav-group">
-        <div class="cal-nav-arrows">
-          <button class="btn sm" data-act="cal-nav" data-v="-1" title="Previous" aria-label="Previous">${ic('back')}</button>
-          <b class="cal-period-title">${periodTitle}</b>
-          <button class="btn sm" data-act="cal-nav" data-v="1" title="Next" aria-label="Next">${ic('chev')}</button>
-        </div>
-        <button class="btn sm cal-today-btn" data-act="cal-nav" data-v="0">Today</button>
+      <div class="cal-nav-pill">
+        <button type="button" class="cal-nav-arrow" data-act="cal-nav" data-v="-1" title="Previous" aria-label="Previous">${ic('back')}</button>
+        <button type="button" class="cal-period-btn" data-act="cal-nav" data-v="0" title="Jump to Today">${esc(compactPeriod)}</button>
+        <button type="button" class="cal-nav-arrow" data-act="cal-nav" data-v="1" title="Next" aria-label="Next">${ic('chev')}</button>
       </div>
-      <select class="cal-cat-select" data-act="cal-cat"><option value="">All categories</option>${cats.map(c => `<option ${cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+      <select class="cal-cat-compact" aria-label="Filter category" data-act="cal-cat"><option value="">All</option>${cats.map(c => `<option ${cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
     </div>
-    <div class="card-b flush">${viewHtml}</div>
-    <div class="card-b"><div class="legend">${cats.map(c => `<span><i style="background:${colors[c]}"></i>${c}</span>`).join('')}</div></div>
+    <div class="card-b flush cal-swipe-stage ${slideCls}" data-cal-swipe>${viewHtml}</div>
   </div>
   ${section('Next up', `<div class="list">${upcoming.map(e => `<div class="li click" data-act="open-activity" data-id="${e.id}">
      <span class="badge b-grey">${typeEmoji(e.type)}</span><span class="grow"><span class="t">${esc(e.name)}</span>
@@ -50741,7 +50782,16 @@ label {
           }
           APP.filters.calOff = 0;
           APP.filters.calView = newView;
+          calSlideDir = 'fade';
           render();
+          break;
+        }
+        case 'cal-select-week-day': {
+          if (t.dataset.date) {
+            APP.filters.calSelectedDate = t.dataset.date;
+            calSlideDir = 'fade';
+            render();
+          }
           break;
         }
         case 'cal-jump-day': {
@@ -50749,6 +50799,7 @@ label {
             APP.filters.calSelectedDate = t.dataset.date;
             APP.filters.calView = 'day';
             APP.filters.calOff = 0;
+            calSlideDir = 'fade';
             render();
           }
           break;
@@ -50758,8 +50809,10 @@ label {
           if (v === 0) {
             APP.filters.calOff = 0;
             APP.filters.calSelectedDate = iso(TODAY);
+            calSlideDir = 'fade';
           } else {
             APP.filters.calOff = (APP.filters.calOff || 0) + v;
+            calSlideDir = v > 0 ? 'next' : 'prev';
           }
           render();
           break;
