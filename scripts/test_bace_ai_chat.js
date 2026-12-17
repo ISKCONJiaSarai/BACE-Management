@@ -11,11 +11,13 @@ const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/')){
    res.setHeader('Content-Type','application/json');
-   const role=req.headers.authorization?.split(' ').at(-1), boss=role==='admin';
+   const role=req.headers.authorization?.split(' ').at(-1), boss=role==='admin'||role==='native-bace-companion';
+   if(url.pathname==='/api/android/session'&&req.headers.referer?.includes('signedOut=1')){res.statusCode=401;return res.end('{}');}
    const paths={
     '/api/departments':{departments:[{_id:'deity_mongo',customId:'dp3',name:'Deity Department',module:'deity',status:'Active'}]},
     '/api/rosters/deity':{roster:{services:[{id:'service',name:'Special Bhoga offering',time:'07:30'}],slots:{[plus(0)]:{service:{isDailyOverride:true,devotees:'Today Fixture'}},[plus(2)]:{service:{isDailyOverride:true,devotees:'Future Fixture'}}}}},
     '/api/devotees':{data:[]}, '/api/followups':{data:boss?[{id:'f1',subjectName:'Fixture follow-up',due:day,status:'Pending'}]:[]},
+    '/api/android/session':{user:{id:'native-test',email:'native@example.invalid',name:'Native fixture',role:'admin',approvalStatus:'approved',profileCompleted:true}},
     '/api/auth/me':{user:{id:role,email:role+'@example.invalid',name:'Preview',role:boss?'admin':'devotee',approvalStatus:role==='pending'?'pending_approval':'approved',profileCompleted:true}},
     '/api/batches':{batches:[b('b1','Gita for Life',1,boss),b('b5','Arjun Sabha',2,boss),b('b7','Narad Sabha',3,false),b('b8','Gaurvani Sabha',4,false),...(boss?[b('b2','Sreshtha',1,true,'Inactive')]:[])],inactiveLevels:[1]},
     '/api/programmes':{entries:boss?[{id:'ms_demo',revision:1,assignments:[],record:{kind:'activity',id:'ms_demo',batch:'b1',date:day,name:'Gita session',type:'Class',status:'Completed'}},{id:'ms_saved_existing',revision:1,assignments:[],record:{kind:'activity',id:'ms_saved_existing',batch:'mongo_b1',date:day.slice(0,7)+'-01',name:'Existing scheduled class',type:'Class',status:'Scheduled'}},{id:'ms_future',revision:1,assignments:[],record:{kind:'activity',id:'ms_future',batch:'b1',date:plus(2),name:'Future Session Fixture',type:'Class',status:'Scheduled'}},{id:'ms_future_meeting',revision:1,assignments:[],record:{kind:'activity',id:'ms_future_meeting',date:plus(2),name:'Future Meeting Fixture',type:'Meeting',status:'Scheduled'}}]:[]},
@@ -80,6 +82,14 @@ async function run(){
    iframe.src='/?staff=pending#/';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));
    await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='none'&&!body().querySelector('#appSplashScreen'));
    if(!body().querySelector('#bace-ai-panel').hidden)throw Error('AI panel leaked during onboarding');
+   iframe.src='/?baceCompanion=1&native=1';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));
+   await wait(()=>body().querySelector('#bace-ai-panel')&&!body().querySelector('#bace-ai-panel').hidden);
+   if(!body().querySelector('#bace-ai-composer')||body().querySelector('.botnav'))throw Error('Native entry did not isolate the chat');
+   ask('Which classes after 2 days?');await wait(()=>log().includes('Future Session Fixture'));
+   ask('Tomorrow?');await wait(()=>log().includes('Scheduled classes'));
+   iframe.src='/?baceCompanion=1&native=1&signedOut=1';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));
+   await wait(()=>body().querySelector('#bace-companion-shell')?.textContent.includes('Link BACE account'));
+   if(!body().querySelector('#bace-ai-panel').hidden)throw Error('Native panel opened without a link');
    out.textContent='BACE_PREACH_UI_PASS';
  }catch(e){out.textContent='BACE_PREACH_UI_FAIL '+String(e)+' '+body().innerText.slice(-460);}
 }

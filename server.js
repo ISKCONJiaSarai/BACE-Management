@@ -10,6 +10,7 @@ dotenv.config();
 loadAppConfig();
 
 const app = express();
+const android = require('./routes/androidRoutes');
 
 app.use((req, res, next) => {
   req.requestId = req.headers['x-vercel-id'] || `local-${Date.now().toString(36)}`;
@@ -67,12 +68,12 @@ app.use('/api', async (req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
   res.vary('Authorization');
-  if (req.method === 'GET' && req.path === '/auth/config') {
+  if (req.method === 'GET' && ['/auth/config','/android/begin'].includes(req.path)) {
     return next();
   }
   try {
     await connectDB();
-    if (!global.__baceSumitMerged) {
+    if (!android.requested(req) && !req.path.startsWith('/android/') && !global.__baceSumitMerged) {
       global.__baceSumitMerged = true;
       const { mergeSumitProfiles } = require('./scripts/mergeSumitProfiles');
       void mergeSumitProfiles();
@@ -83,6 +84,8 @@ app.use('/api', async (req, res, next) => {
     next(error);
   }
 });
+app.use('/api/android', android.router);
+app.use('/api', (req,res,next)=>android.requested(req)?android.gate(req,res,next):next());
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/devotees', require('./routes/devoteeRoutes'));
 app.use('/api/attendance', require('./routes/attendanceRoutes'));
