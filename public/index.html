@@ -22542,6 +22542,41 @@
       return curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'internal_manager'].includes(r)) ||
         isAssignedDeptHead;
     };
+    function approvedBaceSession(){
+      return APP.user?.active !== false && APP.user?.approvalStatus === 'approved' && APP.user?.profileCompleted === true && !APP._editingPendingProfile && !!localStorage.getItem('bace_token');
+    }
+    function canCommunityReport(){
+      return approvedBaceSession() && (isTopLeader() || APP.user.role === 'coordinator');
+    }
+    function canDepartmentReport(ref){
+      if(!approvedBaceSession())return false;
+      if(canCommunityReport()||APP.user.role==='internal_manager')return true;
+      const titles={morning:/^morning program/i,deity:/^deity/i,cleaning:/^cleaning/i};
+      const profile=APP.user.devotee&&dv(APP.user.devotee);
+      const personIds=new Set([APP.user.devotee,profile?.id,profile?._id,profile?.customId].filter(Boolean).map(String));
+      return (DB.departments||[]).filter(d=>!['Inactive','Archived'].includes(d.status)).filter(d=>!ref||d.id===ref||d._id===ref||d.customId===ref||d.module===ref||titles[ref]?.test(d.name||''))
+        .some(d=>[d.head,d.incharge].some(x=>personIds.has(String(x?._id||x||''))) || (APP.user.role==='dept_head' && [APP.user.dept,profile?.dept].filter(Boolean).some(x=>[d.id,d._id,d.customId].includes(x))));
+    }
+    function canBatchReport(ref){return approvedBaceSession() && !!ref && batchAccess(ref,'report');}
+    const morningReportActions=new Set(['export-morning-period-pdf','export-morning-report','export-morning-period-csv','export-morning-progress-pdf','export-morning-progress','export-morning-category-csv']);
+    const communityReportActions=new Set(['export-table','export-devotees','export-depts','export-care','download-care-report-pdf','export-analytics','export-drill','export-audit','export-summary-matrix-csv','export-summary-matrix-pdf','export-dept-matrix','qr-matrix-pdf']);
+    const batchReportActions=new Set(['export-matrix','export-batch-report','download-batch-monthly-report-pdf','export-funnel-stage','batch-report','export-preach-batch-pdf','export-student-progress-pdf','open-calling-report-pdf','new-preach-open','open-batch-reports-dual']);
+    function allowedReportAction(action, data){
+      if(morningReportActions.has(action))return canDepartmentReport('morning');
+      if(communityReportActions.has(action))return canCommunityReport();
+      if(batchReportActions.has(action))return canBatchReport(data.b||data.bid||data.id);
+      if(['export-devotee-report-pdf','export-devotee-stats-csv','export-roster-csv'].includes(action))return canDepartmentReport(data.dept||'deity');
+      if(action==='qr-generate-pdf'){const scope=APP.qrScope||'deity';return scope==='preaching'?canBatchReport(APP.qrPreachBatch||permittedBatches('report')[0]?.id):canDepartmentReport(scope);}
+      if(action==='add-report')return data.kind==='preaching'?canBatchReport(data.id):canDepartmentReport(data.id);
+      if(action==='export-reports')return canDepartmentReport();
+      if(action==='export-contacts')return canCommunityReport()||(approvedBaceSession()&&APP.user.role==='preaching_manager');
+      return true;
+    }
+    function hideUnavailableReportActions(root){
+      for(const el of root.querySelectorAll('button[data-act],a[data-act]')){
+        if(!allowedReportAction(el.dataset.act,el.dataset))el.remove();
+      }
+    }
     const ownsBatch = id => batch(id)?.access?.edit === true;
     const isTopLeader = () => {
       if (!APP || !APP.user) return false;
@@ -31479,6 +31514,7 @@ label {
     }
 
     function exportMorningPeriodReportPDF(periodType) {
+      if(!canDepartmentReport("morning"))return;
       if (!APP.morningData) {
         toast('No morning program data loaded', '⚠️');
         return;
@@ -31676,6 +31712,7 @@ label {
 
 
     function exportMorningGrowthReportPDF() {
+      if(!canDepartmentReport("morning"))return;
       if (!APP.morningData) {
         toast('No morning program data loaded', '⚠️');
         return;
@@ -31796,6 +31833,7 @@ label {
 
 
     function exportMorningPeriodCSV(periodType) {
+      if(!canDepartmentReport("morning"))return;
       if (!APP.morningData) {
         toast('No morning program data loaded', '⚠️');
         return;
@@ -32512,6 +32550,7 @@ label {
     }
 
     function exportMorningReport() {
+      if(!canDepartmentReport("morning"))return;
       if (!APP.morningData || !APP.morningData.rows || !APP.morningData.rows.length) {
         toast('No morning program data to export', '⚠️');
         return;
@@ -35550,6 +35589,7 @@ label {
        📄 INDIVIDUAL DEVOTEE SEVA REPORT PDF EXPORT ENGINE (WEEKLY & MONTHLY)
        ========================================================================= */
     function exportDevoteeReportPDF(deptKey, period = 'weekly') {
+      if(!canDepartmentReport(deptKey))return;
       initDepartmentRosters();
       const repPeriod = period || 'weekly';
       const isDeity = deptKey === 'deity';
@@ -37932,6 +37972,7 @@ label {
     };
 
     function exportThreeDepartmentsMatrixPDF(period = 'weekly') {
+      if(!canCommunityReport())return;
       initDepartmentRosters();
       const data = getAshramThreeDepartmentsSummary(period);
       const list = data.summaryList;
@@ -44235,6 +44276,7 @@ label {
     }
 
     function exportMorningCategoryCSV(filterKey) {
+      if(!canDepartmentReport("morning"))return;
       const data = APP.morningData;
       if (!data || !data.rows) return;
       const rows = data.rows.filter(r => {
@@ -44583,6 +44625,7 @@ label {
     }
 
     function exportFunnelStageCSV(batchId, stageKey) {
+      if(!canBatchReport(batchId))return;
       const b = batch(batchId);
       if (!b) return;
       const devs = getFunnelStageDevotees(batchId, stageKey);
@@ -44682,6 +44725,7 @@ label {
 
 
     function exportBatchMonthlyReportPDF(bid) {
+      if(!canBatchReport(bid))return;
       const b = batch(bid);
       if (!b) return;
       const m = batchMetrics(bid, APP.range.from, APP.range.to);
@@ -44846,6 +44890,7 @@ label {
 
 
     function exportCareReportPDF() {
+      if(!canCommunityReport())return;
       const s = STATS();
       const g = DB.careGroups || [];
       const p = DB.carePairs || [];
@@ -49113,6 +49158,7 @@ label {
     </div>
     ${botnav()}${fab()}<div id="modal-host">${mHtml}</div>${mobileTodayDrawer()}
     <button class="mobile-today-btn" data-act="open-mobile-today"><span class="today-contrast-icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M13 2 4 14h7l-1 8 10-12h-7l1-8z"/></svg></span> Today's Updates</button>`;
+      hideUnavailableReportActions(app);
       document.body.classList.toggle('mobile-today-open', !!APP.mobileTodayOpen);
       const newDrawerBody = document.querySelector('.drawer .modal-b');
       if (newDrawerBody && prevDrawerScroll > 0) {
@@ -49185,6 +49231,7 @@ label {
           .replace(/class="drawer"/g, 'class="drawer no-anim"');
       }
       host.innerHTML = html;
+      hideUnavailableReportActions(host);
 
       // Restore scroll positions
       const newModalB = host.querySelector('.modal-b');
@@ -49647,6 +49694,7 @@ label {
         e.preventDefault(); go(t.getAttribute('href')); return
       }
       const stop = () => { e.preventDefault(); e.stopPropagation() };
+      if(!allowedReportAction(a,t.dataset)){stop();return;}
       const action = () => { switch (a) {
         case 'toggle-preach-level': {
           const card = t.closest('.preach-level-card');
@@ -56059,6 +56107,7 @@ installGlobalInputClearButtons();
       const fab = document.createElement('button');
       fab.type = 'button';
       fab.className = 'bace-ai-fab';
+      fab.style.display = 'none';
       fab.setAttribute('aria-label', 'Open BACE AI');
       fab.setAttribute('aria-expanded', 'false');
       fab.setAttribute('aria-controls', 'bace-ai-panel');
@@ -56082,7 +56131,7 @@ installGlobalInputClearButtons();
       panel.innerHTML = [
         '<div class="bace-ai-head"><strong>BACE AI</strong><button type="button" data-ai-close aria-label="Close BACE AI">×</button></div>',
         '<div class="bace-ai-chips" role="group" aria-label="Assistant actions">',
-        '<button type="button" class="bace-ai-chip" data-ai-action="report-picker">Reports & PDFs</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="report-picker" hidden>Reports & PDFs</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="devotee-stats" hidden>Devotee stats</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling report</button>',
@@ -56197,6 +56246,7 @@ installGlobalInputClearButtons();
       const allowedCombined=()=>can('preaching')&&scopedCombinedBatches().length>0;
       function chooseReport(action, preferredBatch) {
         const items=[...reportTypes].filter(([k])=>k==='department-photo'?departmentsAllowed().length:k==='combined-pdf'?allowedCombined():batchesAllowed().length);
+        if(action==='report-picker'&&!batchesAllowed().length)action='department-photo';
         if(!items.length)return tell('No reports are available with your access.');
         tell(action==='calling-notes'?'Which batch and session should I summarize?':'Which report do you need?');
         chooser.hidden=false;chooser.dataset.dateBatch='';
@@ -56364,10 +56414,10 @@ installGlobalInputClearButtons();
       function syncVisibility() {
         const token = localStorage.getItem('bace_token');
         const hash = String(location.hash || '');
-        const visible = !!APP.user && !!token && !/^#\/(admin|devotees|devotee)\b/i.test(hash);
+        const visible = approvedBaceSession() && !APP._booting && !/^#\/(admin|devotees|devotee)\b/i.test(hash);
         fab.style.display = visible ? 'grid' : 'none';
         const next = [token,hash,reportBatch()?.id || ''].join('|');
-        const nextAccess=APP.user&&token?JSON.stringify([token,APP.user._id||APP.user.id||APP.user.devotee||'',can('directory'),can('preaching'),can('management')]):null;
+        const nextAccess=approvedBaceSession()?JSON.stringify([token,APP.user._id||APP.user.id||APP.user.devotee||'',can('directory'),can('preaching'),can('management')]):null;
         const nextReports=new Set(nextAccess?batchesAllowed().map(b=>b.id):[]);
         const lostReportAccess=reportAccess&&[...reportAccess].some(id=>!nextReports.has(id));
         reportAccess=nextReports;
@@ -56384,9 +56434,9 @@ installGlobalInputClearButtons();
           shortcutOpened=true;
           if(!panelOpen())fab.click();
         }
-        const canReport = !!reportBatch();
         buttons.forEach(b => {
-          if (b.dataset.aiAction==='devotee-stats') b.hidden=!can('directory');
+          if (b.dataset.aiAction==='report-picker') b.hidden=!(batchesAllowed().length || departmentsAllowed().length);
+          else if (b.dataset.aiAction==='devotee-stats') b.hidden=!can('directory');
           else if (b.dataset.aiAction==='combined-pdf') b.hidden=!allowedCombined();
           else if (b.dataset.aiAction==='calling-photo') b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiAction==='department-photo') b.hidden=!departmentPhotoButton();
@@ -56735,7 +56785,7 @@ installGlobalInputClearButtons();
           const card=showAnswer('Morning Program progress',month+' · '+detail);
           const format=baceOutputFormat(question);
           if(format==='image')mountBaceChart(card,{title:'Morning Program progress',period:month,detail,points});
-          else if(format==='csv')answerButton(card,'Download CSV',()=>downloadCSV('morning-program-'+month+'.csv',[['Date','Attendance %'],...points.map(p=>[p.date,p.rate])]));
+          else if(format==='csv'&&canDepartmentReport('morning'))answerButton(card,'Download CSV',()=>canDepartmentReport('morning')&&downloadCSV('morning-program-'+month+'.csv',[['Date','Attendance %'],...points.map(p=>[p.date,p.rate])]));
           else card.append(aiElement('p','','Attendance counts on-time and grace arrivals, using the same rules as the Morning Program report.'));
           answerButton(card,'Open Morning Program',()=>{closePanel();go('#/attendance');});
         }catch{if(current===epoch&&token===batchToken())tell('I couldn’t prepare that from the saved attendance. Try again in a moment.');}
@@ -57211,6 +57261,8 @@ installGlobalInputClearButtons();
       });
       clearInput.addEventListener('click',()=>{resetInput();input.focus();});
       mic.addEventListener('click',voiceMenu);
+      const appRoot=document.getElementById('app');
+      if(appRoot&&typeof MutationObserver==='function')new MutationObserver(syncVisibility).observe(appRoot,{childList:true});
       setInterval(syncVisibility,1200);
       window.addEventListener('hashchange',syncVisibility);
       window.addEventListener('storage',event=>{if(event.key==='bace_token'||event.key===null)syncVisibility();});

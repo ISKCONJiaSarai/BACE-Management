@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),Module=require('node:module'),base=Module._load,express=require('express');
-const batch={_id:'batch-internal',customId:'b1',name:'Batch one',level:1,status:'Active',facilitators:['p1'],budget:{allocated:20},time:'19:00'};
+const batch={_id:'batch-internal',customId:'b1',name:'Batch one',level:1,status:'Active',facilitators:['p1'],coordinator:'p3',budget:{allocated:20},time:'19:00'};
 const other={_id:'other-internal',customId:'b2',name:'Other',level:2,status:'Inactive',coordinator:'p1'};
 const member={_id:'m1',customId:'student',name:'Student',phone:'+91 90000 00000'};
 const batches=[batch,other];
@@ -27,6 +27,7 @@ const Programme={findOne:f=>q(()=>f._id==='class1'&&f.batch===batch._id?{record:
 const people={
  regular:[{role:'devotee',approvalStatus:'approved'},{_id:'p9'}],
  facilitator:[{role:'facilitator',approvalStatus:'approved'},{_id:'p1'}],
+ coordinator:[{role:'preaching_coord',approvalStatus:'approved'},{_id:'p3'}],
  admin:[{role:'admin',approvalStatus:'approved'},{_id:'p2'}],
  pending:[{role:'admin',approvalStatus:'pending_approval'},{_id:'p2'}],
 };
@@ -57,8 +58,11 @@ const server=app.listen(0,'127.0.0.1',async()=>{
   const [,reg,cache]=await req('/batch','regular');
   assert.match(cache,/no-store/);assert.equal(reg.batches.length,1);assert(!reg.batches[0].time);assert(!reg.batches[0].budget);assert(!Object.hasOwn(reg.batches[0],'memberCount'));assert.equal(reg.batches[0].access.view,false);assert.deepEqual(reg.inactiveLevels,[2]);
   const [,fac]=await req('/batch','facilitator');
-  assert.equal(fac.batches[0].access.edit,true);assert.equal(fac.batches[0].memberCount,1);assert(!Object.hasOwn(fac.batches[1],'memberCount'));assert.equal(fac.batches[0].time,'19:00');assert(!fac.batches[0].budget);assert.equal(fac.batches[1].access.view,false);
+  assert.equal(fac.batches[0].access.edit,true);assert.equal(fac.batches[0].access.report,false);
+  assert.equal((await req('/batch','coordinator'))[1].batches[0].access.report,true);assert.equal(fac.batches[0].memberCount,1);assert(!Object.hasOwn(fac.batches[1],'memberCount'));assert.equal(fac.batches[0].time,'19:00');assert(!fac.batches[0].budget);assert.equal(fac.batches[1].access.view,false);
   assert.equal((await req('/att/b1','regular'))[0],404);
+  assert.equal((await req('/att/b1/call-notes','facilitator'))[0],403);
+  assert.equal((await req('/att/b1/call-notes','coordinator'))[0],200);
   assert.equal((await req('/att/b2','facilitator'))[0],404);
   assert.equal((await req('/att/b2','admin'))[0],200);
   const body={revision:0,marks:[{devotee:'student',status:'Present'}]};

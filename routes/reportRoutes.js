@@ -11,7 +11,7 @@ const schema = new mongoose.Schema({
 }, { timestamps: true });
 schema.index({ scope: 1, periodKey: -1 });
 const Report = mongoose.models.SharedReport || mongoose.model('SharedReport', schema);
-const admins = new Set(['admin', 'area_leader', 'counsellor']);
+const admins = new Set(['admin', 'area_leader', 'counsellor', 'coordinator']);
 const departmental = role => role === 'internal_manager';
 const preaching = role => role === 'preaching_manager';
 const isBatch = kind => kind !== 'department';
@@ -30,7 +30,7 @@ async function scopeFor(kind, ref) {
   return (isBatch(kind) ? Batch : Department).findOne(scopeFilter(ref)).lean();
 }
 function permitted(user, devotee, kind, scope) {
-  if (isBatch(kind)) return rights(user,devotee,scope).edit;
+  if (isBatch(kind)) return rights(user,devotee,scope).report;
   if (approve(user, kind)) return true;
   if (!devotee?._id || !scope) return false;
   const did = idOf(devotee);

@@ -7,13 +7,13 @@ function rights(user,dev,batch){
  const did=id(dev), email=String(user?.email||'').trim().toLowerCase();
  const enabled=!!user&&user.active!==false&&user.approvalStatus==='approved';
  const privileged=enabled&&(['admin','counsellor'].includes(user.role)||getAdminEmails().includes(email)||isBaceAdminEmail(email)||isSuryaEmail(email));
- const leader=enabled&&(privileged||['area_leader','preaching_manager'].includes(user.role));
+ const leader=enabled&&(privileged||['area_leader','coordinator','preaching_manager'].includes(user.role));
  const matches=x=>!!did&&id(x)===did;
  const coordinator=enabled&&(matches(batch?.coordinator)||matches(batch?.incharge));
  const assigned=enabled&&(coordinator||matches(batch?.secretary)||(batch?.facilitators||[]).some(matches));
  const listed=enabled&&(active(batch)||leader||coordinator);
  const view=enabled&&(privileged||(active(batch)&&(leader||assigned)));
- return {listed,view,edit: view&&(leader||assigned), manage:privileged, report:view, configure:view&&(leader||coordinator), privileged};
+ return {listed,view,edit: view&&(leader||assigned), manage:privileged, report:view&&(leader||coordinator), configure:view&&(leader||coordinator), privileged};
 }
 function scopes(user,dev,batches,key='view'){
  const out=new Set();

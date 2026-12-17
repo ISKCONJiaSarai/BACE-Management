@@ -13,7 +13,7 @@ const server=http.createServer((req,res)=>{
    const role=req.headers.authorization?.split(' ').at(-1), boss=role==='admin';
    const paths={
     '/api/devotees':{data:[]}, '/api/followups':{data:boss?[{id:'f1',subjectName:'Fixture follow-up',due:day,status:'Pending'}]:[]},
-    '/api/auth/me':{user:{id:role,email:role+'@example.invalid',name:'Preview',role:boss?'admin':'devotee',approvalStatus:'approved',profileCompleted:true}},
+    '/api/auth/me':{user:{id:role,email:role+'@example.invalid',name:'Preview',role:boss?'admin':'devotee',approvalStatus:role==='pending'?'pending_approval':'approved',profileCompleted:true}},
     '/api/batches':{batches:[b('b1','Gita for Life',1,boss),b('b5','Arjun Sabha',2,boss),b('b7','Narad Sabha',3,false),b('b8','Gaurvani Sabha',4,false),...(boss?[b('b2','Sreshtha',1,true,'Inactive')]:[])],inactiveLevels:[1]},
     '/api/programmes':{entries:boss?[{id:'ms_demo',revision:1,assignments:[],record:{kind:'activity',id:'ms_demo',batch:'b1',date:day,name:'Gita session',type:'Class',status:'Completed'}},{id:'ms_saved_existing',revision:1,assignments:[],record:{kind:'activity',id:'ms_saved_existing',batch:'mongo_b1',date:day.slice(0,7)+'-01',name:'Existing scheduled class',type:'Class',status:'Scheduled'}}]:[]},
     '/api/attendance/preaching/b1':{members,sessions},'/api/attendance/preaching/b5':{members:[],sessions:[]}
@@ -59,6 +59,8 @@ async function run(){
    ask('Only pending ones');await wait(()=>log().includes('1 pending saved follow-ups'));
    await open('guest',1100);
    if(log().trim())throw Error('Chat remained after reload/account change');
+   if(!body().querySelector('[data-ai-action="report-picker"]').hidden)throw Error('Devotee can see the report picker');
+   if(body().querySelector('[data-ai-action="devotee-stats"]').hidden)throw Error('Devotee stats disappeared');
    ask('Show follow-ups');await wait(()=>log().includes('see any saved follow-ups'));
    if(log().includes('Fixture follow-up'))throw Error('Restricted row leaked');
    ask('What about the thing?');await wait(()=>log().includes('Do you want the count'));
@@ -67,6 +69,9 @@ async function run(){
    await open('admin',375,true);
    if(!body().querySelector('#bace-companion-shell') || body().querySelector('.botnav'))throw Error('Companion mode shows website navigation');
    ask('What is on my calendar today?');await wait(()=>log().includes('Today on your calendar'));
+   iframe.src='/?staff=pending#/';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));
+   await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='none'&&!body().querySelector('#appSplashScreen'));
+   if(!body().querySelector('#bace-ai-panel').hidden)throw Error('AI panel leaked during onboarding');
    out.textContent='BACE_PREACH_UI_PASS';
  }catch(e){out.textContent='BACE_PREACH_UI_FAIL '+String(e)+' '+body().innerText.slice(-460);}
 }
