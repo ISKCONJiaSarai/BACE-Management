@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-deity-voice-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-natural-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56514,7 +56514,7 @@ installGlobalInputClearButtons();
         if(busy)return tell('One moment. I am still working on the previous request.');
         chooser.hidden=true;
         if(!query.keys.length){
-          tell('Which department?');
+          tell('Which roster should I check?');
           const card=showAnswer('Choose a department');
           for(const key of ['deity','cleaning'])if(dutyDepartment(key))answerButton(card,key==='deity'?'Deity':'Cleaning',()=>void answerDuty({...query,keys:[key]}));
           if(!['deity','cleaning'].some(dutyDepartment))card.append(aiElement('p','','No active duty rosters are available to your account.'));
@@ -56536,7 +56536,7 @@ installGlobalInputClearButtons();
           if(!data.roster)return tell('No roster has been saved for this department.');
           const rows=dutyRows(key,data.roster,day,query);
           if(!rows.length)return tell('I did not find that service in the '+department.name+' roster.');
-          if(rows.length===1)return tell(rows[0].name);
+          if(rows.length===1)return tell(rows[0].name==='Unassigned'?'No one is assigned yet.':rows[0].name+' is assigned.');
           const card=showAnswer(department.name+' duties',fmtD(day));
           const list=aiElement('ul','bace-ai-guide-list');
           for(const row of rows)list.append(aiElement('li','',row.service+': '+row.name));
@@ -56560,7 +56560,7 @@ installGlobalInputClearButtons();
         const rows=(DB.activities||[]).filter(e=>e.date>=a&&e.date<=b&&!['Cancelled','Canceled'].includes(e.status)&&
           (!e.dept||can('management'))&&(!e.batch||batch(e.batch)?.access?.view)).sort((x,y)=>(x.date+(x.start||x.time||'')).localeCompare(y.date+(y.start||y.time||'')));
         const card=showAnswer(week?'Your calendar for the week':offset===1?'Tomorrow on your calendar':offset===0?'Today on your calendar':'Your calendar for '+fmtD(a),week?fmtD(a)+' to '+fmtD(b):fmtD(a));
-        if(!rows.length)card.append(aiElement('p','','No events are visible for this period right now.'));
+        if(!rows.length)card.append(aiElement('p','',week?'I don’t see anything scheduled for that week.':offset===1?'I don’t see anything scheduled for tomorrow.':offset===0?'I don’t see anything scheduled for today.':'I don’t see anything scheduled for that day.'));
         else{
           const list=aiElement('ul','bace-ai-guide-list');
           for(const e of rows.slice(0,12))list.append(aiElement('li','',[week?fmtD(e.date):'',e.start||e.time,e.name||e.title||'Event'].filter(Boolean).join(' · ')));
@@ -56607,7 +56607,7 @@ installGlobalInputClearButtons();
           });
           const topic=follow?'follow-ups':'reports';
           const label=(status?status+' ':'')+'saved '+topic;
-          if(!rows.length)return tell('I found no '+label+' you can view.');
+          if(!rows.length)return tell('I don’t see any '+label+' you can view.');
           if(/\b(?:how many|count)\b/.test(question))return tell(rows.length+' '+label+'.');
           const card=showAnswer(String(rows.length)+' '+label,'Records visible to your account');
           const list=aiElement('ul','bace-ai-guide-list');

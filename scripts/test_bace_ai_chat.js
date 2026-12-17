@@ -59,7 +59,7 @@ async function run(){
    ask('Only pending ones');await wait(()=>log().includes('1 pending saved follow-ups'));
    await open('guest',1100);
    if(log().trim())throw Error('Chat remained after reload/account change');
-   ask('Show follow-ups');await wait(()=>log().includes('I found no saved follow-ups'));
+   ask('Show follow-ups');await wait(()=>log().includes('see any saved follow-ups'));
    if(log().includes('Fixture follow-up'))throw Error('Restricted row leaked');
    ask('What about the thing?');await wait(()=>log().includes('Do you want the count'));
    const rect=body().querySelector('#bace-ai-panel').getBoundingClientRect();
