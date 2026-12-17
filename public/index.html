@@ -42943,11 +42943,11 @@ label {
       });
       return headerHtml + bodyHtml + '</body></html>';
     }
-    async function openBatchOverviewPDF(bid){
+    async function openBatchOverviewPDF(bid,requestedRange=null){
       const b=batch(bid);if(!b?.access?.report)return;
       const prev=openReportPreview(null,b.name+' · Batch Report');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
-      const range=preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
+      const range=requestedRange||preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
       const rep=computePreachReportRange(bid,range.from,range.to), stats=rep?.batch;
       const heldActs=(stats?.activities||[]).filter(a=>String(a.type||'').toLowerCase()==='class');
       const uniqueAttended=(rep?.students||[]).filter(s=>(s.present||0)>0).length;
@@ -56059,6 +56059,7 @@ installGlobalInputClearButtons();
         '<div class="bace-ai-chips" role="group" aria-label="Assistant actions">',
         '<button type="button" class="bace-ai-chip" data-ai-action="navigation">Website help</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="attendance">Attendance help</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="report-picker">Reports & summaries</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="exports">Export help</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="open-preaching" data-ai-nav="preaching" hidden>Go to Preaching</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="open-departments" data-ai-nav="management" hidden>Go to Dept. Hub</button>',
@@ -56071,6 +56072,11 @@ installGlobalInputClearButtons();
         '<button type="button" class="bace-ai-chip" data-ai-action="followup-pdf" data-ai-report hidden>Follow-up PDF</button>',
         '</div>',
         '<div class="bace-ai-msgs" role="status" aria-live="polite" hidden></div>',
+        '<form class="bace-ai-picker" data-ai-chooser hidden><label>Report<select data-ai-kind required></select></label>',
+        '<label><span data-ai-scope-label>Batch</span><select data-ai-scope required></select></label>',
+        '<div class="bace-ai-dates" data-ai-dates hidden><label>From<input type="date" data-ai-from></label><label>To<input type="date" data-ai-to></label></div>',
+        '<label data-ai-session-wrap hidden>Session<select data-ai-session></select></label>',
+        '<small data-ai-picker-note></small><button type="submit">Open preview</button></form>',
         '<div class="bace-ai-controls"><button type="button" data-ai-voice aria-label="Voice command" title="Voice command">🎙</button>',
         '<form class="bace-ai-form"><input type="text" aria-label="Type a command" placeholder="Type a command" maxlength="160" autocomplete="off"><button type="submit">Go</button></form></div>'
       ].join('');
@@ -56083,6 +56089,84 @@ installGlobalInputClearButtons();
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       let listening = null, epoch = 0, busy = false, scope = null, motion = null;
       const help = new Set(['navigation','attendance','exports']);
+
+
+      const reportTypes=new Map([
+        ['summary','Batch summary'],['batch-pdf','Batch PDF'],['student-pdf','Student PDF'],
+        ['followup-pdf','Follow-up PDF'],['calling-photo','Calling Report photo'],
+        ['department-photo','Department chart photo']
+      ]);
+      const chooser=panel.querySelector('[data-ai-chooser]');
+      const typeField=chooser.querySelector('[data-ai-kind]');
+      const scopeField=chooser.querySelector('[data-ai-scope]');
+      const dates=chooser.querySelector('[data-ai-dates]');
+      const from=chooser.querySelector('[data-ai-from]'),to=chooser.querySelector('[data-ai-to]');
+      const session=chooser.querySelector('[data-ai-session]');
+      const sessionWrap=chooser.querySelector('[data-ai-session-wrap]');
+      const scopeLabel=chooser.querySelector('[data-ai-scope-label]');
+      const note=chooser.querySelector('[data-ai-picker-note]');
+      const submit=chooser.querySelector('[type=submit]');
+      const batchesAllowed=()=>can('preaching')?permittedBatches('report').filter(b=>b.access?.report):[];
+      const departmentsAllowed=()=>can('management')?(DB.departments||[]).filter(d=>!['inactive','archived'].includes(String(d.status||'').toLowerCase())&&!isFadedDept(d)&&
+        (['deity','cleaning'].includes(d.module)||['dp3','dp8'].includes(d.id))):[];
+      function setOptions(select,items,previous,placeholder) {
+        select.replaceChildren();
+        if(placeholder) {
+          const opt=document.createElement('option');
+          opt.value='';opt.textContent=placeholder;select.appendChild(opt);
+        }
+        items.forEach(([id,label])=>{
+          const opt=document.createElement('option');opt.value=id;opt.textContent=label;select.appendChild(opt);
+        });
+        if(items.some(([id])=>id===previous))select.value=previous;
+      }
+      function syncPicker(defaultBatch='') {
+        const kind=typeField.value;
+        const isDept=kind==='department-photo';
+        const items=(isDept?departmentsAllowed():batchesAllowed()).map(x=>[x.id,x.name]);
+        const selected=scopeField.value||defaultBatch;
+        setOptions(scopeField,items,selected,isDept?'Choose department':'Choose batch');
+        scopeLabel.textContent=isDept?'Department':'Batch';
+        const hasDates=kind==='summary'||kind==='batch-pdf';
+        dates.hidden=!hasDates;
+        sessionWrap.hidden=kind!=='calling-photo';
+        if(hasDates&&scopeField.value&&scopeField.value!==chooser.dataset.dateBatch){
+          const r=preachBatchDateRange(scopeField.value);from.value=r.from;to.value=r.to;
+          chooser.dataset.dateBatch=scopeField.value;
+        }
+        if(kind==='calling-photo'){
+          const current=session.value;
+          const classes=scopeField.value?batchActs(scopeField.value).filter(x=>x.type==='Class'&&!x.schedule?.noClass).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))):[];
+          setOptions(session,classes.map(x=>[x.id,[x.date?fmtD(x.date):'',x.topic||x.title||'Class'].filter(Boolean).join(' · ')]),current,'Choose session');
+        }
+        note.textContent=kind==='student-pdf'||kind==='followup-pdf'?'Uses the full history available to you.':isDept?'Choose the day or week in the chart preview.':'';
+        submit.disabled=!kind||!scopeField.value||(kind==='calling-photo'&&!session.value);
+      }
+      function chooseReport(action) {
+        const items=[...reportTypes].filter(([k])=>k==='department-photo'?departmentsAllowed().length:batchesAllowed().length);
+        if(!items.length)return tell('No reports are available with your access.');
+        tell('Which report do you need?');
+        chooser.hidden=false;chooser.dataset.dateBatch='';
+        setOptions(typeField,items,action,'Choose a report');
+        scopeField.replaceChildren();
+        syncPicker(reportBatch()?.id||'');
+      }
+      typeField.addEventListener('change',()=>{scopeField.replaceChildren();syncPicker();});
+      scopeField.addEventListener('change',()=>syncPicker());
+      session.addEventListener('change',()=>syncPicker());
+      chooser.addEventListener('submit',event=>{
+        event.preventDefault();
+        const kind=typeField.value,bid=scopeField.value;
+        const allowed=(kind==='department-photo'?departmentsAllowed():batchesAllowed()).some(x=>x.id===bid);
+        if(!reportTypes.has(kind)||!allowed)return tell('You don’t have access to this report.');
+        let range=null;
+        if(!dates.hidden){
+          if(!from.value||!to.value||from.value>to.value)return tell('Choose a start date on or before the end date.');
+          range={from:from.value,to:to.value};
+        }
+        if(kind==='calling-photo'&&!batchActs(bid).some(x=>x.id===session.value&&x.type==='Class'&&!x.schedule?.noClass))return tell('Choose an available session.');
+        void runAction(kind,{bid,range,cid:session.value});
+      });
 
       function reportBatch() {
         const m = /^#\/batch\/([^/?]+)$/.exec(String(location.hash || '').split('?')[0]);
@@ -56143,6 +56227,7 @@ installGlobalInputClearButtons();
         fab.setAttribute('aria-expanded','false');
         animatePanel(false,immediate);
         input.value = '';
+        chooser.hidden=true;
         tell('');
       }
       function syncVisibility() {
@@ -56177,26 +56262,34 @@ installGlobalInputClearButtons();
         if (/^(?:(?:please|go|take|me|open|show|to|the) )*(?:departments?|dept hub|department hub)$/.test(s)) return 'open-departments';
         if (/\b(?:calling (?:report|photo)|call report)\b/.test(s)) return 'calling-photo';
         if (/\b(?:department|cleaning|deity|dt)\b.*\b(?:chart|photo)\b/.test(s)) return 'department-photo';
-        if (/\b(?:export|pdf|download)\b/.test(s)) return 'exports';
+        if (/\b(?:export help|how .*export|how .*download)\b/.test(s)) return 'exports';
+        if (/\b(?:reports?|summary|summari[sz]e|pdfs?|export|download)\b/.test(s)) return 'report-picker';
         if (/\battendance\b/.test(s)) return 'attendance';
         if (/\b(?:navigate|navigation|website|help|home|calendar|department|preaching)\b/.test(s)) return 'navigation';
         return null;
       }
 
-      async function runAction(action) {
+      async function runAction(action,chosen=null) {
         if (busy || panel.hidden || !APP.user) return;
         const token = localStorage.getItem('bace_token'), current = epoch;
         if (!token) return;
         if (!action) return tell('Try “open calendar”, “batch summary”, or “student PDF”.');
+        if(!chosen&&(action==='report-picker'||reportTypes.has(action)))return chooseReport(action);
         const link=navigation.get(action);
         if(link){
           if(link.permission&&!can(link.permission))return tell('You don’t have access to this section.');
           closePanel();go(link.path);return;
         }
         if(action==='department-photo'){
+          const d=departmentsAllowed().find(d=>d.id===chosen?.bid);
+          if(!d)return tell('You don’t have access to this department chart.');
+          const path='#/dept/'+encodeURIComponent(d.id);
           const source=departmentPhotoButton();
-          if(!source)return tell('Open a department with a Chart button first.');
-          closePanel();source.click();return;
+          if(String(location.hash||'').split('?')[0]===path&&source){closePanel();source.click();return;}
+          closePanel();go(path);
+          requestAnimationFrame(()=>{if(String(location.hash||'').split('?')[0]===path&&departmentsAllowed().some(x=>x.id===d.id)){
+            const chart=departmentPhotoButton();if(chart)chart.click();else toast('Use the Chart button to choose a day or week.');
+          }});return;
         }
         busy = true;
         try {
@@ -56211,18 +56304,17 @@ installGlobalInputClearButtons();
             if (!res.ok || !out.success) return tell(out.message || 'Gemini is unavailable.');
             return tell(out.reply);
           }
-          const b = reportBatch();
+          const b = batchesAllowed().find(b=>b.id===chosen?.bid);
           if (!b) return tell('Open a batch you have report access to first.');
           if (action==='calling-photo'){
-            const source=callingPhotoButton(b.id);
-            if (!source)return tell('Open Class & Care → Attendance and select a session first.');
-            closePanel();source.click();return;
+            if(!batchActs(b.id).some(x=>x.id===chosen.cid&&x.type==='Class'&&!x.schedule?.noClass))return tell('Choose an available session.');
+            closePanel();await openCallingReportPDF(b.id,chosen.cid);return;
           }
           if (action === 'summary') {
             tell('Loading summary…');
             if (!preachAttendance.get(b.id)?.ready) await loadPreachAttendance(b.id,true);
-            if (current !== epoch || reportBatch()?.id !== b.id) return;
-            const range = preachBatchDateRange(b.id);
+            if (current !== epoch || !batchesAllowed().some(x=>x.id===b.id)) return;
+            const range = chosen.range;
             const report = computePreachReportRange(b.id,range.from,range.to);
             if (!report?.batch) return tell('Saved attendance isn’t available for this period.');
             const stats = report.batch;
@@ -56233,7 +56325,7 @@ installGlobalInputClearButtons();
             return;
           }
           const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF,'followup-pdf':openFollowupReportPDF}[action];
-          if (pdf) { closePanel(); await pdf(b.id); }
+          if (pdf) { closePanel(); await pdf(b.id,chosen.range); }
         } catch {
           if (current === epoch) tell('Couldn’t complete that. Try again.');
         } finally { busy = false; }
