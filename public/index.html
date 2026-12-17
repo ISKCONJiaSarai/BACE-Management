@@ -43084,6 +43084,31 @@ label {
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
       prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress, Calling & Follow-up Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
     }
+    function callingReportSafeText(value) {
+      return String(value || '')
+        .replace(/\b(?:mailto:|tel:|https?:\/\/(?:wa\.me|api\.whatsapp\.com|www\.whatsapp\.com)\/)\S+/gi,'[contact removed]')
+        .replace(/\b[A-Z0-9.!#$%&'*+/=?^_{}|~\x60-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'[contact removed]')
+        .replace(/(?:\+?\d[\d().\s-]{7,}\d)/g, match => match.replace(/\D/g,'').length >= 8 ? '[contact removed]' : match)
+        .replace(/\b(?:phone|mobile|tel|whatsapp|contact)(?:\s+(?:no\.?|number))?\s*[:=]\s*\+?[\d(). -]{5,}/gi,'[contact removed]')
+        .replace(/\s+/g,' ').trim();
+    }
+    function callingReportNoteDigest(rows) {
+      const buckets=new Map();
+      for(const row of rows) {
+        const text=callingReportSafeText(row.text).replace(/\[contact removed\]/g,'').trim();
+        if(!/[\p{L}]/u.test(text))continue;
+        const status=['Coming','Not coming','No answer','Not sure'].includes(row.response)?row.response:'Notes';
+        if(!buckets.has(status))buckets.set(status,new Map());
+        const notes=buckets.get(status),key=text.toLocaleLowerCase().replace(/[.!?]+$/,'');
+        const old=notes.get(key);
+        notes.set(key,{text,count:(old?.count||0)+1});
+      }
+      return [...buckets].map(([status,notes])=>{
+        const items=[...notes.values()].sort((a,b)=>b.count-a.count);
+        return status+': '+items.slice(0,2).map(({text,count})=>(text.length>145?text.slice(0,142)+'…':text)+(count>1?' ('+count+' calls)':'')).join(' · ')
+          +(items.length>2?' · more below':'');
+      });
+    }
     function generateCallingReportCanvas({ batchName, sessLine, counts, attStats, byFac }) {
       const pad = 20, innerW = 600, totalW = innerW + pad * 2;
       const pieCols = { 'Coming': '#10b981', 'Not coming': '#ef4444', 'No answer': '#6366f1', 'Not sure': '#f59e0b' };
@@ -43106,6 +43131,10 @@ label {
       const headerBlockH = 84 + pillH + 14;
       const callingSecH = 178;
       const attSecH = 92;
+      const summary = callingReportNoteDigest([...byFac.values()].flat());
+      const summaryFont = '600 13.5px "Inter", -apple-system, sans-serif';
+      const summaryLines = summary.flatMap(line=>wrapLines(line,innerW-54,summaryFont));
+      const summaryH = summaryLines.length ? 44+summaryLines.length*18 : 0;
       const facEntries = [...byFac.entries()];
       let groupsH = 0;
       const measuredGroups = facEntries.map(([fac, items]) => {
@@ -43120,7 +43149,7 @@ label {
       });
       if (!facEntries.length) groupsH = 58;
       const footerH = 42;
-      const cardH = headerBlockH + callingSecH + attSecH + groupsH + footerH;
+      const cardH = headerBlockH + callingSecH + attSecH + summaryH + groupsH + footerH;
       const totalH = cardH + pad * 2;
       const canvas = document.createElement('canvas');
       const scale = 2;
@@ -43242,6 +43271,16 @@ label {
 
       // Section 3: Facilitator-wise Calling Log
       cy += attSecH;
+      if(summaryH) {
+        rr(pad+18,cy,innerW-36,summaryH-10,10);
+        ctx.fillStyle='#F1F5F9';ctx.fill();
+        ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#0F172A';
+        ctx.font='800 14px "Inter", -apple-system, sans-serif';
+        ctx.fillText('Comments at a glance',pad+28,cy+9);
+        ctx.font=summaryFont;
+        summaryLines.forEach((line,i)=>ctx.fillText(line,pad+28,cy+29+i*18));
+        cy+=summaryH;
+      }
       if (!measuredGroups.length) {
         ctx.fillStyle = '#64748B'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = '600 14.5px "Inter", -apple-system, sans-serif';
@@ -43259,7 +43298,7 @@ label {
             const rCol = pieCols[resp] || '#64748B';
             ctx.fillStyle = '#0F172A'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
             ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
-            ctx.fillText(String(r.memberName || r.memberId || ''), pad + 26, cy + 16);
+            ctx.fillText(String(r.memberName || 'Participant'), pad + 26, cy + 16);
 
             ctx.font = '700 12.5px "Inter", -apple-system, sans-serif';
             const bW = ctx.measureText(resp).width + 20;
@@ -43298,8 +43337,10 @@ label {
       try{
         const res=await fetch(preachAttURL(bid)+'/sessions/'+encodeURIComponent(cid)+'/call-responses',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
         const out=await res.json();
-        if(res.ok&&out.success&&Array.isArray(out.latest))latest=out.latest;
-      }catch{}
+        if(!res.ok||!out.success||!Array.isArray(out.latest))return toast('Could not load this calling report.');
+        latest=out.latest;
+      }catch{return toast('Could not load this calling report.');}
+      if(batchToken()!==token||!batch(bid)?.access?.report)return;
       const members=state?.members||[], latestByMember=new Map(latest.map(x=>[x.memberId,x]));
       const counts={'Coming':0,'Not coming':0,'No answer':0,'Not sure':0};
       for(const m of members){
@@ -43313,13 +43354,13 @@ label {
       }
       const byFac=new Map();
       for(const r of latest){
-        const fac=r.authorName||'Staff';
+        const fac=callingReportSafeText(r.authorName)||'Staff';
         if(!byFac.has(fac))byFac.set(fac,[]);
-        byFac.get(fac).push(r);
+        byFac.get(fac).push({memberName:callingReportSafeText(r.memberName),response:Object.hasOwn(counts,r.response)?r.response:'Noted',text:callingReportSafeText(r.text)});
       }
       const topic=act?preachSessionTitle(act,b):'Class', spk=act?preachSessionSpeaker(act):'', tm=act?(act.time||act.start||''):'';
       const sessLine=[topic,act?fmtD(act.date):'',tm,spk].filter(Boolean).join(' · ');
-      const canvas=generateCallingReportCanvas({batchName:b.name,sessLine,counts,attStats,byFac});
+      const canvas=generateCallingReportCanvas({batchName:callingReportSafeText(b.name),sessLine:callingReportSafeText(sessLine),counts,attStats,byFac});
       const dataUrl=canvas.toDataURL('image/png');
       APP.callingModalData={batchName:b.name,sessLine,dataUrl,canvas};
       APP.modal='custom';
