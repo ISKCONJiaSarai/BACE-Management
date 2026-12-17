@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=ai-voice-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=class-care-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -42505,10 +42505,10 @@ label {
       const topBar='<div class="bace-att-topbar"><span class="bace-att-topbar-lbl">Class &amp; Care</span>'
         +(canReport?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-student-progress-pdf" data-b="'+esc(bid)+'">'+pdfIconSvg(15)+'<span>Student PDF</span></button>':'')
         +'</div>';
-      const subTabs='<div class="bace-att-subtabs" role="tablist" aria-label="Class and care views">'
+      const subTabs='<div class="bace-att-subtabs'+(canFollowup?' has-followup':'')+'" role="tablist" aria-label="Class and care views">'
         +'<button type="button" role="tab" aria-selected="'+(subTab==='mark')+'" class="'+(subTab==='mark'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="mark">Attendance</button>'
         +'<button type="button" role="tab" aria-selected="'+(subTab==='progress')+'" class="'+(subTab==='progress'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="progress">Student Progress</button>'
-        +(canFollowup?'<button type="button" role="tab" aria-selected="'+(subTab==='followup')+'" class="'+(subTab==='followup'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="followup">Followup</button>':'')
+        +(canFollowup?'<button type="button" role="tab" aria-selected="'+(subTab==='followup')+'" class="'+(subTab==='followup'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="followup">Follow-up</button>':'')
         +'</div>';
       if(subTab==='progress')return topBar+subTabs+preachStudentProgressPanel(bid);
       if(subTab==='followup')return topBar+subTabs+preachFollowupPanel(bid);
@@ -42804,7 +42804,6 @@ label {
         return true;
       });
       const headBar='<div class="bace-sp-headbar"><span class="bace-sp-sub">'+(facOnly?'MY DEVOTEES FOLLOWUP':'BATCH FOLLOWUP · '+members.length+' STUDENTS')+'</span>'
-        +(batchAccess(bid,'report')?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-followup-report-pdf" data-b="'+esc(bid)+'">'+pdfIconSvg(15)+'<span>Followup Report</span></button>':'')
         +'</div>';
       const kpis='<div class="bace-fu-kpis">'
         +'<div class="bace-fu-kpi"><strong>'+members.length+'</strong><small>Students</small></div>'
@@ -42837,43 +42836,6 @@ label {
           +'</div></div>';
       }).join(''):'<div class="card pad"><p class="tiny" style="margin:0">No students match this follow-up filter.</p></div>';
       return '<section class="bace-fu-wrap">'+headBar+kpis+tools+cards+'</section>';
-    }
-    async function openFollowupReportPDF(bid){
-      const b=batch(bid);if(!b?.access?.report)return;
-      const prev=openReportPreview(null,b.name+' · Followup Report');
-      if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
-      const state=preachAttendance.get(bid), todayIso=istTodayIso();
-      const rep=computePreachReportRange(bid,'2020-01-01',todayIso);
-      const rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
-      const facOnly=preachIsFacilitatorOnly();
-      const allBatchFus=(DB.followups||[]).filter(f=>f.batch===bid||(state?.members||[]).some(m=>m.id===f.subject||m.customId===f.subject));
-      let members=[...(state?.members||[])].map(m=>{
-        const d=dv(m.id)||m;
-        const mFus=allBatchFus.filter(f=>f.subject===m.id||(m.customId&&f.subject===m.customId)||(d._id&&f.subject===String(d._id)));
-        const facId=d.facilitator||d.mentor||m.facilitator||'';
-        return {m,d,mFus,facName:facId?nameOf(facId):'Unassigned',rate:rateById.get(m.id)??null};
-      });
-      if(facOnly)members=members.filter(x=>preachStudentBelongsToMe(bid,x.m,x.mFus));
-      members.sort((a,b)=>(a.m.name||'').localeCompare(b.m.name||''));
-      const totalDone=members.reduce((s,x)=>s+x.mFus.filter(f=>f.status==='Completed').length,0);
-      const totalPend=members.reduce((s,x)=>s+x.mFus.filter(f=>f.status==='Pending').length,0);
-      const totalOver=members.reduce((s,x)=>s+x.mFus.filter(f=>f.status==='Pending'&&f.due&&f.due<todayIso).length,0);
-      const kpiHtml='<div class="p-a4-kpis">'
-        +'<div class="p-a4-kpi"><small>Students Covered</small><strong>'+members.length+'</strong></div>'
-        +'<div class="p-a4-kpi"><small>Completed Follow-ups</small><strong>'+totalDone+'</strong></div>'
-        +'<div class="p-a4-kpi"><small>Pending / Overdue</small><strong>'+totalPend+' ('+totalOver+' overdue)</strong></div>'
-        +'</div>';
-      const rowsHtml=members.map(x=>{
-        const pend=x.mFus.filter(f=>f.status==='Pending');
-        const done=x.mFus.filter(f=>f.status==='Completed');
-        const latest=x.mFus.slice().sort((a,b)=>(b.last||b.due||'').localeCompare(a.last||a.due||''))[0];
-        const summary=x.mFus.slice(0,4).map(f=>`${f.status==='Completed'?'✓':'•'} ${f.purpose}${f.notes?': '+f.notes:''}`).join(' | ')||'No follow-ups logged';
-        return '<tr><td><b>'+esc(x.m.name)+'</b></td><td>'+esc(x.facName)+'</td><td>'+esc(x.rate==null?'–':Math.round(x.rate)+'%')+'</td><td>'+done.length+' Done · '+pend.length+' Pending</td><td>'+esc(latest?.last?fmtD(latest.last):(latest?.due?'Due '+fmtD(latest.due):'—'))+'</td><td>'+esc(summary)+'</td></tr>';
-      }).join('');
-      const bodyHtml=kpiHtml+'<div class="p-a4-sec"><h2>Student Follow-up Log</h2>'
-        +(members.length?'<table><colgroup><col style="width:16%"><col style="width:14%"><col style="width:9%"><col style="width:15%"><col style="width:13%"><col style="width:33%"></colgroup><thead><tr><th>Student</th><th>Facilitator</th><th>Att %</th><th>Follow-ups</th><th>Last / Due</th><th>Follow-up Notes</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>':'<p>No students in scope.</p>')
-        +'</div>';
-      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Followup_Report',reportTitle:'Facilitation & Follow-up Report',scopeLine:b.name+(facOnly?' (My Devotees)':''),periodLine:'Till '+fmtD(todayIso),bodyHtml}));
     }
     function openStudentSadhanaEdit(bid,did){
       if(!batchAccess(bid,'configure'))return;
@@ -50151,7 +50113,6 @@ label {
         case 'run-combined-export-pdf':stop();void openCombinedReportPDF();break;
         case 'export-preach-batch-pdf':stop();void openBatchOverviewPDF(t.dataset.b);break;
         case 'export-student-progress-pdf':stop();void openStudentProgressPDF(t.dataset.b);break;
-        case 'export-followup-report-pdf':stop();void openFollowupReportPDF(t.dataset.b);break;
         case 'open-student-sadhana-edit':stop();openStudentSadhanaEdit(t.dataset.b,t.dataset.d);break;
         case 'save-student-sadhana':stop();void saveStudentSadhanaEdit();break;
         case 'toggle-sp-stat':stop();{
@@ -56087,7 +56048,7 @@ installGlobalInputClearButtons();
 
       const reportTypes=new Map([
         ['summary','Batch summary'],['batch-pdf','Batch PDF'],['student-pdf','Student PDF'],
-        ['followup-pdf','Follow-up PDF'],['calling-photo','Calling Report photo'],['combined-pdf','Combined Batch PDF'],
+        ['calling-photo','Calling Report photo'],['combined-pdf','Combined Batch PDF'],
         ['department-photo','Department chart photo']
       ]);
       const chooser=panel.querySelector('[data-ai-chooser]');
@@ -56136,7 +56097,7 @@ installGlobalInputClearButtons();
           const classes=scopeField.value?batchActs(scopeField.value).filter(x=>x.type==='Class'&&!x.schedule?.noClass).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))):[];
           setOptions(session,classes.map(x=>[x.id,[x.date?fmtD(x.date):'',x.topic||x.title||'Class'].filter(Boolean).join(' · ')]),current,'Choose session');
         }
-        note.textContent=combined?'Choose multiple batches and months in the next step.':kind==='student-pdf'||kind==='followup-pdf'?'Uses the full history available to you.':isDept?'Choose the day or week in the chart preview.':'';
+        note.textContent=combined?'Choose multiple batches and months in the next step.':kind==='student-pdf'?'Uses the full history available to you.':isDept?'Choose the day or week in the chart preview.':'';
         submit.disabled=!kind||(!combined&&!scopeField.value)||(kind==='calling-photo'&&!session.value);
       }
       const allowedCombined=()=>can('preaching')&&scopedCombinedBatches().length>0;
@@ -56304,7 +56265,7 @@ installGlobalInputClearButtons();
         const s = String(text || '').toLowerCase().replace(/[^a-z\s-]/g,' ').replace(/\s+/g,' ').trim();
         if (/^(?:(?:please|open|show|generate|export|download|preview|me|the) )*(?:batch|student|students|follow[ -]?up) (?:pdf|report)$/.test(s)) {
           if (/\bstudents?\b/.test(s)) return 'student-pdf';
-          if (/\bfollow[ -]?up\b/.test(s)) return 'followup-pdf';
+          if (/\bfollow[ -]?up\b/.test(s)) return 'student-pdf';
           return 'batch-pdf';
         }
         if (/^(?:(?:please|give|show|read|summari[sz]e|me|the|this) )*(?:batch summary|summary|batch)$/.test(s)) return 'summary';
@@ -56401,7 +56362,7 @@ installGlobalInputClearButtons();
             answerButton(card,'Preview batch PDF',()=>void runAction('batch-pdf',{bid:b.id,range}));
             return;
           }
-          const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF,'followup-pdf':openFollowupReportPDF}[action];
+          const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF}[action];
           if (pdf) { closePanel(); await pdf(b.id,chosen.range); }
         } catch {
           if (current === epoch) { if(help.has(action))showGuide(action,help.get(action));else tell('Couldn’t complete that. Try again.'); }
