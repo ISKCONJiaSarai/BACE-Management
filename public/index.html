@@ -15444,7 +15444,7 @@
     }
 
     #appSplashScreen { color-scheme: light; background: #FEFAF4;
-      transition: opacity 200ms ease-out; }
+      transition: opacity 140ms ease-out; }
     .bace-data-placeholder { min-height: 132px; border-radius: 16px;
       background: var(--surface-2, #f8f6fc); border: 1px solid var(--line, #eee); }
     @media (hover: none) and (pointer: coarse) { body { background-attachment: scroll; } }
@@ -55379,16 +55379,17 @@ label {
     (async function bootAppWithSplash() {
       const signedIn=!!localStorage.getItem('bace_token');
       if(signedIn){
+        const returning=!!APP.user;
         const hydrate=async()=>{
           const route=baceRoute();
-          if(!APP.user)await verifyUserSessionFromServer();
+          const session=verifyUserSessionFromServer();
+          if(!APP.user)await session;
           if(!APP.user)return;
           const batches=loadBatchesFromBackend(true);
           const directory=syncDevoteesFromServer(true);
           const programmes=loadSharedProgrammes(true);
           const details=batches.then(()=>{const id=route.startsWith('#/batch/')?route.split('/')[2]:null;return id?loadPreachAttendance(id):null;});
           const departments=loadDepartmentsFromBackend(true);
-          const session=verifyUserSessionFromServer();
           const management=/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(route);
           const notices=route==='#/'?loadNoticesFromBackend():null;
           if(route==='#/camps'){void loadCampsFromBackend();void loadOutingsFromBackend();}
@@ -55396,17 +55397,17 @@ label {
           if(management)await Promise.allSettled([departments,loadRostersFromBackend(),directory.then(()=>loadMorningAttendanceFromBackend()),session]);
           else if(batchScreen())await Promise.allSettled([batches,programmes,details,session,...(route==='#/admin'?[departments,directory,loadUsersFromServer()]:route.startsWith('#/batch/')?[directory]:[])]);
           else if(/^#\/(devotees|devotee)\b/.test(route))await Promise.allSettled([directory,session]);
-          else await Promise.allSettled([batches,departments,directory,programmes,notices,session]);
+          else await Promise.allSettled([batches,programmes,notices,session]);
         };
         let timer;
-        await Promise.race([hydrate().catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,5500);})]);
+        await Promise.race([hydrate().catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,returning?1500:2400);})]);
         clearTimeout(timer);
       }
       APP._booting = false;
       try { render(); } catch (err) { console.error('BACE startup render:',err); }
       const app=document.getElementById('app'),splash=document.getElementById('appSplashScreen');
       if(app)app.inert=false;
-      if(splash){splash.setAttribute('aria-hidden','true');splash.classList.add('is-leaving');setTimeout(()=>splash.remove(),220);}
+      if(splash){splash.setAttribute('aria-hidden','true');splash.classList.add('is-leaving');setTimeout(()=>splash.remove(),150);}
       if(!APP.user)return;
       setTimeout(()=>{
         if(!APP.user)return;
