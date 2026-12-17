@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-natural-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-near-match-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56181,14 +56181,14 @@ installGlobalInputClearButtons();
         submit.disabled=!kind||(!combined&&!scopeField.value)||(needsSession&&!session.value);
       }
       const allowedCombined=()=>can('preaching')&&scopedCombinedBatches().length>0;
-      function chooseReport(action) {
+      function chooseReport(action, preferredBatch) {
         const items=[...reportTypes].filter(([k])=>k==='department-photo'?departmentsAllowed().length:k==='combined-pdf'?allowedCombined():batchesAllowed().length);
         if(!items.length)return tell('No reports are available with your access.');
         tell(action==='calling-notes'?'Which batch and session should I summarize?':'Which report do you need?');
         chooser.hidden=false;chooser.dataset.dateBatch='';
         setOptions(typeField,items,action,'Choose a report');
         scopeField.replaceChildren();
-        syncPicker(reportBatch()?.id||'');
+        syncPicker(preferredBatch||reportBatch()?.id||'');
       }
       typeField.addEventListener('change',()=>{scopeField.replaceChildren();syncPicker();});
       scopeField.addEventListener('change',()=>syncPicker());
@@ -56634,8 +56634,30 @@ installGlobalInputClearButtons();
         if(busy)return tell('Give me a moment to finish checking that.');
         const previous=conversation;
         const effective=continueBaceQuestion(words,previous);
-        const action=parseCommand(effective);
+        let action=parseCommand(effective);
         const q=effective.toLowerCase();
+        const namedBatches=batchesAllowed().filter(b=>{
+          const name=String(b.name||'').toLowerCase().trim();
+          return name&&(' '+q.replace(/[?.!,]/g,' ')+' ').includes(' '+name+' ');
+        });
+        const namedBatch=namedBatches.length===1?namedBatches[0]:null;
+        const asksAttendance=/\b(?:attendance|turnout)\b/.test(q)&&/\b(?:what|how many|how was|show|check|give|summary)\b/.test(q);
+        if(namedBatch&&asksAttendance&&!/\b(?:pdf|export|download|mark|how to)\b/.test(q))action='summary';
+        if(namedBatch&&action==='summary'&&!/\b(?:how to|where)\b/.test(q)){
+          const [yy,mm]=istTodayIso().split('-').map(Number);
+          const lastMonth=/\blast month\b/.test(q);
+          const explicit=q.match(/\b\d{4}-(?:0[1-9]|1[0-2])\b/)?.[0];
+          if(lastMonth||explicit||/\bthis month\b/.test(q)){
+            const month=explicit||new Date(Date.UTC(yy,mm-(lastMonth?2:1),1)).toISOString().slice(0,7);
+            const [y,m]=month.split('-').map(Number);
+            const end=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+            conversation={kind:'report'};
+            chooser.hidden=true;
+            return void runAction('summary',{bid:namedBatch.id,range:{from:month+'-01',to:end}});
+          }
+          conversation={kind:'report'};
+          chooseReport('summary',namedBatch.id);return;
+        }
         const deptPath=/^#\/dept\/([^/?]+)/.exec(location.hash||'');
         const currentDept=deptPath?(['deity','cleaning'].find(k=>dutyDepartment(k)?.id===deptPath[1])||''):'';
         const duty=dutyQuestion(q,currentDept);
@@ -56782,6 +56804,36 @@ installGlobalInputClearButtons();
           startVoice();
         });
       }
+      function matchBaceVoiceLabel(words,labels){
+        const tokens=s=>[...String(s).matchAll(/[\p{L}\p{N}]+/gu)].map(m=>({word:m[0].toLowerCase(),start:m.index,end:m.index+m[0].length}));
+        const source=tokens(words);
+        const candidates=[];
+        function near(a,b){
+          if(a===b)return 0;
+          if(a.length<4||b.length<4||Math.abs(a.length-b.length)>1||a[0]!==b[0])return 2;
+          if(a.length===b.length){
+            const diff=[...a].map((c,i)=>c===b[i]?-1:i).filter(i=>i>=0);
+            return diff.length===1 || (diff.length===2&&diff[1]===diff[0]+1&&a[diff[0]]===b[diff[1]]&&a[diff[1]]===b[diff[0]])?1:2;
+          }
+          const [short,long]=a.length<b.length?[a,b]:[b,a];
+          const where=[...short].findIndex((c,i)=>c!==long[i]);
+          return where<0||short.slice(where)===long.slice(where+1)?1:2;
+        }
+        for(const label of new Set(labels)){
+          const parts=tokens(label);
+          if(parts.length<2||parts.length>6)continue;
+          for(let i=0;i+parts.length<=source.length;i++){
+            const score=parts.reduce((sum,p,j)=>sum+near(p.word,source[i+j].word),0);
+            if(score<=1)candidates.push({label,score,start:source[i].start,end:source[i+parts.length-1].end});
+          }
+        }
+        const close=candidates.filter(x=>x.score===1&&!candidates.some(y=>y.score===0&&y.start<x.end&&x.start<y.end));
+        if(!close.length)return {text:words};
+        const first=close[0];
+        const options=[...new Set(close.filter(x=>x.start<first.end&&first.start<x.end).map(x=>x.label))];
+        if(options.length>1)return {text:words,options};
+        return {text:words.slice(0,first.start)+first.label+words.slice(first.end)};
+      }
       function normalizeBaceVoice(text){
         let words=String(text||'').trim();
         // Only repair known speech variants in a matching BACE context.
@@ -56799,6 +56851,15 @@ installGlobalInputClearButtons();
           if(labels.has('arjun sabha'))words=words.replace(/\barjun (?:saba|sava|sabha)\b/gi,'Arjun Sabha');
         }
         if(/\b(?:what|show|on my|check|today|tomorrow|this week)\b/i.test(words))words=words.replace(/\bcalender\b/gi,'calendar');
+        if(batchContext||task||spiritual){
+          const batches=batchContext?(DB.batches||[]).filter(b=>b.access?.view).map(b=>b.name):[];
+          const terms=[...batches];
+          if(task&&typeof can==='function'&&can('management'))terms.push(...(DB.departments||[]).filter(d=>d.status==='Active').map(d=>d.name));
+          if(spiritual)terms.push('japa rounds');
+          const near=matchBaceVoiceLabel(words,terms.filter(Boolean));
+          if(near.options)return {text:words,clarify:'Could you repeat the name? Did you mean '+near.options.slice(0,3).join(' or ')+'?'};
+          words=near.text;
+        }
         return {text:words,clarify:task&&/\bwho(?:se| has| is)?\b/i.test(words)&&/\b(?:deity|duty)\s+or\s+(?:duty|deity|cleaning)\b/i.test(words)?'Which roster did you mean: Deity or Cleaning?':null};
       }
       function startVoice(){
