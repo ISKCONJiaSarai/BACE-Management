@@ -24064,7 +24064,7 @@
       closeDetailSheet();
       const id = 'ds_' + Math.random().toString(36).slice(2, 8);
       const footer = footerBtns.length
-        ? `<div class="detail-sheet-footer">${footerBtns.map(b => `<button class="btn${b.pri ? ' pri' : ''}" data-act="${esc(b.act || '')}" data-id="${esc(b.id || '')}" data-arg="${esc(b.arg || '')}" data-r="${esc(b.r || b.arg || '')}">${esc(b.label || b.text || '')}</button>`).join('')}</div>`
+        ? `<div class="detail-sheet-footer">${footerBtns.map(b => `<button class="btn${b.pri ? ' pri' : ''}${b.danger ? ' danger' : ''}" data-act="${esc(b.act || '')}" data-id="${esc(b.id || '')}" data-arg="${esc(b.arg || '')}" data-r="${esc(b.r || b.arg || '')}">${esc(b.label || b.text || '')}</button>`).join('')}</div>`
         : '';
       const html = `<div class="detail-sheet-wrap" id="${id}">
     <div class="detail-sheet" id="${id}_sheet">
@@ -24156,9 +24156,14 @@
     </dl>
   `;
 
+      const curEmail = (APP.user?.email || '').toLowerCase().trim();
+      const canDeleteFromOverview = !!(APP.user && (APP.user.role === 'admin' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isSuryaUser()));
       const footerBtns = [];
       if (canEditDevotee(d)) {
         footerBtns.push({ act: 'edit-devotee', id: d.id, label: 'Edit Profile' });
+      }
+      if (canDeleteFromOverview) {
+        footerBtns.push({ act: 'delete-devotee', id: d.id, label: '🗑 Delete', danger: true });
       }
       if (canViewFullProfile(d)) {
         footerBtns.push({ act: 'open-devotee-profile-from-sheet', id: d.id, label: 'View Full Profile →', pri: true });
@@ -50057,14 +50062,27 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         if(directorySource?.token===token&&d)directorySource.records.delete(d);
 
         // Remove from local in-memory DB
-        const idx = DB.devotees.findIndex(x => x.id === id || x.customId === id);
-        if (idx !== -1) DB.devotees.splice(idx, 1);
+        const deadIds = new Set([id, d?.id, d?.customId, d?._id].filter(Boolean).map(String));
+        DB.devotees = DB.devotees.filter(x => !deadIds.has(String(x.id)) && !deadIds.has(String(x.customId || '')) && !deadIds.has(String(x._id || '')));
+        DB.devotees.forEach(x => {
+          if (deadIds.has(String(x.facilitator || ''))) x.facilitator = '';
+          if (deadIds.has(String(x.mentor || ''))) x.mentor = '';
+        });
 
-        // Programme assignment history is retained if a devotee record is removed.
-        DB.attendance = DB.attendance.filter(a => a.devotee !== id);
-        DB.deptMembers = DB.deptMembers.filter(m => m.devotee !== id);
-        DB.careGroups.forEach(g => { g.members = (g.members || []).filter(m => m !== id); });
-        DB.users = (DB.users || []).filter(u => u.devotee !== id && (d && d.email ? u.email !== d.email : true));
+        DB.assignments = (DB.assignments || []).filter(a => !deadIds.has(String(a.devotee || '')));
+        DB.followups = (DB.followups || []).filter(f => !deadIds.has(String(f.subject || '')));
+        DB.followups.forEach(f => { if (deadIds.has(String(f.assigned || ''))) f.assigned = ''; });
+        DB.attendance = (DB.attendance || []).filter(a => !deadIds.has(String(a.devotee || '')));
+        DB.deptMembers = (DB.deptMembers || []).filter(m => !deadIds.has(String(m.devotee || '')));
+        (DB.batches || []).forEach(b => {
+          b.facilitators = (b.facilitators || []).filter(m => !deadIds.has(String(m)));
+          b.members = (b.members || []).filter(m => !deadIds.has(String(m)));
+          b.volunteers = (b.volunteers || []).filter(m => !deadIds.has(String(m)));
+          if (deadIds.has(String(b.coordinator || ''))) b.coordinator = '';
+          if (deadIds.has(String(b.incharge || ''))) b.incharge = '';
+        });
+        (DB.careGroups || []).forEach(g => { g.members = (g.members || []).filter(m => !deadIds.has(String(m))); });
+        DB.users = (DB.users || []).filter(u => !deadIds.has(String(u.devotee || '')) && (d && d.email ? u.email !== d.email : true));
 
         saveDevoteesToStorage();
         logAudit('Devotee Deleted', `${name} deleted from database`);
@@ -51102,7 +51120,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           }
           break;
         }
-        case 'delete-devotee': { stop(); const dId = t.dataset.id || id; APP.deleteDevoteeTarget = dId; APP.modal = 'delete-devotee-modal'; render(); break }
+        case 'delete-devotee': { stop(); closeDetailSheet(); const dId = t.dataset.id || id; APP.deleteDevoteeTarget = dId; APP.modal = 'delete-devotee-modal'; render(); break }
         case 'confirm-delete-devotee': { stop(); const dId = t.dataset.id || APP.deleteDevoteeTarget; deleteDevoteeAction(dId); break }
         case 'open-import-csv': {
           stop();

@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDirectoryDuplicateMap, isLegacyMorningCopy }=require('./directoryVisibility');
 const mongoose = require('mongoose');
-const { Devotee, User, Batch, Department, CareGroup } = require('../models');
+const { Devotee, User, Batch, Department, CareGroup, Attendance, Followup, Notification } = require('../models');
 const { protect, requireAdminOrAreaLeader, requireDevoteeImportPermission } = require('../middleware/auth');
 
 const { byRef, validRef, rights, requireApproved }=require('../middleware/preachingAccess');
@@ -427,8 +427,9 @@ router.delete('/:id', protect, requireDeleteDevoteePermission, async (req, res) 
     }
 
     const devotee = await Devotee.findOneAndDelete(query);
+    const devKeys = [...new Set([devotee._id.toString(), devotee.customId].filter(Boolean))];
 
-    // Delete associated user account(s) so they cannot login with active session and must re-register
+    // 1. Delete associated user account(s) so they cannot login with active session and must re-register
     await User.deleteMany({
       $or: [
         { devotee: devotee._id },
@@ -436,7 +437,51 @@ router.delete('/:id', protect, requireDeleteDevoteePermission, async (req, res) 
       ]
     });
 
-    res.json({ success: true, message: `Devotee ${devotee.name} deleted successfully` });
+    // 2. Delete Attendance & SharedBatchAttendance marks
+    await Attendance.deleteMany({ devotee: devotee._id });
+    const SharedBatchAttendance = mongoose.models.SharedBatchAttendance;
+    if (SharedBatchAttendance && devKeys.length) {
+      await SharedBatchAttendance.updateMany(
+        { 'marks.devotee': { $in: devKeys } },
+        { $pull: { marks: { devotee: { $in: devKeys } } } }
+      );
+    }
+
+    // 3. Delete BatchCallNotes & Followups
+    const BatchCallNote = mongoose.models.BatchCallNote;
+    if (BatchCallNote && devKeys.length) {
+      await BatchCallNote.deleteMany({ member: { $in: devKeys } });
+    }
+    if (devKeys.length) {
+      await Followup.deleteMany({ subject: { $in: devKeys } });
+      await Followup.updateMany({ assigned: { $in: devKeys } }, { $set: { assigned: '' } });
+    }
+
+    // 4. Remove from Batches, Departments, CareGroups & Devotee mentor/facilitator refs
+    if (devKeys.length) {
+      await Batch.updateMany({}, { $pull: { facilitators: { $in: devKeys }, members: { $in: devKeys }, volunteers: { $in: devKeys } } });
+      await Batch.updateMany({ coordinator: { $in: devKeys } }, { $set: { coordinator: '' } });
+      await Batch.updateMany({ incharge: { $in: devKeys } }, { $set: { incharge: '' } });
+
+      await Department.updateMany({}, { $pull: { members: devotee._id } });
+      await Department.updateMany({ head: devotee._id }, { $set: { head: null } });
+
+      await CareGroup.updateMany({}, { $pull: { members: devotee._id } });
+      await CareGroup.updateMany({ leader: devotee._id }, { $set: { leader: null } });
+
+      await Devotee.updateMany({ facilitator: { $in: devKeys } }, { $set: { facilitator: '' } });
+      await Devotee.updateMany({ mentor: { $in: devKeys } }, { $set: { mentor: '' } });
+    }
+
+    // 5. Delete user/devotee Notifications
+    await Notification.deleteMany({
+      $or: [
+        { devotee: devotee._id },
+        ...(devKeys.length ? [{ recipient: { $in: devKeys } }] : [])
+      ]
+    });
+
+    res.json({ success: true, message: `Devotee ${devotee.name} and all related records deleted successfully` });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
