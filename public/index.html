@@ -56062,11 +56062,9 @@ installGlobalInputClearButtons();
         '<button type="button" class="bace-ai-chip" data-ai-action="attendance">Attendance help</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="report-picker">Reports & summaries</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="exports">Export help</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="open-preaching" data-ai-nav="preaching" hidden>Go to Preaching</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="open-departments" data-ai-nav="management" hidden>Go to Dept. Hub</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="open-calendar">Go to Calendar</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling Report Photo</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary by date</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="combined-pdf" data-ai-batch-shortcut hidden>Compare batches · PDF</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling Report by session</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="department-photo" hidden>Department Chart Photo</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="batch-pdf" data-ai-report hidden>Batch PDF</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="student-pdf" data-ai-report hidden>Student PDF</button>',
@@ -56094,7 +56092,7 @@ installGlobalInputClearButtons();
 
       const reportTypes=new Map([
         ['summary','Batch summary'],['batch-pdf','Batch PDF'],['student-pdf','Student PDF'],
-        ['followup-pdf','Follow-up PDF'],['calling-photo','Calling Report photo'],
+        ['followup-pdf','Follow-up PDF'],['calling-photo','Calling Report photo'],['combined-pdf','Combined Batch PDF'],
         ['department-photo','Department chart photo']
       ]);
       const chooser=panel.querySelector('[data-ai-chooser]');
@@ -56124,10 +56122,13 @@ installGlobalInputClearButtons();
       function syncPicker(defaultBatch='') {
         const kind=typeField.value;
         const isDept=kind==='department-photo';
+        const combined=kind==='combined-pdf';
         const items=(isDept?departmentsAllowed():batchesAllowed()).map(x=>[x.id,x.name]);
         const selected=scopeField.value||defaultBatch;
         setOptions(scopeField,items,selected,isDept?'Choose department':'Choose batch');
         scopeLabel.textContent=isDept?'Department':'Batch';
+        scopeField.closest('label').hidden=combined;
+        scopeField.required=!combined;
         const hasDates=kind==='summary'||kind==='batch-pdf';
         dates.hidden=!hasDates;
         sessionWrap.hidden=kind!=='calling-photo';
@@ -56140,11 +56141,12 @@ installGlobalInputClearButtons();
           const classes=scopeField.value?batchActs(scopeField.value).filter(x=>x.type==='Class'&&!x.schedule?.noClass).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))):[];
           setOptions(session,classes.map(x=>[x.id,[x.date?fmtD(x.date):'',x.topic||x.title||'Class'].filter(Boolean).join(' · ')]),current,'Choose session');
         }
-        note.textContent=kind==='student-pdf'||kind==='followup-pdf'?'Uses the full history available to you.':isDept?'Choose the day or week in the chart preview.':'';
-        submit.disabled=!kind||!scopeField.value||(kind==='calling-photo'&&!session.value);
+        note.textContent=combined?'Choose multiple batches and months in the next step.':kind==='student-pdf'||kind==='followup-pdf'?'Uses the full history available to you.':isDept?'Choose the day or week in the chart preview.':'';
+        submit.disabled=!kind||(!combined&&!scopeField.value)||(kind==='calling-photo'&&!session.value);
       }
+      const allowedCombined=()=>can('preaching')&&scopedCombinedBatches().length>0;
       function chooseReport(action) {
-        const items=[...reportTypes].filter(([k])=>k==='department-photo'?departmentsAllowed().length:batchesAllowed().length);
+        const items=[...reportTypes].filter(([k])=>k==='department-photo'?departmentsAllowed().length:k==='combined-pdf'?allowedCombined():batchesAllowed().length);
         if(!items.length)return tell('No reports are available with your access.');
         tell('Which report do you need?');
         chooser.hidden=false;chooser.dataset.dateBatch='';
@@ -56158,7 +56160,8 @@ installGlobalInputClearButtons();
       chooser.addEventListener('submit',event=>{
         event.preventDefault();
         const kind=typeField.value,bid=scopeField.value;
-        const allowed=(kind==='department-photo'?departmentsAllowed():batchesAllowed()).some(x=>x.id===bid);
+        const allowed=kind==='combined-pdf'?allowedCombined():
+          (kind==='department-photo'?departmentsAllowed():batchesAllowed()).some(x=>x.id===bid);
         if(!reportTypes.has(kind)||!allowed)return tell('You don’t have access to this report.');
         let range=null;
         if(!dates.hidden){
@@ -56243,9 +56246,10 @@ installGlobalInputClearButtons();
         }
         const canReport = !!reportBatch();
         buttons.forEach(b => {
-          if (b.dataset.aiAction==='calling-photo') b.hidden=!canReport||!callingPhotoButton(reportBatch()?.id);
+          if (b.dataset.aiAction==='combined-pdf') b.hidden=!allowedCombined();
+          else if (b.dataset.aiAction==='calling-photo') b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiAction==='department-photo') b.hidden=!departmentPhotoButton();
-          else if (b.hasAttribute('data-ai-report')) b.hidden=!canReport;
+          else if (b.hasAttribute('data-ai-report')) b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiNav) b.hidden=!can(b.dataset.aiNav);
         });
       }
@@ -56264,6 +56268,7 @@ installGlobalInputClearButtons();
         if (/\b(?:calling (?:report|photo)|call report)\b/.test(s)) return 'calling-photo';
         if (/\b(?:department|cleaning|deity|dt)\b.*\b(?:chart|photo)\b/.test(s)) return 'department-photo';
         if (/\b(?:export help|how .*export|how .*download)\b/.test(s)) return 'exports';
+        if (/\b(?:combined|compare|multiple|multi-batch)\b/.test(s)&&/\b(?:batches|batch|reports?|pdfs?)\b/.test(s)) return 'combined-pdf';
         if (/\b(?:reports?|summary|summari[sz]e|pdfs?|export|download)\b/.test(s)) return 'report-picker';
         if (/\battendance\b/.test(s)) return 'attendance';
         if (/\b(?:navigate|navigation|website|help|home|calendar|department|preaching)\b/.test(s)) return 'navigation';
@@ -56280,6 +56285,10 @@ installGlobalInputClearButtons();
         if(link){
           if(link.permission&&!can(link.permission))return tell('You don’t have access to this section.');
           closePanel();go(link.path);return;
+        }
+        if(action==='combined-pdf'){
+          if(!allowedCombined())return tell('You don’t have access to combined reports.');
+          closePanel();openCombinedExportPicker();return;
         }
         if(action==='department-photo'){
           const d=departmentsAllowed().find(d=>d.id===chosen?.bid);
