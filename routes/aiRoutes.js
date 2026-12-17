@@ -38,17 +38,7 @@ async function callGemini({ systemInstruction, contents }) {
   return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
-const WEBSITE_GUIDE = `ISKCON BACE Jia Sarai Website Map (Read-Only Assistant):
-- Home: Daily overview, today's updates, announcements, nectar quote, quick actions.
-- Dept. Hub: Department rosters & schedules (Deity Dressing & Morning Program, Kitchen, Cleaning, Maintenance, etc.) + PNG photo exports.
-- Preaching: Batch cards (Level 1–4+), Contacts & Outreach Pipeline, Combined Reports.
-  - Inside a Batch -> Overview: Date-range filter, Classes, Attendance %, Students attended, Attendance Trend, Breakdown, Sessions Held, Batch PDF.
-  - Inside a Batch -> Class & Care: Top "Student PDF" button + 3 sub-tabs:
-    1) Attendance: Mark Present/Late/Absent/Excused per class, log calling responses, export Calling Report Photo (PNG).
-    2) Student Progress: Stacked Students & Avg Attendance cards, interactive Japa pie chart (16+, 8-15, 0-7, Unrecorded), individual student sadhana cards.
-    3) Followup (Facilitators/Coordinators+ only; Facilitators see only their assigned students): Pending/Overdue/Completed follow-ups, Schedule/Log, Mark Done, +3 Days, Followup Report PDF.
-- Calendar: Monthly preaching classes, events, and schedules.
-- Devotees Directory: Read-only in UI; personal contact details (phone, email, address, DOB) are strictly off-limits to AI.`;
+const WEBSITE_GUIDE = "BACE is a signed-in community portal. This guide is static and contains no live records. Do not infer user rights; never provide Admin Console instructions or offer to edit, call, message, post, or share.\nHome: Today's Updates shows current or upcoming items when available. Main navigation: Home, Dept. Hub, Preaching, Devotees, Calendar. Phone layout may differ from desktop.\nDept. Hub: open an active department. Morning Program has attendance and progress reports. Deity/DT and Cleaning have rosters and chart exports. Visibility depends on the user's permissions.\nPreaching: open the correct level and an authorized batch. Schedule opens monthly planning. The nearby share icon previews the selected month and offers WhatsApp or Download. The assistant cannot share anything. Combined reports support selected batches and periods when authorized.\nBatch Overview: select a date range. See classes held, attendance trend, breakdown and sessions. Unrecorded attendance is not zero. Batch PDF uses that range.\nClass & Care: Attendance uses the selected session, member search and a status filter. Calling responses and actual attendance are separate. Calling Report is for the selected session. Student Progress shows attendance and sadhana. Followup shows outstanding and completed care work. Facilitators are limited to assigned students; coordinators depend on batch assignment.\nStudent PDF includes a local summary of recent calling and follow-up notes. Follow-up PDF is reached from Followup. Authorized users choose Print or Download in the preview; nothing is automatically published or sent.\nCalendar: use month and date controls to browse events. The assistant cannot access Devotees Directory profiles or Admin Console, contact anyone, or make changes.\nAssistant: Website help uses Gemini on the static guide. Batch summary and PDF commands use existing access checks and stay inside BACE. Voice recognition on supported devices is local.";
 
 router.get('/status', (req, res) => {
   res.json({

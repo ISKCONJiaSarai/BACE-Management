@@ -42991,19 +42991,26 @@ label {
       const stuMap=new Map((rep?.students||[]).map(s=>[s.id,s]));
       const allBatchFus=(DB.followups||[]).filter(f=>f.batch===bid||(state?.members||[]).some(m=>m.id===f.subject||m.customId===f.subject));
       const rows=[...(state?.members||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{sensitivity:'base',numeric:true}));
+      // Build a short extractive summary inside BACE, without sending private records to Gemini.
       const summarizeComments=(notes,mFus)=>{
+        const clean=v=>String(v||'').trim().replace(/\s+/g,' ');
         const items=[];
-        for(const n of notes)if(n.text&&n.text.trim())items.push({dt:n.createdAt?fmtD(String(n.createdAt).slice(0,10)):'',by:n.authorName?n.authorName.split(' ')[0]:'',txt:n.text.trim().replace(/\s+/g,' ')});
-        for(const f of mFus)if(f.notes&&f.notes.trim())items.push({dt:f.last?fmtD(f.last):'',by:f.assigned?nameOf(f.assigned).split(' ')[0]:'',txt:`${f.purpose}: ${f.notes.trim().replace(/\s+/g,' ')}`});
-        if(!items.length)return '—';
-        const seen=new Set(), parts=[];
-        for(const c of items){
-          const key=c.txt.toLowerCase();if(seen.has(key))continue;seen.add(key);
-          const tag=[c.dt,c.by].filter(Boolean).join(', ');
-          parts.push((tag?'['+tag+'] ':'')+c.txt);
-          if(parts.length>=5)break;
+        const add=(date,outcome,note,next)=>{
+          const item={date:String(date||'').slice(0,10),outcome:clean(outcome),text:clean(note),next:clean(next)};
+          if(item.outcome||item.text||item.next)items.push(item);
+        };
+        for(const n of notes)add(n.createdAt,n.response,n.text,'');
+        for(const f of mFus)add(f.last||f.createdAt,f.status==='Completed'?'Follow-up completed':'',f.notes,
+          f.status==='Pending'?([f.purpose,f.due?'due '+fmtD(f.due):''].filter(Boolean).join(' · ')||'Pending follow-up'):'');
+        const seen=new Set(),unique=[];
+        for(const i of items.sort((a,b)=>b.date.localeCompare(a.date))){
+          const k=[i.outcome,i.text,i.next].join('|').toLowerCase();
+          if(!seen.has(k)){seen.add(k);unique.push(i);}
         }
-        return parts.join(' • ')+(items.length>parts.length?` (+${items.length-parts.length} more)`:'');
+        if(!unique.length)return 'No notes recorded';
+        return unique.slice(0,3).map(i=>[
+          i.date?fmtD(i.date)+':':'',i.outcome,i.text?i.text.slice(0,180)+(i.text.length>180?'…':''):'',i.next?'Next: '+i.next:''
+        ].filter(Boolean).join(' · ')).join('\n')+(unique.length>3?'\n+'+(unique.length-3)+' older entries':'');
       };
 
       // Compute infographic stats
@@ -43072,7 +43079,7 @@ label {
             +`<td><b>${esc(japa)}</b><div style="font-size:10.5px;color:#475569;margin-top:2px">📖 ${esc(formatReadingBook(s))}</div></td>`
             +`<td>${esc(posStr)}</td>`
             +`<td style="white-space:pre-line;font-size:11px">${esc(fuStr)}</td>`
-            +`<td style="font-size:11px;color:#1e293b;line-height:1.45">${esc(remSummary)}</td>`
+            +`<td style="font-size:11px;color:#1e293b;line-height:1.45;white-space:pre-line">${esc(remSummary)}</td>`
             +`</tr>`;
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
       prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress, Calling & Follow-up Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
