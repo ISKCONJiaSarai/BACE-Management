@@ -22316,7 +22316,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css">
+<link rel="stylesheet" href="/preaching-hub.css?v=ai-compact-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56058,18 +56058,10 @@ installGlobalInputClearButtons();
       panel.innerHTML = [
         '<div class="bace-ai-head"><strong>BACE AI</strong><button type="button" data-ai-close aria-label="Close BACE AI">×</button></div>',
         '<div class="bace-ai-chips" role="group" aria-label="Assistant actions">',
-        '<button type="button" class="bace-ai-chip" data-ai-action="navigation">Website help</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="attendance">Attendance help</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="report-picker">Reports & summaries</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="exports">Export help</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="report-picker">Reports & PDFs</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="devotee-stats" hidden>Devotee stats</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary by date</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="combined-pdf" data-ai-batch-shortcut hidden>Compare batches · PDF</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling Report by session</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="department-photo" hidden>Department Chart Photo</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="batch-pdf" data-ai-report hidden>Batch PDF</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="student-pdf" data-ai-report hidden>Student PDF</button>',
-        '<button type="button" class="bace-ai-chip" data-ai-action="followup-pdf" data-ai-report hidden>Follow-up PDF</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
+        '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling report</button>',
         '</div>',
         '<div class="bace-ai-msgs" role="status" aria-live="polite" hidden></div>',
         '<form class="bace-ai-picker" data-ai-chooser hidden><label>Report<select data-ai-kind required></select></label>',
@@ -56088,7 +56080,7 @@ installGlobalInputClearButtons();
       const buttons = [...panel.querySelectorAll('[data-ai-action]')];
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       let listening = null, epoch = 0, busy = false, scope = null, motion = null;
-      const help = new Set(['navigation','attendance','exports']);
+      const help = new Map(Object.entries({"navigation":"Use the main tabs for Home, Department Hub, Preaching, Devotees and Calendar. Available sections depend on your access.","attendance":"Go to Preaching, open your batch and choose Class & Care. Pick the session under Attendance, then mark and save if you have access.","exports":"Select Reports & PDFs to choose a batch, department or session. Open the preview, then use its download or print controls."}));
 
 
       const reportTypes=new Map([
@@ -56282,7 +56274,7 @@ installGlobalInputClearButtons();
         if (busy || panel.hidden || !APP.user) return;
         const token = localStorage.getItem('bace_token'), current = epoch;
         if (!token) return;
-        if (!action) return tell('Try “open calendar”, “batch summary”, or “student PDF”.');
+        if (!action) return tell('Try "devotee stats", "batch summary", or "student PDF".');
         if(!chosen&&(action==='report-picker'||reportTypes.has(action)))return chooseReport(action);
         const link=navigation.get(action);
         if(link){
@@ -56332,8 +56324,8 @@ installGlobalInputClearButtons();
             });
             const out = await res.json().catch(() => ({}));
             if (current !== epoch) return;
-            if (!res.ok || !out.success) return tell(out.message || 'Gemini is unavailable.');
-            return tell(out.reply);
+            if (!res.ok || !out.success) return tell(help.get(action));
+            return tell(out.reply || help.get(action));
           }
           const b = batchesAllowed().find(b=>b.id===chosen?.bid);
           if (!b) return tell('Open a batch you have report access to first.');
@@ -56358,7 +56350,7 @@ installGlobalInputClearButtons();
           const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF,'followup-pdf':openFollowupReportPDF}[action];
           if (pdf) { closePanel(); await pdf(b.id,chosen.range); }
         } catch {
-          if (current === epoch) tell('Couldn’t complete that. Try again.');
+          if (current === epoch) tell(help.get(action) || 'Couldn’t complete that. Try again.');
         } finally { busy = false; }
       }
       async function startVoice() {
