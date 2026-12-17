@@ -46194,43 +46194,40 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
        ========================================================================= */
     function viewNotifications() {
       loadNotificationsFromBackend();
-      const tab = APP.tab.notif || 'All';
-      const cats = ['All', 'Management', 'Preaching', 'Messages', 'Community'];
-      const allNotifs = DB.notifications || [];
-      const rows = allNotifs.filter(n => {
-        const c = n.category || n.cat || 'General';
-        return tab === 'All' || c === tab || (tab === 'Management' && c === 'Tasks');
-      });
-      return head('🔔 Notifications', 'Notifications', 'Assignments, reminders, approvals and messages — synced with MongoDB',
-        `<div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${('Notification' in window && Notification.permission === 'default') ? `<button class="btn sm pri" data-act="enable-device-notifs">📲 Enable Android Alerts</button>` : ''}
-      <button class="btn sm" data-act="refresh-notifs">${ic('repeat')}Sync</button>
-      <button class="btn sm" data-act="clear-read-notifs" title="Clear read notifications">Clear read</button>
-      <button class="btn pri sm" data-act="mark-all-read">${ic('check')}Mark all read</button>
-    </div>`) +
-        `<div class="tabs">${cats.map(c => `<button class="${tab === c ? 'on' : ''}" data-act="tab" data-k="notif" data-v="${c}">${c}</button>`).join('')}</div>
-   <div class="grid g-2-1">
-    ${section('Recent', rows.length ? `<div class="list">${rows.map(n => `<div class="li" style="${n.read ? '' : 'background:rgba(245,158,11,0.06);border-left:3px solid var(--accent)'}">
-      <span class="av m" style="background:var(--surface-2);color:var(--ink);border-radius:11px;font-size:18px">${n.em || '🔔'}</span>
-      <span class="grow click" data-act="click-notif" data-id="${esc(n.id)}" data-link="${esc(n.link || '')}">
-        <span class="t">${esc(n.title)}</span>
-        <span class="d">${esc(n.body)}</span>
-        ${n.link ? `<span class="tiny" style="color:var(--accent);font-weight:600;display:inline-block;margin-top:3px">View details →</span>` : ''}
-      </span>
-      <span class="tiny" style="color:var(--ink-3);white-space:nowrap">${relD(n.date)}</span>
-      <div style="display:flex;gap:4px;align-items:center" onclick="event.stopPropagation();">
-        ${n.read ? '' : `<button type="button" class="btn sm" onclick="event.stopPropagation();markNotificationRead('${esc(n.id)}');" data-act="mark-read" data-id="${esc(n.id)}">Mark read</button>`}
-        ${canManageNotifications() ? `<button type="button" class="icon-btn sm" onclick="event.stopPropagation();deleteNotification('${esc(n.id)}');" data-act="delete-notif" data-id="${esc(n.id)}" title="Delete">${ic('trash')}</button>` : ''}
-      </div></div>`).join('')}</div>`
-          : emptyState('Nothing here', 'No notifications in this category.', '', 'calm'))}
-    ${section('⚙️ Preferences', `<div class="list">${Object.entries(DB.notifPrefs || {}).map(([k, v]) => `<label class="li" style="cursor:pointer">
-      <span class="grow"><span class="t">${esc(k)}</span><span class="d">Push and in-app</span></span>
-      <input type="checkbox" ${v ? 'checked' : ''} data-act="notif-pref" data-k="${esc(k)}" style="width:18px;height:18px;accent-color:var(--accent)"></label>`).join('')}
-      <div class="li">
-        <span class="grow"><span class="t">Android / Device Notifications</span><span class="d">${!('Notification' in window) ? 'Not supported in this browser' : Notification.permission === 'granted' ? 'Active on this device' : Notification.permission === 'denied' ? 'Blocked in browser settings' : 'Tap Enable to receive alerts on Android & desktop'}</span></span>
-        ${('Notification' in window && Notification.permission !== 'granted') ? `<button class="btn sm pri" data-act="enable-device-notifs">${Notification.permission === 'denied' ? 'Retry' : 'Enable'}</button>` : `<span class="badge b-sage">✓ On</span>`}
+      const rows = DB.notifications || [];
+      return `<div class="page-head" style="display:flex;align-items:center;justify-content:space-between;flex-direction:row;gap:12px;margin-bottom:14px">
+        <div style="min-width:0"><div class="eyebrow">🔔 Alerts</div><h1 style="margin:0">Notifications</h1></div>
+        <div class="actions" style="position:relative;margin-left:auto;flex-shrink:0">
+          <button type="button" class="icon-btn sm" data-act="toggle-notif-menu" title="Notification actions" style="width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;line-height:1;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);cursor:pointer">⋯</button>
+          ${APP.notifMenuOpen ? `<div data-stop="1" style="position:absolute;right:0;top:34px;z-index:90;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-3);min-width:148px;padding:5px;display:flex;flex-direction:column;gap:2px;text-align:left">
+            <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="mark-all-read">${ic('check')} Mark all read</button>
+            <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="clear-read-notifs">${ic('trash')} Clear read</button>
+            <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="refresh-notifs">${ic('repeat')} Sync</button>
+          </div>` : ''}
+        </div>
       </div>
-      <div class="li"><span class="tiny">Preferences apply to this device and to Android/browser notifications when enabled.</span></div></div>`)}</div>`;
+      <div class="card">
+        ${rows.length ? `<div class="list">${rows.map(n => {
+          const cat = n.category || n.cat || 'General';
+          return `<div class="li" style="display:flex;align-items:center;gap:8px;padding:9px 12px;${n.read ? '' : 'background:rgba(245,158,11,0.06);border-left:3px solid var(--accent)'}">
+            <span class="av m" style="background:var(--surface-2);color:var(--ink);border-radius:9px;font-size:15px;width:30px;height:30px;flex-shrink:0">${n.em || '🔔'}</span>
+            <div class="grow click" data-act="click-notif" data-id="${esc(n.id)}" data-link="${esc(n.link || '')}" style="min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="badge b-grey" style="font-size:9.5px;padding:1px 6px;flex-shrink:0;text-transform:uppercase;letter-spacing:.03em">${esc(cat)}</span>
+              <span class="t" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(n.title)}</span>
+              ${n.body ? `<span class="d" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${esc(n.body)}</span>` : ''}
+            </div>
+            <span class="tiny" style="color:var(--ink-3);white-space:nowrap;font-size:10.5px;flex-shrink:0">${relD(n.date)}</span>
+            <div style="display:flex;gap:3px;align-items:center;flex-shrink:0" onclick="event.stopPropagation();">
+              ${n.read ? '' : `<button type="button" class="icon-btn sm" onclick="event.stopPropagation();markNotificationRead('${esc(n.id)}');" data-act="mark-read" data-id="${esc(n.id)}" title="Mark read" style="width:26px;height:26px">${ic('check')}</button>`}
+              ${canManageNotifications() ? `<button type="button" class="icon-btn sm" onclick="event.stopPropagation();deleteNotification('${esc(n.id)}');" data-act="delete-notif" data-id="${esc(n.id)}" title="Delete" style="width:26px;height:26px">${ic('trash')}</button>` : ''}
+            </div>
+          </div>`;
+        }).join('')}</div>`
+        : `<div style="padding:36px 16px;text-align:center;color:var(--ink-3);display:flex;flex-direction:column;align-items:center;gap:6px">
+            <span style="font-size:24px;opacity:0.65;line-height:1">🔕</span>
+            <span style="font-size:11.5px;font-weight:500">No notifications yet</span>
+          </div>`}
+      </div>`;
     }
 
     /* =========================================================================
@@ -48749,6 +48746,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       if (m === 'morning-cell-edit') return morningCellEditModal();
       if (m === 'share-chart-choice') return shareChartChoiceModal();
       if (m === 'devotee-stats-photo') return devoteeStatsPhotoModal();
+      if (m === 'permissions-prompt') return permissionsPromptModal();
       if (m.kind === 'devotee-photo-picker') return devoteePhotoPickerModal(m.id);
       if (typeof m === 'string') return '';
       if (m.kind === 'contact') return contactDrawer(m.id);
@@ -48759,6 +48757,37 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       if (m.kind === 'list') return listModal();
       if (m.kind === 'outing') return outingModal(m.outing);
       return '';
+    }
+
+    function permissionsPromptModal() {
+      const notifSupported = 'Notification' in window;
+      const notifPerm = notifSupported ? Notification.permission : 'unsupported';
+      const micSupported = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+      const micPerm = APP._micPerm || (micSupported ? 'prompt' : 'unsupported');
+      return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:430px" role="dialog" aria-modal="true" aria-label="App permissions">
+        <div class="modal-h">
+          <div><h2 style="font-size:17px;margin:0">🔐 App Permissions</h2><div class="tiny">Enable optional permissions for this device</div></div>
+          <button class="icon-btn" style="margin-left:auto" data-act="dismiss-perm-prompt" title="Close">${ic('x')}</button>
+        </div>
+        <div class="modal-b">
+          <div class="list" style="border:1px solid var(--line);border-radius:12px">
+            <div class="li" style="display:flex;align-items:center;gap:10px">
+              <span style="font-size:20px">🔔</span>
+              <span class="grow"><span class="t">Notifications</span><span class="d">Alerts for services, assignments &amp; updates</span></span>
+              ${notifPerm === 'granted' ? `<span class="badge b-green">✓ Allowed</span>` : notifPerm === 'denied' ? `<span class="badge b-grey">Blocked</span>` : notifSupported ? `<button class="btn sm pri" data-act="perm-req-notif">Allow</button>` : `<span class="badge b-grey">N/A</span>`}
+            </div>
+            <div class="li" style="display:flex;align-items:center;gap:10px">
+              <span style="font-size:20px">🎙️</span>
+              <span class="grow"><span class="t">Voice &amp; Microphone</span><span class="d">Hands-free voice input for BACE AI</span></span>
+              ${micPerm === 'granted' ? `<span class="badge b-green">✓ Allowed</span>` : micPerm === 'denied' ? `<span class="badge b-grey">Blocked</span>` : micSupported ? `<button class="btn sm pri" data-act="perm-req-mic">Allow</button>` : `<span class="badge b-grey">N/A</span>`}
+            </div>
+          </div>
+        </div>
+        <div class="modal-f" style="display:flex;justify-content:flex-end;gap:8px">
+          <button class="btn sm" data-act="dismiss-perm-prompt">Skip for now</button>
+          <button class="btn sm pri" data-act="perm-allow-all">Allow All &amp; Continue</button>
+        </div>
+      </div></div>`;
     }
 
     function devoteePhotoPickerModal(devId) {
@@ -49735,6 +49764,18 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       // Apply theme
       document.documentElement.setAttribute('data-theme', APP.theme);
+      try {
+        if (!localStorage.getItem('bace_permissions_prompted') && !APP.modal && new URLSearchParams(location.search).get('baceCompanion') !== '1') {
+          APP.modal = 'permissions-prompt';
+          if (navigator.permissions && navigator.permissions.query && !APP._micPermChecked) {
+            APP._micPermChecked = true;
+            navigator.permissions.query({ name: 'microphone' }).then(st => {
+              APP._micPerm = st.state;
+              if (APP.modal === 'permissions-prompt') render();
+            }).catch(() => {});
+          }
+        }
+      } catch (e) {}
 
       applyAccent(APP.route);
       if(new URLSearchParams(location.search).get('baceCompanion')==='1'){
@@ -50741,6 +50782,9 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             break;
           }
           if (!isExplicitBtn) break;
+          if (APP.modal === 'permissions-prompt') {
+            try { localStorage.setItem('bace_permissions_prompted', '1'); } catch (e) {}
+          }
           if (typeof APP !== 'undefined' && APP.accountsState) {
             APP.accountsState.activeModal = null;
             APP.accountsState.editingExpense = null;
@@ -55236,13 +55280,49 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           render();
           break;
         }
-        /* ---- notifications ---- */
+        /* ---- notifications & permissions ---- */
+        case 'toggle-notif-menu': stop(); APP.notifMenuOpen = !APP.notifMenuOpen; render(); break;
+        case 'dismiss-perm-prompt': stop(); try { localStorage.setItem('bace_permissions_prompted', '1'); } catch (e) {} APP.modal = ''; render(); break;
+        case 'perm-req-notif': stop(); enableDeviceNotifications(); break;
+        case 'perm-req-mic': stop(); (async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            toast('Microphone is not supported in this browser', '⚠️');
+            return;
+          }
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream.getTracks().forEach(tr => tr.stop());
+            APP._micPerm = 'granted';
+            toast('Voice / microphone permission enabled!', '🎙️');
+          } catch (err) {
+            APP._micPerm = 'denied';
+            toast('Microphone permission was not granted', '⚠️');
+          }
+          render();
+        })(); break;
+        case 'perm-allow-all': stop(); (async () => {
+          if ('Notification' in window && Notification.permission === 'default') {
+            await enableDeviceNotifications();
+          }
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && APP._micPerm !== 'granted') {
+            try {
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              stream.getTracks().forEach(tr => tr.stop());
+              APP._micPerm = 'granted';
+            } catch (err) {
+              APP._micPerm = 'denied';
+            }
+          }
+          try { localStorage.setItem('bace_permissions_prompted', '1'); } catch (e) {}
+          APP.modal = '';
+          render();
+        })(); break;
         case 'enable-device-notifs': stop(); enableDeviceNotifications(); break;
         case 'mark-read': stop(); markNotificationRead(id || t.dataset.id); break;
-        case 'mark-all-read': markAllNotificationsRead(); APP.modal = ''; break;
+        case 'mark-all-read': APP.notifMenuOpen = false; markAllNotificationsRead(); APP.modal = ''; break;
         case 'delete-notif': stop(); deleteNotification(id || t.dataset.id); break;
-        case 'clear-read-notifs': clearReadNotifications(); break;
-        case 'refresh-notifs': loadNotificationsFromBackend(true); toast('Notifications synced with MongoDB', '🔄'); break;
+        case 'clear-read-notifs': APP.notifMenuOpen = false; clearReadNotifications(); break;
+        case 'refresh-notifs': APP.notifMenuOpen = false; loadNotificationsFromBackend(true); toast('Notifications synced with MongoDB', '🔄'); break;
         case 'notif-tab': APP.notifTab = t.dataset.tab; render(); break;
         case 'go-notifications': APP.modal = ''; go('#/notifications'); break;
         case 'click-notif': {
