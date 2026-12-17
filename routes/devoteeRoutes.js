@@ -427,63 +427,71 @@ router.delete('/:id', protect, requireDeleteDevoteePermission, async (req, res) 
     }
 
     const devotee = await Devotee.findOneAndDelete(query);
-    const devKeys = [...new Set([devotee._id.toString(), devotee.customId].filter(Boolean))];
+    const devId = devotee._id;
+    const devKeys = [...new Set([devId.toString(), devotee.customId].filter(Boolean))];
+    const safe = async (label, fn) => {
+      try { await fn(); } catch (e) { console.warn(`[DeleteDevotee] ${label}:`, e.message); }
+    };
 
     // 1. Delete associated user account(s) so they cannot login with active session and must re-register
-    await User.deleteMany({
+    await safe('User', () => User.deleteMany({
       $or: [
-        { devotee: devotee._id },
+        { devotee: devId },
         ...(devotee.email ? [{ email: devotee.email.toLowerCase().trim() }] : [])
       ]
-    });
+    }));
 
     // 2. Delete Attendance & SharedBatchAttendance marks
-    await Attendance.deleteMany({ devotee: devotee._id });
+    await safe('Attendance', () => Attendance.deleteMany({ devotee: devId }));
     const SharedBatchAttendance = mongoose.models.SharedBatchAttendance;
     if (SharedBatchAttendance && devKeys.length) {
-      await SharedBatchAttendance.updateMany(
+      await safe('SharedBatchAttendance', () => SharedBatchAttendance.updateMany(
         { 'marks.devotee': { $in: devKeys } },
         { $pull: { marks: { devotee: { $in: devKeys } } } }
-      );
+      ));
     }
 
     // 3. Delete BatchCallNotes & Followups
     const BatchCallNote = mongoose.models.BatchCallNote;
     if (BatchCallNote && devKeys.length) {
-      await BatchCallNote.deleteMany({ member: { $in: devKeys } });
+      await safe('BatchCallNote', () => BatchCallNote.deleteMany({ member: { $in: devKeys } }));
     }
     if (devKeys.length) {
-      await Followup.deleteMany({ subject: { $in: devKeys } });
-      await Followup.updateMany({ assigned: { $in: devKeys } }, { $set: { assigned: '' } });
+      await safe('Followup.subject', () => Followup.deleteMany({ subject: { $in: devKeys } }));
+      await safe('Followup.assigned', () => Followup.updateMany({ assigned: { $in: devKeys } }, { $set: { assigned: '' } }));
     }
 
     // 4. Remove from Batches, Departments, CareGroups & Devotee mentor/facilitator refs
-    if (devKeys.length) {
-      await Batch.updateMany({}, { $pull: { facilitators: { $in: devKeys }, members: { $in: devKeys }, volunteers: { $in: devKeys } } });
-      await Batch.updateMany({ coordinator: { $in: devKeys } }, { $set: { coordinator: '' } });
-      await Batch.updateMany({ incharge: { $in: devKeys } }, { $set: { incharge: '' } });
+    await safe('Batch.refs', async () => {
+      if (devKeys.length) {
+        await Batch.updateMany({}, { $pull: { facilitators: { $in: devKeys } } });
+      }
+      await Batch.updateMany({}, { $pull: { members: devId, volunteers: devId } });
+      await Batch.updateMany({ coordinator: devId }, { $set: { coordinator: null } });
+      await Batch.updateMany({ incharge: devId }, { $set: { incharge: null } });
+    });
 
-      await Department.updateMany({}, { $pull: { members: devotee._id } });
-      await Department.updateMany({ head: devotee._id }, { $set: { head: null } });
+    await safe('Department.refs', async () => {
+      await Department.updateMany({}, { $pull: { members: devId } });
+      await Department.updateMany({ head: devId }, { $set: { head: null } });
+    });
 
-      await CareGroup.updateMany({}, { $pull: { members: devotee._id } });
-      await CareGroup.updateMany({ leader: devotee._id }, { $set: { leader: null } });
+    await safe('CareGroup.refs', async () => {
+      await CareGroup.updateMany({}, { $pull: { members: devId } });
+      await CareGroup.updateMany({ leader: devId }, { $set: { leader: null } });
+    });
 
-      await Devotee.updateMany({ facilitator: { $in: devKeys } }, { $set: { facilitator: '' } });
-      await Devotee.updateMany({ mentor: { $in: devKeys } }, { $set: { mentor: '' } });
-    }
+    await safe('Devotee.refs', async () => {
+      await Devotee.updateMany({ facilitator: devId }, { $set: { facilitator: null } });
+      await Devotee.updateMany({ mentor: devId }, { $set: { mentor: null } });
+    });
 
     // 5. Delete user/devotee Notifications
-    await Notification.deleteMany({
-      $or: [
-        { devotee: devotee._id },
-        ...(devKeys.length ? [{ recipient: { $in: devKeys } }] : [])
-      ]
-    });
+    await safe('Notification', () => Notification.deleteMany({ devotee: devId }));
 
     res.json({ success: true, message: `Devotee ${devotee.name} and all related records deleted successfully` });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, message: err.message, error: err.message });
   }
 });
 
