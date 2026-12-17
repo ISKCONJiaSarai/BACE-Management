@@ -9446,6 +9446,107 @@
       box-shadow: 0 1px 1px rgba(255, 255, 255, 0.08) inset, 0 2px 6px rgba(0, 0, 0, 0.25) !important;
     }
 
+    .dash-cal-title-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      transition: color .15s ease, transform .15s ease;
+    }
+    .dash-cal-title-link:hover {
+      color: var(--saffron-dark);
+    }
+    .dash-cal-title-link .dash-cal-chev {
+      opacity: 0.45;
+      font-size: 14px;
+      transition: transform .15s ease, opacity .15s ease;
+    }
+    .dash-cal-title-link:hover .dash-cal-chev {
+      opacity: 1;
+      transform: translateX(2px);
+    }
+    .dash-cal-seg {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--paper-2);
+      border: 1px solid var(--line-2);
+      gap: 2px;
+    }
+    .dash-cal-seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all .16s ease;
+    }
+    .dash-cal-seg-btn:hover {
+      color: var(--ink);
+    }
+    .dash-cal-seg-btn.on {
+      background: linear-gradient(135deg, #F6DA6A 0%, #E8C34A 60%, #D4A72C 100%);
+      color: #21163F;
+      box-shadow: 0 2px 6px rgba(232, 195, 74, 0.35);
+    }
+    .dash-cal-swipe-area {
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+    .dash-cal-period-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .dash-cal-arrow-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid var(--line-2);
+      background: var(--paper-2);
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      transition: all .15s ease;
+      flex-shrink: 0;
+    }
+    .dash-cal-arrow-btn:hover {
+      border-color: var(--accent);
+      color: var(--ink);
+      background: var(--surface);
+    }
+    @keyframes dashCalSlideNext {
+      from { opacity: 0.45; transform: translateX(14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes dashCalSlidePrev {
+      from { opacity: 0.45; transform: translateX(-14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .dash-cal-anim-next { animation: dashCalSlideNext .2s cubic-bezier(0.16, 1, 0.3, 1); }
+    .dash-cal-anim-prev { animation: dashCalSlidePrev .2s cubic-bezier(0.16, 1, 0.3, 1); }
+
     @media (max-width: 1080px) {
       .pillar-calendar-row {
         grid-template-columns: repeat(3, minmax(0, 1fr))
@@ -23295,7 +23396,28 @@
             if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
             const sObj = (APP.deityRoster.services || []).find(x => x.id === sId) || { name: 'Deity Seva', time: slot.time || '04:30 AM' };
 
-            if (rawDevs.includes('❌')) {
+            if (Array.isArray(slot.devOutcomes) && slot.devOutcomes.length) {
+              slot.devOutcomes.forEach(o => {
+                const orig = (o.orig || '').trim();
+                const sub = (o.sub || '').trim();
+                if (orig && (orig === d.name || (typeof matchDevotee === 'function' && matchDevotee(orig, d.name)))) {
+                  dTotal++;
+                  if (o.status === 'done') {
+                    dCompleted++;
+                    deityHistory.push({ date: dateStr, service: sObj.name, time: slot.time || sObj.time, status: 'Completed', rawStatus: 'done' });
+                  } else {
+                    dMissed++;
+                    deityHistory.push({ date: dateStr, service: sObj.name, time: slot.time || sObj.time, status: sub ? 'Missed (Substituted by ' + sub + ')' : 'Missed', rawStatus: 'missed' });
+                  }
+                }
+                if (sub && (sub === d.name || (typeof matchDevotee === 'function' && matchDevotee(sub, d.name)))) {
+                  dTotal++;
+                  dCompleted++;
+                  dSubstituted++;
+                  deityHistory.push({ date: dateStr, service: sObj.name, time: slot.time || sObj.time, status: 'Completed (Substituted for ' + orig + ')', rawStatus: 'done' });
+                }
+              });
+            } else if (rawDevs.includes('❌')) {
               const parts = rawDevs.split('❌');
               const orig = parts[0].trim();
               const sub = (parts[1] || '').trim();
@@ -23365,7 +23487,28 @@
             const sObj = datedRosterServices(APP.cleaningRoster,[dateStr]).find(x => x.id === sId);
             if (!sObj || !BaceCleaningRoster.isRecorded(slot)) return;
 
-            if (rawDevs.includes('❌')) {
+            if (Array.isArray(slot.devOutcomes) && slot.devOutcomes.length) {
+              slot.devOutcomes.forEach(o => {
+                const orig = (o.orig || '').trim();
+                const sub = (o.sub || '').trim();
+                if (orig && (orig === d.name || (typeof matchDevotee === 'function' && matchDevotee(orig, d.name)))) {
+                  cCleanTotal++;
+                  if (o.status === 'done') {
+                    cCleanCompleted++;
+                    cleanHistory.push({ date: dateStr, service: sObj.name, time: slot.time || sObj.time, status: 'Completed', rawStatus: 'done' });
+                  } else {
+                    cCleanMissed++;
+                    cleanHistory.push({ date: dateStr, service: sObj.name, time: slot.time || sObj.time, status: sub ? 'Missed (Substituted by ' + sub + ')' : 'Missed', rawStatus: 'missed' });
+                  }
+                }
+                if (sub && (sub === d.name || (typeof matchDevotee === 'function' && matchDevotee(sub, d.name)))) {
+                  cCleanTotal++;
+                  cCleanCompleted++;
+                  cCleanSubstituted++;
+                  cleanHistory.push({ date: dateStr, service: sObj.name, time: slot.time || sObj.time, status: 'Completed (Substituted for ' + orig + ')', rawStatus: 'done' });
+                }
+              });
+            } else if (rawDevs.includes('❌')) {
               const parts = rawDevs.split('❌');
               const orig = parts[0].trim();
               const sub = (parts[1] || '').trim();
@@ -24954,13 +25097,236 @@
   </div><div class="mobile-scrim" data-act="close-mobile-nav" style="z-index:480"></div>`;
     }
 
+    /* ========== UNIFIED DEVOTEE SERVICES FOR DATE (TODAY / TOMORROW) ========== */
+    function isDevoteeServiceMatch(rawTarget, devObj) {
+      if (!rawTarget || !devObj) return false;
+      const targetStr = String(rawTarget?._id || rawTarget).trim();
+      if (!targetStr || targetStr === '—' || targetStr === 'Unassigned') return false;
+      if (targetStr === devObj.id || targetStr === devObj._id || (devObj.customId && targetStr === devObj.customId)) return true;
+      const ca = typeof cleanDevName === 'function' ? cleanDevName(targetStr) : targetStr.toLowerCase();
+      const cb = typeof cleanDevName === 'function' ? cleanDevName(devObj.name) : String(devObj.name || '').toLowerCase();
+      if (!ca || !cb) return false;
+      if (ca === cb) return true;
+      const wordsA = ca.split(/\s+/).filter(Boolean);
+      const wordsB = cb.split(/\s+/).filter(Boolean);
+      if (!wordsA.length || !wordsB.length) return false;
+      const phon = s => s.replace(/[ei]+/g, 'i').replace(/[ou]+/g, 'u').replace(/v/g, 'w').replace(/h/g, '');
+      if (wordsA.length === 1) {
+        const wa = wordsA[0], wb0 = wordsB[0];
+        if (wa === wb0 || phon(wa) === phon(wb0)) return true;
+        if (wa.length >= 4 && wb0.length >= 4 && (phon(wa).startsWith(phon(wb0)) || phon(wb0).startsWith(phon(wa)))) return true;
+        return false;
+      }
+      const shorter = wordsA.length <= wordsB.length ? wordsA : wordsB;
+      const longer = wordsA.length <= wordsB.length ? wordsB : wordsA;
+      const longerPhon = longer.map(phon);
+      return shorter.every(w => longer.includes(w) || longerPhon.includes(phon(w)));
+    }
+
+    function getDevoteeServicesForDate(devoteeOrId, dateStr) {
+      const devObj = typeof devoteeOrId === 'object' ? devoteeOrId : (typeof dv === 'function' ? dv(devoteeOrId) : null);
+      if (!devObj || !dateStr) return [];
+      const items = [];
+      const seenKeys = new Set();
+      const pushItem = (key, item) => {
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        items.push(item);
+      };
+      const extractActiveNames = rawDevs => {
+        const raw = String(rawDevs || '').trim();
+        if (!raw || raw === '—' || raw === 'Unassigned') return [];
+        if (raw.includes('❌')) {
+          const sub = (raw.split('❌')[1] || '').trim();
+          return (!sub || sub === '—' || sub === 'Unassigned') ? [] : sub.split(/[&,]/).map(s => s.trim()).filter(Boolean);
+        }
+        return raw.split(/[&,]/).map(s => s.trim()).filter(Boolean);
+      };
+
+      // 1. Deity & Cleaning Rosters (Daily override or Weekly master)
+      if (typeof initDepartmentRosters === 'function') initDepartmentRosters();
+      [
+        { key: 'deity', roster: APP.deityRoster, label: 'Deity Seva', em: '🪔', color: 'var(--saffron)', type: 'deity-roster', loc: 'Deity Dept', link: '#/dept/dp3' },
+        { key: 'cleaning', roster: APP.cleaningRoster, label: 'Cleaning Seva', em: '🧹', color: 'var(--teal)', type: 'cleaning-roster', loc: 'BACE Ashram', link: '#/dept/dp8' }
+      ].forEach(cfg => {
+        if (!cfg.roster || !Array.isArray(cfg.roster.services)) return;
+        cfg.roster.services.forEach(s => {
+          const slot = typeof getRosterSlot === 'function' ? getRosterSlot(cfg.roster, dateStr, s.id) : (cfg.roster.slots?.[dateStr]?.[s.id]);
+          if (!slot || slot.status === 'done' || slot.status === 'missed') return;
+          const names = extractActiveNames(slot.devotees);
+          if (names.some(nm => isDevoteeServiceMatch(nm, devObj))) {
+            pushItem(`${cfg.key}_${s.id}`, {
+              id: s.id,
+              type: cfg.type,
+              badge: cfg.label,
+              em: cfg.em,
+              color: cfg.color,
+              name: s.name,
+              time: slot.time || s.time || '',
+              location: cfg.loc,
+              link: cfg.link,
+              status: slot.status || 'Scheduled'
+            });
+          }
+        });
+      });
+
+      // 2. Deity Dressing Schedule
+      if (APP.deityRoster && Array.isArray(APP.deityRoster.dressingSchedule)) {
+        APP.deityRoster.dressingSchedule.forEach(entry => {
+          if (!entry || entry.date !== dateStr) return;
+          const names = extractActiveNames(entry.devotees);
+          if (names.some(nm => isDevoteeServiceMatch(nm, devObj))) {
+            pushItem(`dressing_${entry.id || dateStr}`, {
+              id: entry.id || dateStr,
+              type: 'dressing-roster',
+              badge: 'Deity Dressing',
+              em: '🌺',
+              color: 'var(--saffron)',
+              name: 'Deity Dressing Seva',
+              time: '',
+              location: 'Altar',
+              link: '#/dept/dp3',
+              status: 'Scheduled'
+            });
+          }
+        });
+      }
+
+      // 3. Activities & Assignments (Seva, Service, Class, Event, Task, Responsibility)
+      const coveredBatches = new Set();
+      (DB.activities || []).forEach(a => {
+        if (!a || a.status === 'Cancelled') return;
+        if (a.schedule?.noClass) {
+          if (a.batch && a.date === dateStr) coveredBatches.add(a.batch);
+          return;
+        }
+        const inRange = a.date === dateStr || (a.date && a.endDate && a.date <= dateStr && a.endDate >= dateStr);
+        if (!inRange) return;
+        if (a.batch) coveredBatches.add(a.batch);
+
+        const myAsg = (DB.assignments || []).find(asg =>
+          asg.activity === a.id &&
+          isDevoteeServiceMatch(asg.devotee, devObj) &&
+          !['Declined', 'Cancelled', 'Excused', 'Completed by Another'].includes(asg.state)
+        );
+        const inAssignedTo = Array.isArray(a.assignedTo) && a.assignedTo.some(id => isDevoteeServiceMatch(id, devObj));
+        const isResp = a.responsible && isDevoteeServiceMatch(a.responsible, devObj);
+        if (!myAsg && !inAssignedTo && !isResp) return;
+
+        const tp = a.type || 'Service';
+        const itemType = tp === 'Class' ? 'class' : tp === 'Event' ? 'event' : 'seva';
+        pushItem(`act_${a.id}`, {
+          id: a.id,
+          type: itemType,
+          badge: tp,
+          em: tp === 'Class' ? '📖' : tp === 'Event' ? '✨' : tp === 'Task' ? '✅' : tp === 'Responsibility' ? '🛡️' : '🛕',
+          color: tp === 'Class' ? 'var(--indigo)' : tp === 'Event' ? 'var(--mustard)' : 'var(--saffron)',
+          name: a.name,
+          time: a.start || '',
+          location: a.location || (typeof scopeName === 'function' ? scopeName(a) : '') || 'BACE',
+          link: '#/activity/' + a.id,
+          status: myAsg?.state || a.status || 'Scheduled',
+          assignmentId: myAsg?.id || ''
+        });
+      });
+
+      // 4. Weekly Batch Sessions
+      const fullDay = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(dateStr + 'T12:00:00').getDay()];
+      (DB.batches || []).forEach(b => {
+        if (!b || b.status !== 'Active' || b.day !== fullDay || coveredBatches.has(b.id)) return;
+        const stewards = [
+          b.coordinator, b.secretary, b.incharge,
+          ...(Array.isArray(b.facilitators) ? b.facilitators : []),
+          ...(Array.isArray(b.volunteers) ? b.volunteers : [])
+        ].filter(Boolean);
+        if (stewards.some(st => isDevoteeServiceMatch(st, devObj))) {
+          pushItem(`batch_${b.id}`, {
+            id: b.id,
+            type: 'batch',
+            badge: 'Batch Class',
+            em: '📖',
+            color: 'var(--indigo)',
+            name: b.name,
+            time: b.time || '',
+            location: 'Batch Session',
+            link: '#/batch/' + b.id,
+            status: 'Scheduled'
+          });
+        }
+      });
+
+      // 5. Follow-ups due on dateStr
+      (DB.followups || []).forEach(f => {
+        if (!f || f.status !== 'Pending' || f.due !== dateStr || !f.assigned) return;
+        if (isDevoteeServiceMatch(f.assigned, devObj)) {
+          pushItem(`fu_${f.id}`, {
+            id: f.id,
+            type: 'followup',
+            badge: 'Follow-up',
+            em: '⏰',
+            color: 'var(--danger)',
+            name: typeof subjectName === 'function' ? subjectName(f) : (f.subjectName || f.subject || 'Follow-up'),
+            time: '',
+            location: f.purpose || 'Follow-up',
+            link: f.kind === 'Care' ? '#/care-followups' : '#/followups',
+            status: 'Pending'
+          });
+        }
+      });
+
+      // 6. Outings on dateStr
+      (DB.outings || []).forEach(o => {
+        if (!o || o.status === 'Completed' || o.date !== dateStr) return;
+        const people = [o.coordinator, ...(Array.isArray(o.attendees) ? o.attendees : [])].filter(Boolean);
+        if (people.some(p => isDevoteeServiceMatch(p, devObj))) {
+          pushItem(`outing_${o.id}`, {
+            id: o.id,
+            type: 'outing',
+            badge: 'Outing',
+            em: '🚌',
+            color: 'var(--sky)',
+            name: o.name,
+            time: '',
+            location: o.location || 'Outing',
+            link: '#/camps',
+            status: o.status || 'Upcoming'
+          });
+        }
+      });
+
+      // 7. Camps covering dateStr
+      (DB.camps || []).forEach(c => {
+        if (!c || c.status === 'Completed' || !c.lead) return;
+        const inRange = c.startDate === dateStr || (c.startDate && c.endDate && c.startDate <= dateStr && c.endDate >= dateStr);
+        if (inRange && isDevoteeServiceMatch(c.lead, devObj)) {
+          pushItem(`camp_${c.id}`, {
+            id: c.id,
+            type: 'camp',
+            badge: 'Camp Lead',
+            em: '⛺',
+            color: 'var(--amber)',
+            name: c.name,
+            time: '',
+            location: c.loc || 'Camp',
+            link: '#/camps',
+            status: c.status || 'Open'
+          });
+        }
+      });
+
+      return items;
+    }
+
     /* ========== GLOBAL TODAY PANEL ========== */
     function globalTodayPanel() {
       const t = iso(TODAY);
       const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const dayName = dayNames[TODAY.getDay()];
       const dateFormatted = fmtLong(t);
-      const svc = DB.activities.filter(a => a.date === t && (a.type === 'Seva' || a.type === 'Service'));
+      const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
+      const myServicesToday = myDev ? getDevoteeServicesForDate(myDev, t) : [];
+      const svc = DB.activities.filter(a => a.date === t && ['Seva', 'Service', 'Task', 'Responsibility'].includes(a.type));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
       const isValidTodayFollowup = f => {
@@ -24990,7 +25356,21 @@
       </div>
     `).join('');
       }
+      const mySvcHtml = myDev ? `<div class="tp-section">
+      <div class="tp-section-title">🙏 My Services Today <span class="tp-count-badge">${myServicesToday.length}</span></div>
+      ${myServicesToday.length ? myServicesToday.slice(0, 8).map(it => `
+        <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}" role="button" tabindex="0" title="Click to open ${esc(it.badge)}: ${esc(it.name)}">
+          <span class="tp-dot" style="background:${it.color};color:${it.color}"></span>
+          <div class="tp-text">
+            <span class="tp-title">${it.em} ${esc(it.name)}</span>
+            <span class="tp-meta">${esc(it.badge)}${it.location ? ' · ' + esc(it.location) : ''}</span>
+          </div>
+          ${it.time ? `<span class="tp-time">${esc(it.time)}</span>` : ''}
+          <span class="tp-arrow">›</span>
+        </div>`).join('') : `<div class="tp-empty">✨ No personal service scheduled today</div>`}
+    </div>` : '';
       const panelContent = `
+    ${mySvcHtml}
     <div class="tp-section"><div class="tp-section-title">⚡ Events <span class="tp-count-badge">${evs.length}</span></div>${tpItems(evs, 'var(--mustard)', 'event')}</div>
     <div class="tp-section"><div class="tp-section-title">📖 Classes <span class="tp-count-badge">${cls.length}</span></div>${tpItems(cls, 'var(--indigo)', 'class')}</div>
     <div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${svc.length}</span></div>${tpItems(svc, 'var(--saffron)', 'seva')}</div>
@@ -25100,7 +25480,9 @@
       const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const dayName = dayNames[TODAY.getDay()];
       const dateFormatted = fmtLong(t);
-      const svc = DB.activities.filter(a => a.date === t && (a.type === 'Seva' || a.type === 'Service'));
+      const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
+      const myServicesToday = myDev ? getDevoteeServicesForDate(myDev, t) : [];
+      const svc = DB.activities.filter(a => a.date === t && ['Seva', 'Service', 'Task', 'Responsibility'].includes(a.type));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
       const isValidTodayFollowup = f => {
@@ -25136,6 +25518,15 @@
         <button class="icon-btn" data-act="close-mobile-today" style="border:none" aria-label="Close today updates">${ic('x')}</button>
       </div>
       <div class="sheet-body">
+        ${myDev ? `<div class="tp-section"><div class="tp-section-title">🙏 My Services Today <span class="tp-count-badge">${myServicesToday.length}</span></div>${myServicesToday.length ? myServicesToday.slice(0, 8).map(it => `
+          <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}">
+            <span class="tp-dot" style="background:${it.color};color:${it.color}"></span>
+            <div class="tp-text">
+              <span class="tp-title">${it.em} ${esc(it.name)}</span>
+              <span class="tp-meta">${esc(it.badge)}${it.location ? ' · ' + esc(it.location) : ''}</span>
+            </div>
+            ${it.time ? `<span class="tp-time">${esc(it.time)}</span>` : ''}
+          </div>`).join('') : `<div class="tp-empty" style="padding:8px">No personal service today</div>`}</div>` : ''}
         <div class="tp-section"><div class="tp-section-title">⚡ Events <span class="tp-count-badge">${evs.length}</span></div>${tpMobileItems(evs, 'var(--mustard)', 'event')}</div>
         <div class="tp-section"><div class="tp-section-title">📖 Classes <span class="tp-count-badge">${cls.length}</span></div>${tpMobileItems(cls, 'var(--indigo)', 'class')}</div>
         <div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${svc.length}</span></div>${tpMobileItems(svc, 'var(--saffron)', 'seva')}</div>
@@ -25274,6 +25665,17 @@
       };
       const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
       const l = document.createElement('link'); l.rel = 'manifest'; l.href = URL.createObjectURL(blob); document.head.appendChild(l);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').then(reg => {
+          window._baceSwReg = reg;
+        }).catch(err => console.warn('SW registration notice:', err.message));
+        navigator.serviceWorker.addEventListener('message', event => {
+          if (event.data && event.data.type === 'BACE_NOTIF_CLICK') {
+            if (event.data.id && typeof markNotificationRead === 'function') markNotificationRead(event.data.id);
+            if (event.data.link && event.data.link.startsWith('#') && typeof go === 'function') go(event.data.link);
+          }
+        });
+      }
     }
     /* =========================================================================
        LOGIN
@@ -26476,6 +26878,54 @@
   </div>`;
     }
     /* ========== COMPACT DASHBOARD CALENDAR WIDGET ========== */
+    (function initDashCalSwipe() {
+      if (window._dashCalSwipeBound) return;
+      window._dashCalSwipeBound = true;
+      let startX = 0, startY = 0, tracking = false, pointerId = null;
+      const triggerSwipe = (dx, dy) => {
+        if (Math.abs(dx) < 38 || Math.abs(dx) <= Math.abs(dy) * 1.15) return false;
+        const step = dx < 0 ? 1 : -1;
+        if (!APP.filters) APP.filters = {};
+        APP.filters.dashCalOff = (APP.filters.dashCalOff || 0) + step;
+        APP._dashCalAnimDir = step > 0 ? 'next' : 'prev';
+        window._dashCalSuppressClickUntil = Date.now() + 260;
+        if (!updateDashCalWidget()) render();
+        return true;
+      };
+      document.addEventListener('touchstart', e => {
+        const area = e.target && e.target.closest ? e.target.closest('#dashCalSwipeArea') : null;
+        if (!area || !e.touches || !e.touches[0]) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        tracking = true;
+      }, { passive: true });
+      document.addEventListener('touchend', e => {
+        if (!tracking || !e.changedTouches || !e.changedTouches[0]) return;
+        tracking = false;
+        triggerSwipe(e.changedTouches[0].clientX - startX, e.changedTouches[0].clientY - startY);
+      }, { passive: true });
+      document.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'touch') return;
+        const area = e.target && e.target.closest ? e.target.closest('#dashCalSwipeArea') : null;
+        if (!area) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        pointerId = e.pointerId;
+        tracking = true;
+      });
+      document.addEventListener('pointerup', e => {
+        if (e.pointerType === 'touch' || !tracking || e.pointerId !== pointerId) return;
+        tracking = false;
+        pointerId = null;
+        triggerSwipe(e.clientX - startX, e.clientY - startY);
+      });
+      document.addEventListener('click', e => {
+        if (window._dashCalSuppressClickUntil && Date.now() < window._dashCalSuppressClickUntil && e.target.closest('#dashCalSwipeArea')) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    })();
     function updateDashCalWidget() {
       const el = document.getElementById('dashCalWidget');
       if (el) {
@@ -26485,22 +26935,26 @@
       return false;
     }
     function dashboardCalendarWidget() {
-      const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
       const calView = APP.filters.dashCalView || 'week';
       const today = new Date(TODAY);
       const offset = APP.filters.dashCalOff || 0;
+      const animDir = APP._dashCalAnimDir || '';
+      APP._dashCalAnimDir = '';
+      const animCls = animDir === 'next' ? 'dash-cal-anim-next' : animDir === 'prev' ? 'dash-cal-anim-prev' : '';
+      let periodLabel = '';
       let content = '';
       if (calView === 'day') {
         const d = new Date(today); d.setDate(d.getDate() + offset);
         const dt = iso(d);
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        periodLabel = `${dayNames[d.getDay()]}, ${fmtLong(dt)}`;
         const dayActs = DB.activities.filter(a => a.date === dt).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-        content = `<div style="font-weight:700;margin-bottom:8px;color:var(--ink);font-size:13px">${fmtLong(dt)}</div>
-      <div style="flex:1;overflow-y:auto;max-height:310px;display:flex;flex-direction:column">
-      ${dayActs.length ? dayActs.map(a => `<div style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line-2);font-size:12px;align-items:center">
+        content = `<div style="flex:1;overflow-y:auto;max-height:310px;display:flex;flex-direction:column">
+      ${dayActs.length ? dayActs.map(a => `<a href="#/activity/${a.id}" style="display:flex;gap:8px;padding:7px 9px;margin-bottom:5px;border-radius:8px;border:1px solid var(--line-2);font-size:12px;align-items:center;text-decoration:none;color:var(--ink)">
         <span style="color:var(--accent);font-weight:700;min-width:44px">${a.start || '—'}</span>
         <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">${esc(a.name)}</span>
-        <span class="badge ${a.type === 'Class' ? 'b-indigo' : a.type === 'Seva' ? 'b-saffron' : 'b-mustard'}" style="font-size:9.5px">${a.type}</span></div>`).join('')
-            : `<div class="tp-empty" style="padding:20px 0;text-align:center;color:var(--ink-3);font-size:12px">No activities scheduled</div>`}
+        <span class="badge ${a.type === 'Class' ? 'b-indigo' : a.type === 'Seva' ? 'b-saffron' : 'b-mustard'}" style="font-size:9.5px">${a.type}</span></a>`).join('')
+            : `<div class="tp-empty" style="padding:28px 0;text-align:center;color:var(--ink-3);font-size:12px">✨ No activities scheduled</div>`}
       </div>`;
       } else if (calView === 'week') {
         const d = new Date(today);
@@ -26511,13 +26965,9 @@
         const selActs = DB.activities.filter(a => a.date === selDt).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
         const selDateObj = parseDate(selDt);
         const dayName = selDateObj ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][selDateObj.getDay()] : '';
-        const weekMonthLabel = MONTHS[monday.getMonth()] + (monday.getMonth() !== days[6].getMonth() ? ' / ' + MONTHS[days[6].getMonth()] : '') + ' ' + monday.getFullYear();
+        periodLabel = MONTHS[monday.getMonth()] + (monday.getMonth() !== days[6].getMonth() ? ' / ' + MONTHS[days[6].getMonth()] : '') + ' ' + monday.getFullYear();
 
         content = `<div class="dash-cal-week-compact" style="display:flex;flex-direction:column;gap:10px">
-          <div style="text-align:center;font-weight:800;font-size:14px;color:var(--ink);letter-spacing:-0.01em">
-            ${weekMonthLabel}
-          </div>
-          <!-- 7-Day Horizontal Strip (COASTOK style) -->
           <div class="dash-cal-week-strip" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">
             ${days.map(dd => {
               const dt = iso(dd);
@@ -26539,23 +26989,22 @@
             }).join('')}
           </div>
 
-          <!-- Selected Day's Schedule Strip -->
           <div style="padding-top:10px;border-top:1px solid var(--line-2)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
               <span style="font-size:12px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:4px">
-                📅 ${dayName ? dayName + ', ' : ''}${fmtLong(selDt)}
+                ${dayName ? dayName + ', ' : ''}${fmtLong(selDt)}
                 ${selDt === iso(TODAY) ? `<span class="badge sm" style="background:var(--accent-soft);color:var(--accent);font-size:9.5px;padding:1px 5px">Today</span>` : ''}
               </span>
-              <span class="badge sm" style="font-size:9.5px;padding:1px 5px;color:var(--ink-3)">${selActs.length} ${selActs.length === 1 ? 'event' : 'events'}</span>
+              <span style="font-size:11px;color:var(--ink-3);font-weight:600">${selActs.length} ${selActs.length === 1 ? 'event' : 'events'}</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:5px">
-              ${selActs.length ? selActs.slice(0, 2).map(a => `
+              ${selActs.length ? selActs.slice(0, 3).map(a => `
                 <a href="#/activity/${a.id}" style="display:flex;align-items:center;gap:6px;padding:6px 9px;background:var(--paper-2);border-radius:8px;border:1px solid var(--line-2);text-decoration:none;color:var(--ink)">
                   <span style="font-size:11px;font-weight:700;color:var(--accent);min-width:36px">${a.start || '—'}</span>
                   <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:500">${esc(a.name)}</span>
                   <span class="badge ${a.type === 'Class' ? 'b-indigo' : a.type === 'Seva' ? 'b-saffron' : 'b-mustard'}" style="font-size:9.5px;padding:1px 5px">${esc(a.type)}</span>
                 </a>
-              `).join('') + (selActs.length > 2 ? `<div style="font-size:10.5px;color:var(--ink-3);text-align:right">+${selActs.length - 2} more</div>` : '')
+              `).join('') + (selActs.length > 3 ? `<div style="font-size:10.5px;color:var(--ink-3);text-align:right">+${selActs.length - 3} more</div>` : '')
                 : `<div style="font-size:11.5px;color:var(--ink-3);padding:8px 10px;background:var(--paper-2);border-radius:8px;text-align:center">No scheduled activities on this date</div>`}
             </div>
           </div>
@@ -26566,13 +27015,12 @@
         const firstDay = (new Date(yr, mo, 1).getDay() + 6) % 7;
         const daysInMonth = new Date(yr, mo + 1, 0).getDate();
         const weeks = Math.ceil((firstDay + daysInMonth) / 7);
-        const monthLabel = MONTHS[mo] + ' ' + yr;
+        periodLabel = MONTHS[mo] + ' ' + yr;
         const selDt = APP.filters.dashCalSelectedDate || iso(TODAY);
         const selActs = DB.activities.filter(a => a.date === selDt).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
         const selDateObj = parseDate(selDt);
         const dayName = selDateObj ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][selDateObj.getDay()] : '';
-        content = `<div class="dash-cal-month-title" style="text-align:center;font-weight:800;margin-bottom:10px;font-size:15px;color:var(--ink);letter-spacing:-0.01em">${monthLabel}</div>
-      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:12px;text-align:center">
+        content = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:12px;text-align:center">
       ${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<div class="dash-cal-day-header" style="color:var(--ink-2);font-weight:700;font-size:11px;padding:3px 0">${d}</div>`).join('')}
       ${Array.from({ length: weeks * 7 }, (_, i) => {
           const dayNum = i - firstDay + 1;
@@ -26596,7 +27044,7 @@
             <span style="cursor:pointer" data-act="dash-cal-nav" data-d="0" title="Click to view Today">${CALENDAR_NAV_ICON} ${dayName ? dayName + ', ' : ''}${fmtLong(selDt)}</span>
             ${selDt === iso(TODAY) ? `<span class="badge sm" data-act="dash-cal-nav" data-d="0" role="button" style="background:var(--accent-soft);color:var(--accent);font-size:9.5px;padding:1px 5px;cursor:pointer" title="Currently viewing Today">Today</span>` : ''}
           </span>
-          <span class="badge sm" style="font-size:9.5px;padding:1px 5px;color:var(--ink-3)">${selActs.length} ${selActs.length === 1 ? 'event' : 'events'}</span>
+          <span style="font-size:11px;color:var(--ink-3);font-weight:600">${selActs.length} ${selActs.length === 1 ? 'event' : 'events'}</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px">
           ${selActs.length ? selActs.slice(0, 3).map(a => `
@@ -26626,7 +27074,19 @@
           <button class="btn sm" data-act="dash-cal-nav" data-d="1" title="Next period">›</button>
         </div>
       </div>
-      ${content}
+    </div>
+    <div class="card-b" style="display:flex;flex-direction:column;height:auto;padding-bottom:12px!important">
+      <div class="dash-cal-period-bar">
+        <button class="dash-cal-arrow-btn" data-act="dash-cal-nav" data-d="-1" title="Previous (or swipe right)" aria-label="Previous">‹</button>
+        <div style="display:flex;align-items:center;gap:6px;min-width:0">
+          <span style="font-weight:800;font-size:13.5px;color:var(--ink);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${periodLabel}</span>
+          ${!isTodayActive ? `<button class="btn sm" data-act="dash-cal-nav" data-d="0" style="font-size:10px;padding:2px 7px;border-radius:999px;border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:700" title="Jump back to Today">Today</button>` : ''}
+        </div>
+        <button class="dash-cal-arrow-btn" data-act="dash-cal-nav" data-d="1" title="Next (or swipe left)" aria-label="Next">›</button>
+      </div>
+      <div id="dashCalSwipeArea" class="dash-cal-swipe-area ${animCls}">
+        ${content}
+      </div>
     </div>
   </div>`;
     }
@@ -26660,10 +27120,14 @@
        ========================================================================= */
     function viewToday() {
       const t = iso(TODAY), s = STATS();
-      const svc = DB.activities.filter(a => a.date === t && (a.type === 'Seva' || a.type === 'Service'));
+      const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
+      const myServicesToday = myDev ? getDevoteeServicesForDate(myDev, t) : [];
+      const svc = DB.activities.filter(a => a.date === t && ['Seva', 'Service', 'Task', 'Responsibility'].includes(a.type));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
       const mine = DB.assignments.filter(a => a.devotee === APP.user.devotee).map(a => ({ a, act: act(a.activity) })).filter(x => x.act && x.act.date === t);
+      const mineActIds = new Set(mine.map(x => x.act.id));
+      const extraServicesToday = myServicesToday.filter(it => !mineActIds.has(it.id));
       const isValidTodayFollowup = f => {
         if (!f || ['fu1', 'fu2', 'fu_vd2guv'].includes(f.id)) return false;
         const nm = String(subjectName(f) || '').trim();
@@ -26677,10 +27141,13 @@
         `<button class="btn" data-act="go" data-r="#/calendar">${CALENDAR_NAV_ICON} Calendar</button><button class="btn pri" data-act="open-assign" data-type="Seva">📋 Assign seva</button>`) +
         `<div class="grid g-2-1" style="margin-bottom:15px">
     <div style="display:flex;flex-direction:column;gap:15px">
-      ${section('🙏 My seva and classes today', mine.length ? `<div class="list">${mine.map(({ a, act: x }) => `
+      ${section('🙏 My seva, services and classes today', (mine.length + extraServicesToday.length) ? `<div class="list">${mine.map(({ a, act: x }) => `
         <div class="li"><span class="badge b-saffron">${esc(x.type)}</span>
         <span class="grow"><span class="t">${esc(x.name)}</span><span class="d">${x.start || ''}${x.end ? '–' + x.end : ''} · ${esc(x.location || scopeName(x))}</span></span>
-        ${sbadge(a.state)}${['Completed', 'Completed by Another'].includes(a.state) ? '' : `<button class="btn sm pri" data-act="open-complete" data-id="${a.id}">I have done it ✓</button>`}</div>`).join('')}</div>`
+        ${sbadge(a.state)}${['Completed', 'Completed by Another'].includes(a.state) ? '' : `<button class="btn sm pri" data-act="open-complete" data-id="${a.id}">I have done it ✓</button>`}</div>`).join('')}${extraServicesToday.map(it => `
+        <a class="li click" href="${esc(it.link || '#/today')}"><span class="badge b-saffron">${it.em} ${esc(it.badge)}</span>
+        <span class="grow"><span class="t">${esc(it.name)}</span><span class="d">${esc(it.time ? it.time + ' · ' : '')}${esc(it.location || 'BACE')}</span></span>
+        ${sbadge(it.status || 'Scheduled')}</a>`).join('')}</div>`
           : emptyState('No seva assigned to you today', 'Enjoy the sadhana. Your next assignment will appear here.', '', 'calm'), '', 'today_mine', true)}
       ${section('🛕 Community seva today', svc.length ? `<div class="tbl-wrap">${actTable(svc)}</div>` : emptyState('No seva scheduled today', 'Nothing is on the roster for today.', '<button class="btn pri" data-act="open-assign" data-type="Seva">Assign seva</button>'), '', 'today_svc', false)}
       ${section('📖 Classes and events today', (cls.length + evs.length) ? `<div class="list">${[...cls, ...evs].map(x => `
@@ -32675,6 +33142,26 @@ label {
       return s.id === 'd4' || s.id === 'd5' || nm.includes('mangal aarti') || nm.includes('narasimha aarti') || nm.includes('narasigha');
     }
 
+    function isTwoDevoteeService(deptKey, s) {
+      if (!s) return false;
+      const sId = typeof s === 'string' ? s : s.id;
+      const nm = (typeof s === 'string' ? '' : (s.name || '')).toLowerCase();
+      return sId === 'd1' || sId === 'c6' || nm.includes('temple hall cleaning') || nm.includes('washroom') || nm.includes('bathroom') || nm.includes('sanitation');
+    }
+
+    function splitTwoDevotees(str) {
+      const parts = String(str || '').split(/\s*[&,]\s*/).map(x => x.trim()).filter(Boolean);
+      return [parts[0] || '', parts.slice(1).join(' & ') || ''];
+    }
+
+    function formatTwoDevOutcomesText(outcomes) {
+      return outcomes.map(o => {
+        if (o.status === 'done') return `${o.orig} ✅`;
+        if (o.sub && o.sub.trim()) return `${o.orig} ❌ ${o.sub.trim()} ✅`;
+        return `${o.orig} ❌`;
+      }).join(' & ');
+    }
+
     const DEFAULT_DEITY_SERVICES = [
       { id: 'd1', name: 'Temple Hall Cleaning', time: '04:30 AM', sort: 1 },
       { id: 'd2', name: 'Deity Wake-up', time: '05:15 AM', sort: 2 },
@@ -32772,7 +33259,7 @@ label {
             slots: data.slots || {},
             dressingSchedule: data.dressingSchedule || []
           })
-        }).then(res=>{if(!res.ok)throw Error('Roster not saved');}).catch(()=>toast('Roster change not confirmed by the server.')).finally(()=>{rosterWrites--;});
+        }).then(res=>{if(!res.ok)throw Error('Roster not saved'); if(typeof loadNotificationsFromBackend==='function') void loadNotificationsFromBackend();}).catch(()=>toast('Roster change not confirmed by the server.')).finally(()=>{rosterWrites--;});
       }
     }
 
@@ -34876,6 +35363,18 @@ label {
           drawPillWrapped((hasDev ? tDevs : 'Unassigned') + ' · ' + (isDone ? 'Done' : isMissed ? 'Missed' : 'Pending'), tPillX, tPillY, tPillW, tPillH, 18);
         } else if (isSub) {
           drawPillWrapped(hasDev ? tDevs.replace(/❌/g, '&') : 'Unassigned', tPillX, tPillY, tPillW, tPillH, 22);
+        } else if (Array.isArray(todaySlot.devOutcomes) && todaySlot.devOutcomes.length) {
+          ctx.font = 'bold 18.5px "Inter", "Segoe UI Emoji", sans-serif';
+          const outList = todaySlot.devOutcomes.slice(0, 2);
+          outList.forEach((o, idx) => {
+            const yOff = outList.length === 1 ? 0 : (idx === 0 ? -14 : 15);
+            const isOk = o.status === 'done' || (o.sub && o.sub.trim());
+            ctx.fillStyle = isOk ? '#059669' : '#DC2626';
+            const lineTxt = o.status === 'done'
+              ? `${o.orig} ✅`
+              : (o.sub && o.sub.trim() ? `${o.orig} ❌ ${o.sub.trim()} ✅` : `${o.orig} ❌`);
+            ctx.fillText(lineTxt, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + yOff, tPillW - 18);
+          });
         } else if (tDevs.includes('❌')) {
           const parts = tDevs.split('❌');
           const orig = parts[0].trim() + ' ❌';
@@ -35771,10 +36270,33 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const rawDevs = (slot.devotees || '').trim();
           if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
           const hasCross = rawDevs.includes('❌');
-          const isMarked = slot.status === 'done' || slot.status === 'missed' || hasCross;
+          const hasOutcomes = Array.isArray(slot.devOutcomes) && slot.devOutcomes.length > 0;
+          const isMarked = slot.status === 'done' || slot.status === 'missed' || slot.status === 'partial' || hasCross || hasOutcomes;
           if (!isMarked) return; // Pending slots are never included in stats/reports/PDFs
 
-          if (rawDevs.includes('❌')) {
+          if (hasOutcomes) {
+            slot.devOutcomes.forEach(o => {
+              const orig = (o.orig || '').trim();
+              const sub = (o.sub || '').trim();
+              const origEntry = ensureDev(orig);
+              if (origEntry) {
+                origEntry.assigned++;
+                if (o.status === 'done') {
+                  origEntry.completed++;
+                  origEntry.servicesList.push({ date: dateStr, service: service.name, result: 'done' });
+                } else {
+                  origEntry.missed++;
+                  origEntry.servicesList.push({ date: dateStr, service: service.name, result: 'missed' });
+                }
+              }
+              const subEntry = ensureDev(sub);
+              if (subEntry) {
+                subEntry.completed++;
+                subEntry.substitutions++;
+                subEntry.servicesList.push({ date: dateStr, service: service.name, result: 'substituted' });
+              }
+            });
+          } else if (rawDevs.includes('❌')) {
             const parts = rawDevs.split('❌');
             const orig = parts[0].trim();
             const sub = (parts[1] || '').trim();
@@ -35954,7 +36476,9 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       let origDev = slot.devotees || '';
       let existingSub = '';
-      if (origDev.includes('❌')) {
+      if (Array.isArray(slot.devOutcomes) && slot.devOutcomes.length) {
+        origDev = slot.devOutcomes.map(o => o.orig).filter(Boolean).join(' & ');
+      } else if (origDev.includes('❌')) {
         const parts = origDev.split('❌');
         origDev = parts[0].trim();
         existingSub = (parts[1] || '').trim();
@@ -35967,15 +36491,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         source: currentView,
         devotees: origDev,
         substituteDev: existingSub,
+        devOutcomes: Array.isArray(slot.devOutcomes) ? slot.devOutcomes.map(o => ({ ...o })) : null,
         time: service.time || '04:30 AM',
         status: slot.status || (isToday && !isWeeklyChart ? (existingSub ? 'missed' : 'done') : 'pending')
       };
 
-      const isTwoDevService = service.weeklyOnly || sId === 'd1' || (service.name || '').toLowerCase().includes('temple hall cleaning');
-      const splitTwo = str => {
-        const parts = (str || '').split(/\s*[&,]\s*/).map(x => x.trim()).filter(Boolean);
-        return [parts[0] || '', parts.slice(1).join(' & ') || ''];
-      };
+      const isTwoDevService = service.weeklyOnly || isTwoDevoteeService(deptKey, service);
+      const splitTwo = splitTwoDevotees;
 
       // TODAY'S CHART:
       // For Mangal Aarti singing & Narasimha Aarti singing: direct name type box (no Done/Cross)
@@ -36005,7 +36527,97 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         return;
       }
 
-      // TODAY'S CHART: 2 quick options (Done, Cross -> 1 or 2 text boxes)
+      // TODAY'S CHART: Separate options for 2-devotee services (Temple Hall Cleaning & Washrooms/Bathroom Cleaning)
+      if (isToday && !isWeeklyChart && isTwoDevService) {
+        const [orig1, orig2] = splitTwo(origDev);
+        const [legacySub1, legacySub2] = splitTwo(existingSub);
+        const existingOutcomes = Array.isArray(slot.devOutcomes) && slot.devOutcomes.length ? slot.devOutcomes : null;
+        const slotIsMissed = slot.status === 'missed';
+
+        const d1State = existingOutcomes?.[0] || {
+          orig: orig1,
+          status: (slotIsMissed || legacySub1) ? 'missed' : 'done',
+          sub: legacySub1 || ''
+        };
+        const d2State = existingOutcomes?.[1] || {
+          orig: orig2,
+          status: (slotIsMissed || legacySub2) ? 'missed' : 'done',
+          sub: legacySub2 || ''
+        };
+
+        window.setTwoDevOutcome = function (idx, st) {
+          const inp = document.getElementById('two-dev-status-' + idx);
+          if (inp) inp.value = st;
+          const bDone = document.getElementById('two-dev-btn-done-' + idx);
+          const bMiss = document.getElementById('two-dev-btn-miss-' + idx);
+          const wrap = document.getElementById('two-dev-sub-wrap-' + idx);
+          if (bDone) {
+            bDone.style.background = st === 'done' ? 'rgba(16,185,129,0.18)' : 'var(--surface)';
+            bDone.style.borderColor = st === 'done' ? '#10B981' : 'var(--line)';
+            bDone.style.color = st === 'done' ? '#059669' : 'var(--ink-2)';
+          }
+          if (bMiss) {
+            bMiss.style.background = st === 'missed' ? 'rgba(239,68,68,0.16)' : 'var(--surface)';
+            bMiss.style.borderColor = st === 'missed' ? '#EF4444' : 'var(--line)';
+            bMiss.style.color = st === 'missed' ? '#DC2626' : 'var(--ink-2)';
+          }
+          if (wrap) {
+            wrap.style.display = st === 'missed' ? 'flex' : 'none';
+            if (st === 'missed') {
+              const subEl = document.getElementById('today-two-sub-' + idx);
+              if (subEl) subEl.focus();
+            }
+          }
+        };
+
+        const renderDevRow = (idx, labelName, state) => {
+          const isDone = state.status !== 'missed';
+          return `
+            <div style="border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-2);display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-weight:700;font-size:13.5px;color:var(--ink)">${idx}. ${esc(labelName || 'Unassigned')}</span>
+                <input type="hidden" id="two-dev-status-${idx}" value="${isDone ? 'done' : 'missed'}">
+                <input type="hidden" id="two-dev-orig-${idx}" value="${esc(labelName)}">
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+                <button type="button" id="two-dev-btn-done-${idx}" class="btn" onclick="window.setTwoDevOutcome(${idx},'done')" style="justify-content:center;padding:8px 6px;font-size:12.5px;font-weight:700;background:${isDone ? 'rgba(16,185,129,0.18)' : 'var(--surface)'};border-color:${isDone ? '#10B981' : 'var(--line)'};color:${isDone ? '#059669' : 'var(--ink-2)'}">✅ Done</button>
+                <button type="button" id="two-dev-btn-miss-${idx}" class="btn" onclick="window.setTwoDevOutcome(${idx},'missed')" style="justify-content:center;padding:8px 6px;font-size:12.5px;font-weight:700;background:${!isDone ? 'rgba(239,68,68,0.16)' : 'var(--surface)'};border-color:${!isDone ? '#EF4444' : 'var(--line)'};color:${!isDone ? '#DC2626' : 'var(--ink-2)'}">❌ Not Done</button>
+              </div>
+              <div id="two-dev-sub-wrap-${idx}" style="display:${!isDone ? 'flex' : 'none'};flex-direction:column;gap:6px;padding-top:2px">
+                <div style="display:flex;gap:6px;align-items:center">
+                  <input type="text" id="today-two-sub-${idx}" value="${esc(state.sub || '')}" placeholder="Who did it instead? (leave blank if missed)" oninput="window.filterQuickDevSuggest(this.value,'today-two-suggest-${idx}','today-two-sub-${idx}')" style="flex:1;box-sizing:border-box;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;background:var(--surface)">
+                  <button type="button" class="btn sm" onclick="const i=document.getElementById('today-two-sub-${idx}');if(i){i.value='';i.focus();}const s=document.getElementById('today-two-suggest-${idx}');if(s)s.innerHTML='';">Clear</button>
+                </div>
+                <div id="today-two-suggest-${idx}" style="max-height:95px;overflow-y:auto;display:flex;flex-direction:column;gap:4px"></div>
+              </div>
+            </div>`;
+        };
+
+        const modalHtml = `
+      <div class="modal" data-stop="1" style="max-width:440px;width:94%">
+        <div class="modal-h">
+          <div>
+            <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Mark each devotee separately</div>
+          </div>
+          <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
+        </div>
+        <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+          ${renderDevRow(1, orig1, d1State)}
+          ${(orig2 || d2State.sub || !orig1) ? renderDevRow(2, orig2, d2State) : ''}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px">
+            <button type="button" class="btn" data-act="today-slot-tick" style="justify-content:center;font-weight:700;background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.35);color:#059669">✅ Both Done</button>
+            <button type="button" class="btn pri" data-act="today-two-dev-save" style="justify-content:center;font-weight:700">Save</button>
+          </div>
+        </div>
+      </div>`;
+        APP.modal = 'custom';
+        APP.customModalHtml = modalHtml;
+        render();
+        return;
+      }
+
+      // TODAY'S CHART: 2 quick options (Done, Cross -> 1 text box)
       if (isToday && !isWeeklyChart) {
         const showWhoBox = !!(existingSub || APP.editingSlot.status === 'missed');
         const [sub1, sub2] = splitTwo(existingSub);
@@ -37266,7 +37878,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         const tSlot = getRosterSlot(roster, todayStr, s.id);
         const tmSlot = getRosterSlot(roster, tomorrowStr, s.id);
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
-        const tDone = tSlot.status === 'done' || (tSlot.devotees && tSlot.devotees.includes('❌'));
+        const tDone = tSlot.status === 'done' || (!tSlot.devOutcomes && tSlot.devotees && tSlot.devotees.includes('❌'));
+        const tPartial = tSlot.status === 'partial';
         const tMissed = tSlot.status === 'missed';
         const extra = isDatedExtra(s.id);
         const tHasDev = tSlot.devotees && tSlot.devotees.trim() && tSlot.devotees !== '—' && tSlot.devotees !== 'Unassigned';
@@ -37289,8 +37902,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
                       ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
                     ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
-                      ${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}
-                    </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:2px 7px;font-size:11px">${tDone ? '✅ Done' : (tMissed ? '❌ Missed' : '⏳ Pending')}</span>`)}
+                      ${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}
+                    </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:2px 7px;font-size:11px">${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}</span>`)}
                   </div>
                 </td>
 
@@ -37315,12 +37928,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         const tSlot = getRosterSlot(roster, todayStr, s.id);
         const tmSlot = getRosterSlot(roster, tomorrowStr, s.id);
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
-        const tDone = tSlot.status === 'done' || (tSlot.devotees && tSlot.devotees.includes('❌'));
+        const tDone = tSlot.status === 'done' || (!tSlot.devOutcomes && tSlot.devotees && tSlot.devotees.includes('❌'));
+        const tPartial = tSlot.status === 'partial';
         const tMissed = tSlot.status === 'missed';
         const extra = isDatedExtra(s.id);
         const tHasDev = tSlot.devotees && tSlot.devotees.trim() && tSlot.devotees !== '—' && tSlot.devotees !== 'Unassigned';
         const tmHasDev = tmSlot.devotees && tmSlot.devotees.trim() && tmSlot.devotees !== '—' && tmSlot.devotees !== 'Unassigned';
-        const borderAccent = tDone ? '#10B981' : (tMissed ? '#EF4444' : 'var(--saffron)');
+        const borderAccent = tDone ? '#10B981' : (tMissed ? '#EF4444' : (tPartial ? '#F59E0B' : 'var(--saffron)'));
 
         return `<div class="tt-mob-card" style="border-left:3px solid ${borderAccent}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px">
@@ -37336,8 +37950,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--saffron);text-transform:uppercase;letter-spacing:0.3px">Today</span>
                   ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
-                    ${tDone ? '✅' : (tMissed ? '❌' : '⏳')}
-                  </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px">${tDone ? '✅' : (tMissed ? '❌' : '⏳')}</span>`)}
+                    ${tDone ? '✅' : (tPartial ? '⚠️' : (tMissed ? '❌' : '⏳'))}
+                  </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px">${tDone ? '✅' : (tPartial ? '⚠️' : (tMissed ? '❌' : '⏳'))}</span>`)}
                 </div>
                 <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee"` : ''}>
                   ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
@@ -37460,20 +38074,23 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             const rawDev = (sl.devotees || '').trim();
             const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
             const devText = isUnassigned ? 'Unassigned' : rawDev;
-            const isDone = !isFuture && (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌')));
+            const isDone = !isFuture && (sl.status === 'done' || (!sl.devOutcomes && sl.devotees && sl.devotees.includes('❌')));
+            const isPartial = !isFuture && sl.status === 'partial';
             const isMissed = !isFuture && !isUnassigned && sl.status === 'missed';
-            const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
+            const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isPartial ? 'partial' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending'))));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
             const isSubService = isDeity && (s.isSub || isDeitySingingService('deity', s));
             const statusBadge = (isFuture || isSubService)
               ? ''
               : (isDone
                 ? '<span style="font-size:15px" title="Done">✅</span>'
-                : (isMissed
-                  ? '<span style="font-size:15px" title="Missed">❌</span>'
-                  : (isUnassigned
-                    ? '<span style="font-size:13px;color:var(--ink-3)">○</span>'
-                    : '<span style="font-size:15px" title="Pending">⏳</span>')));
+                : (isPartial
+                  ? '<span style="font-size:15px" title="Partial">⚠️</span>'
+                  : (isMissed
+                    ? '<span style="font-size:15px" title="Missed">❌</span>'
+                    : (isUnassigned
+                      ? '<span style="font-size:13px;color:var(--ink-3)">○</span>'
+                      : '<span style="font-size:15px" title="Pending">⏳</span>'))));
             const rowBg = isSubService ? 'transparent' : (isDone ? 'rgba(5,150,105,0.04)' : (isMissed ? 'rgba(220,38,38,0.04)' : 'transparent'));
             return `<tr data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="background:${rowBg};${isHidden ? 'display:none;' : ''}">
                 <td class="col-sd-service" data-l="Service">
@@ -37505,15 +38122,16 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             const rawDev = (sl.devotees || '').trim();
             const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
             const devText = isUnassigned ? 'Unassigned' : rawDev;
-            const isDone = !isFuture && (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌')));
+            const isDone = !isFuture && (sl.status === 'done' || (!sl.devOutcomes && sl.devotees && sl.devotees.includes('❌')));
+            const isPartial = !isFuture && sl.status === 'partial';
             const isMissed = !isFuture && !isUnassigned && sl.status === 'missed';
-            const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending')));
+            const statusLabel = isFuture ? (isUnassigned ? 'unassigned' : 'assigned') : (isDone ? 'done' : (isPartial ? 'partial' : (isMissed ? 'missed' : (isUnassigned ? 'unassigned' : 'pending'))));
             const isHidden = (activeFilter !== 'all' && statusLabel !== activeFilter);
             const isSubService = isDeity && (s.isSub || isDeitySingingService('deity', s));
             const leftBorderColor = isSubService ? '#CBD5E1' : (isFuture ? (isUnassigned ? '#94A3B8' : '#10B981') : (isDone ? '#10B981' : (isMissed ? '#EF4444' : (isUnassigned ? '#94A3B8' : '#F59E0B'))));
             const mobBadge = (isFuture || isSubService)
               ? ''
-              : (isDone ? '✅' : (isMissed ? '❌' : (isUnassigned ? '' : '⏳')));
+              : (isDone ? '✅' : (isPartial ? '⚠️' : (isMissed ? '❌' : (isUnassigned ? '' : '⏳'))));
             return `<div class="sd-compact-row" ${canEditDay && !isDatedExtra(s.id) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditDay ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
             <span class="sd-cr-time">${(s.time || '—').replace(/\s*(AM|PM)/i, '$1').replace(':00', '')}</span>
             <span class="sd-cr-info">
@@ -45783,7 +46401,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         return tab === 'All' || c === tab || (tab === 'Management' && c === 'Tasks');
       });
       return head('🔔 Notifications', 'Notifications', 'Assignments, reminders, approvals and messages — synced with MongoDB',
-        `<div style="display:flex;gap:8px">
+        `<div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${('Notification' in window && Notification.permission === 'default') ? `<button class="btn sm pri" data-act="enable-device-notifs">📲 Enable Android Alerts</button>` : ''}
       <button class="btn sm" data-act="refresh-notifs">${ic('repeat')}Sync</button>
       <button class="btn sm" data-act="clear-read-notifs" title="Clear read notifications">Clear read</button>
       <button class="btn pri sm" data-act="mark-all-read">${ic('check')}Mark all read</button>
@@ -45806,7 +46425,11 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     ${section('⚙️ Preferences', `<div class="list">${Object.entries(DB.notifPrefs || {}).map(([k, v]) => `<label class="li" style="cursor:pointer">
       <span class="grow"><span class="t">${esc(k)}</span><span class="d">Push and in-app</span></span>
       <input type="checkbox" ${v ? 'checked' : ''} data-act="notif-pref" data-k="${esc(k)}" style="width:18px;height:18px;accent-color:var(--accent)"></label>`).join('')}
-      <div class="li"><span class="tiny">Preferences apply to this device and to push notifications when the app is installed to the home screen.</span></div></div>`)}</div>`;
+      <div class="li">
+        <span class="grow"><span class="t">Android / Device Notifications</span><span class="d">${!('Notification' in window) ? 'Not supported in this browser' : Notification.permission === 'granted' ? 'Active on this device' : Notification.permission === 'denied' ? 'Blocked in browser settings' : 'Tap Enable to receive alerts on Android & desktop'}</span></span>
+        ${('Notification' in window && Notification.permission !== 'granted') ? `<button class="btn sm pri" data-act="enable-device-notifs">${Notification.permission === 'denied' ? 'Retry' : 'Enable'}</button>` : `<span class="badge b-sage">✓ On</span>`}
+      </div>
+      <div class="li"><span class="tiny">Preferences apply to this device and to Android/browser notifications when enabled.</span></div></div>`)}</div>`;
     }
 
     /* =========================================================================
@@ -47666,37 +48289,192 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       </div></div>`;
     }
 
-    async function loadNotificationsFromBackend(force = false) {
+    function getMyDevoteeQueryParam() {
+      const ids = new Set();
+      if (APP.user?.devotee) ids.add(String(APP.user.devotee));
+      const devObj = (typeof dv === 'function' && APP.user?.devotee) ? dv(APP.user.devotee) : null;
+      if (devObj) {
+        if (devObj.id) ids.add(String(devObj.id));
+        if (devObj.customId) ids.add(String(devObj.customId));
+        if (devObj._id) ids.add(String(devObj._id));
+      }
+      return [...ids].filter(Boolean).join(',');
+    }
+
+    function getShownDeviceNotifsSet() {
       try {
-        const res = await fetch('/api/notifications');
+        const arr = JSON.parse(localStorage.getItem('bace_shown_device_notifs') || '[]');
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveShownDeviceNotifsSet(setObj) {
+      try {
+        const arr = [...setObj].slice(-250);
+        localStorage.setItem('bace_shown_device_notifs', JSON.stringify(arr));
+      } catch {}
+    }
+
+    function getDismissedLocalNotifsSet() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('bace_dismissed_local_notifs') || '[]');
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    async function showSystemNotification(title, options) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = window._baceSwReg || await navigator.serviceWorker.ready;
+          if (reg && typeof reg.showNotification === 'function') {
+            await reg.showNotification(title, options);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('SW showNotification fallback:', err.message);
+      }
+      try {
+        new Notification(title, options);
+      } catch (e) {
+        // Android Chrome blocks direct new Notification() without SW
+      }
+    }
+
+    async function dispatchDeviceNotifications(notifs) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (!Array.isArray(notifs) || !notifs.length) return;
+      const shown = getShownDeviceNotifsSet();
+      const prefs = DB.notifPrefs || {};
+      const unread = notifs.filter(n => {
+        if (!n || n.read || !n.id || shown.has(n.id)) return false;
+        const cat = n.category || n.cat || 'General';
+        if (cat === 'Management' && prefs['Seva & assignments'] === false) return false;
+        if (cat === 'Preaching' && prefs['Follow-ups'] === false && (n.title || '').includes('Follow-up')) return false;
+        return true;
+      });
+      if (!unread.length) return;
+      for (const n of unread.slice(0, 5)) {
+        shown.add(n.id);
+        await showSystemNotification(n.title || 'BACE Notification', {
+          body: n.body || '',
+          icon: '/icon-192.png',
+          badge: '/icon-192.png',
+          tag: n.id,
+          vibrate: [180, 90, 180],
+          data: { link: n.link || '#/notifications', id: n.id }
+        });
+      }
+      saveShownDeviceNotifsSet(shown);
+    }
+
+    async function enableDeviceNotifications() {
+      if (!('Notification' in window)) {
+        toast('This browser does not support system notifications', '⚠️');
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          if ('serviceWorker' in navigator && !window._baceSwReg) {
+            window._baceSwReg = await navigator.serviceWorker.register('/sw.js');
+          }
+          toast('Android & device notifications enabled!', '🔔');
+          await showSystemNotification('ISKCON BACE Notifications Active', {
+            body: 'You will now receive alerts for your Today & Tomorrow services.',
+            icon: '/icon-192.png',
+            badge: '/icon-192.png',
+            tag: 'bace_notif_enabled',
+            data: { link: '#/notifications' }
+          });
+          await dispatchDeviceNotifications(DB.notifications || []);
+        } else if (perm === 'denied') {
+          toast('Notifications blocked. Please allow them in browser site settings.', '⚠️');
+        }
+        render();
+      } catch (err) {
+        toast('Could not enable notifications: ' + err.message, '⚠️');
+      }
+    }
+
+    function buildLocalDevoteeServiceNotifications() {
+      const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
+      if (!myDev || typeof getDevoteeServicesForDate !== 'function') return [];
+      const todayStr = iso(TODAY);
+      const tomDate = new Date(TODAY.getTime() + 86400000);
+      const tomorrowStr = iso(tomDate);
+      const dismissed = getDismissedLocalNotifsSet();
+      const primaryDevId = String(myDev.customId || myDev.id || APP.user.devotee);
+      const out = [];
+      [
+        { dateStr: todayStr, isToday: true, prefix: "Today's", whenText: `today (${fmtD(todayStr)})` },
+        { dateStr: tomorrowStr, isToday: false, prefix: "Tomorrow's", whenText: `tomorrow (${fmtD(tomorrowStr)})` }
+      ].forEach(dInfo => {
+        const svcs = getDevoteeServicesForDate(myDev, dInfo.dateStr);
+        svcs.forEach(s => {
+          const safeSource = String(`${s.type}_${s.id}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+          const safeDev = primaryDevId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+          const customId = `svc_${safeDev}_${dInfo.dateStr}_${safeSource}`;
+          if (dismissed.has(customId)) return;
+          const timeStr = s.time ? ` (${s.time})` : '';
+          out.push({
+            id: customId,
+            customId,
+            devoteeId: primaryDevId,
+            title: `${s.em} ${dInfo.prefix} ${s.badge}: ${s.name}${timeStr}`,
+            body: `You are scheduled for ${s.name} (${s.badge}) ${dInfo.whenText}${s.time ? ' at ' + s.time : ''}${s.location ? ' · ' + s.location : ''}.`,
+            em: s.em || '🔔',
+            category: (s.type === 'class' || s.type === 'event' || s.type === 'batch') ? 'Preaching' : s.type === 'outing' ? 'Community' : s.type === 'camp' ? 'Care' : 'Management',
+            cat: (s.type === 'class' || s.type === 'event' || s.type === 'batch') ? 'Preaching' : s.type === 'outing' ? 'Community' : s.type === 'camp' ? 'Care' : 'Management',
+            link: s.link || '#/today',
+            read: false,
+            date: new Date().toISOString()
+          });
+        });
+      });
+      return out;
+    }
+
+    async function loadNotificationsFromBackend(force = false) {
+      const devParam = getMyDevoteeQueryParam();
+      const url = devParam ? ('/api/notifications?devoteeId=' + encodeURIComponent(devParam)) : '/api/notifications';
+      try {
+        const res = await fetch(url);
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.notifications)) {
-            DB.notifications = data.notifications.map(n => ({
+            const serverList = data.notifications.map(n => ({
               ...n,
               id: n.id || n.customId || n._id,
               cat: n.category || n.cat || 'General',
               category: n.category || n.cat || 'General'
             }));
-            // Update header bell unread count indicator
-            const bellBtn = document.querySelector('[data-act="notifications"]');
-            if (bellBtn) {
-              const unread = DB.notifications.filter(x => !x.read).length;
-              const dot = bellBtn.querySelector('.dot');
-              if (unread > 0) {
-                if (dot) dot.textContent = unread;
-                else bellBtn.insertAdjacentHTML('beforeend', `<i class="dot">${unread}</i>`);
-              } else if (dot) {
-                dot.remove();
-              }
-            }
+            const existingIds = new Set(serverList.map(n => n.id));
+            const localExtras = buildLocalDevoteeServiceNotifications().filter(n => !existingIds.has(n.id));
+            DB.notifications = [...localExtras, ...serverList];
+            updateNotificationBadge();
+            void dispatchDeviceNotifications(DB.notifications);
             if (APP.modal === 'notif' || APP.route === '#/notifications' || APP.route === 'notifications') {
               render();
             }
+            return;
           }
         }
       } catch (err) {
         console.warn('Notice: /api/notifications unreachable:', err.message);
+      }
+      // Offline/fallback: still populate local devotee service notifications for today & tomorrow
+      const existingIds = new Set((DB.notifications || []).map(n => n.id));
+      const localExtras = buildLocalDevoteeServiceNotifications().filter(n => !existingIds.has(n.id));
+      if (localExtras.length) {
+        DB.notifications = [...localExtras, ...(DB.notifications || [])];
+        updateNotificationBadge();
+        void dispatchDeviceNotifications(DB.notifications);
       }
     }
 
@@ -47738,7 +48516,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         await fetch('/api/notifications/mark-all-read', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({})
+          body: JSON.stringify({ devoteeId: getMyDevoteeQueryParam() || undefined })
         });
       } catch (err) {
         console.warn('Error marking all read in MongoDB:', err.message);
@@ -47747,6 +48525,11 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
     async function deleteNotification(notifId) {
       if (!notifId) return;
+      try {
+        const dSet = getDismissedLocalNotifsSet();
+        dSet.add(notifId);
+        localStorage.setItem('bace_dismissed_local_notifs', JSON.stringify([...dSet].slice(-250)));
+      } catch {}
       DB.notifications = (DB.notifications || []).filter(x => x.id !== notifId && x.customId !== notifId && x._id !== notifId);
       updateNotificationBadge();
       toast('Notification removed', '🗑');
@@ -47774,7 +48557,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         await fetch('/api/notifications/clear-read', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({})
+          body: JSON.stringify({ devoteeId: getMyDevoteeQueryParam() || undefined })
         });
       } catch (err) {
         console.warn('Error clearing read notifications in MongoDB:', err.message);
@@ -47829,7 +48612,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       <div class="notif-filter-bar">
         <button class="notif-filter-btn ${tab === 'all' ? 'on' : ''}" data-act="notif-tab" data-tab="all">All (${allNotifs.length})</button>
         <button class="notif-filter-btn ${tab === 'unread' ? 'on' : ''}" data-act="notif-tab" data-tab="unread">Unread (${unreadCount})</button>
-        <div style="margin-left:auto;display:flex;align-items:center">
+        <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+          ${('Notification' in window && Notification.permission === 'default') ? `<button class="btn sm pri" data-act="enable-device-notifs" style="font-size:11px;padding:3px 8px">📲 Enable Android Alerts</button>` : ''}
           <button class="btn sm link" data-act="refresh-notifs" title="Sync with MongoDB" style="font-size:11px;padding:3px 6px;color:var(--ink-3)">🔄 Sync</button>
         </div>
       </div>
@@ -50756,6 +51540,14 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
               const target = (fu && fu.kind === 'Care') ? '#/care-followups' : '#/followups';
               go(target, false);
             }
+          } else if (itemType === 'deity-roster' || itemType === 'dressing-roster') {
+            go('#/dept/dp3', false);
+          } else if (itemType === 'cleaning-roster') {
+            go('#/dept/dp8', false);
+          } else if (itemType === 'batch') {
+            go('#/batch/' + itemId, false);
+          } else if (itemType === 'outing' || itemType === 'camp') {
+            go('#/camps', false);
           } else if (itemType === 'announcement') {
             go('#/messages', false);
           }
@@ -50774,15 +51566,12 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           if (!APP.filters) APP.filters = {};
           const d = parseInt(t.dataset.d, 10);
           if (d === 0) {
-            const isAlreadyOnToday = (APP.filters.dashCalOff === 0 || !APP.filters.dashCalOff) &&
-              (!APP.filters.dashCalSelectedDate || APP.filters.dashCalSelectedDate === iso(TODAY));
             APP.filters.dashCalOff = 0;
             APP.filters.dashCalSelectedDate = iso(TODAY);
-            if (isAlreadyOnToday) {
-              toast("Today is " + fmtLong(iso(TODAY)), '\uD83D\uDCC5');
-            }
+            APP._dashCalAnimDir = '';
           } else {
             APP.filters.dashCalOff = (APP.filters.dashCalOff || 0) + d;
+            APP._dashCalAnimDir = d > 0 ? 'next' : 'prev';
           }
           if (!updateDashCalWidget()) render();
           break;
@@ -53261,17 +54050,21 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
           // If it's today's report and currently done (or has replacement), toggling to missed prompts who did it
           if (isToday) {
+            const svc = (roster.services || []).find(x => x.id === sId);
             if (slot.status === 'missed') {
               // Toggle back to done
               slot.status = 'done';
+              delete slot.devOutcomes;
               if (slot.devotees && slot.devotees.includes('❌')) {
                 const parts = slot.devotees.split('❌');
-                slot.devotees = parts[0].trim();
+                slot.devotees = parts[0].replace(/✅/g, '').trim();
               }
               slot.isDailyOverride = false;
               saveStoredRoster(deptK, roster);
               toast('Updated seva status to ✅ Done', '✨');
               render();
+            } else if (isTwoDevoteeService(deptK, svc || sId)) {
+              openEditRosterSlotModal(deptK, dateStr, sId, 'today');
             } else {
               // Selecting missed toggle button -> open option to fill who did that service
               openMissedSubstituteModal(deptK, dateStr, sId);
@@ -53349,12 +54142,52 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
           slot.devotees = devotees || slot.devotees || '';
+          delete slot.devOutcomes;
           slot.status = 'done';
           slot.markedExplicitly = true;
           slot.isDailyOverride = true;
           saveStoredRoster(deptKey, roster);
           APP.modal = '';
           toast('Marked Done', '✅');
+          render();
+          break;
+        }
+        case 'today-two-dev-save': stop(); {
+          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
+          const { deptKey, dateStr, sId } = APP.editingSlot;
+          const outcomes = [];
+          [1, 2].forEach(idx => {
+            const stEl = document.getElementById('two-dev-status-' + idx);
+            if (!stEl) return;
+            const origEl = document.getElementById('two-dev-orig-' + idx);
+            const subEl = document.getElementById('today-two-sub-' + idx);
+            const orig = origEl ? origEl.value.trim() : '';
+            const status = stEl.value === 'missed' ? 'missed' : 'done';
+            const sub = status === 'missed' && subEl ? subEl.value.trim() : '';
+            if (orig || sub) {
+              outcomes.push({ orig: orig || 'Assigned', status, sub });
+            }
+          });
+          initDepartmentRosters();
+          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
+          const slot = getRosterSlot(roster, dateStr, sId);
+          slot.isDailyOverride = true;
+          slot.markedExplicitly = true;
+
+          const allDone = outcomes.length > 0 && outcomes.every(o => o.status === 'done');
+          if (allDone) {
+            slot.devotees = outcomes.map(o => o.orig).filter(Boolean).join(' & ');
+            delete slot.devOutcomes;
+            slot.status = 'done';
+          } else {
+            slot.devOutcomes = outcomes;
+            slot.devotees = formatTwoDevOutcomesText(outcomes);
+            const fulfilledCount = outcomes.filter(o => o.status === 'done' || (o.sub && o.sub.trim())).length;
+            slot.status = fulfilledCount === outcomes.length ? 'done' : (fulfilledCount === 0 ? 'missed' : 'partial');
+          }
+          saveStoredRoster(deptKey, roster);
+          APP.modal = '';
+          toast(slot.status === 'done' ? 'Updated: Done' : (slot.status === 'partial' ? 'Updated: Partial' : 'Marked Missed'), slot.status === 'done' ? '✅' : (slot.status === 'partial' ? '⚠️' : '❌'));
           render();
           break;
         }
@@ -54622,6 +55455,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           break;
         }
         /* ---- notifications ---- */
+        case 'enable-device-notifs': stop(); enableDeviceNotifications(); break;
         case 'mark-read': stop(); markNotificationRead(id || t.dataset.id); break;
         case 'mark-all-read': markAllNotificationsRead(); APP.modal = ''; break;
         case 'delete-notif': stop(); deleteNotification(id || t.dataset.id); break;
