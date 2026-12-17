@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-shared-data-final-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-context-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56343,7 +56343,7 @@ installGlobalInputClearButtons();
         const lostReportAccess=reportAccess&&[...reportAccess].some(id=>!nextReports.has(id));
         reportAccess=nextReports;
         if(accessScope!==nextAccess||lostReportAccess){
-          accessScope=nextAccess;epoch++;
+          accessScope=nextAccess;epoch++;conversation=null;
           closePanel(true);history.replaceChildren();setStatus();
         }
         if (scope !== next || !visible) {
@@ -56359,6 +56359,44 @@ installGlobalInputClearButtons();
           else if (b.hasAttribute('data-ai-report')) b.hidden=!batchesAllowed().length;
           else if (b.dataset.aiNav) b.hidden=!can(b.dataset.aiNav);
         });
+      }
+
+      // Conversation references stay in this page only and never go to Gemini.
+      let conversation=null;
+      const calendarPeriod=/\b(?:day after tomorrow|today|tomorrow|yesterday|this week|next seven days)\b/i;
+      const shortPeriod=/^(?:(?:and|what about|how about|for|on)\s+)*(?:day after tomorrow|today|tomorrow|yesterday|this week|next seven days|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})[?.!]*$/i;
+      function continueBaceQuestion(words,previous){
+        const q=words.toLowerCase().trim();
+        if(!previous)return words;
+        if(shortPeriod.test(q)){
+          const period=q.replace(/^(?:(?:and|what about|how about|for|on)\s+)+/i,'').replace(/[?.!]+$/,'');
+          if(previous.kind==='calendar'&&calendarPeriod.test(period))return 'What is on my calendar '+period+'?';
+          if(previous.kind==='duty'){
+            const base=previous.question.replace(/\b(?:day after tomorrow|today|tomorrow|yesterday|(?:next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{4}-\d{2}-\d{2})\b/gi,'').replace(/[?.!]+$/,'').trim();
+            return base+' '+period+'?';
+          }
+        }
+        if(previous.kind==='records'&&/^(?:(?:and|what about|how about|only|just)\s+)*(?:pending|approved|completed|overdue)(?: ones?)?[?.!]*$/i.test(q)){
+          const status=q.match(/\b(?:pending|approved|completed|overdue)\b/i)[0];
+          return 'Show '+status+' '+(previous.recordKind==='followups'?'follow-ups':'saved reports');
+        }
+        if(previous.kind==='clarify'){
+          if(/^(?:it is|i mean|i meant|about)\s+/i.test(q))return words.replace(/^(?:it is|i mean|i meant|about)\s+/i,'');
+          if(/^(?:calendar|schedule)[?.!]*$/i.test(q)&&calendarPeriod.test(previous.question))return previous.question+' calendar';
+          if(/^(?:deity|deity worship|cleaning)[?.!]*$/i.test(q)&&/\b(?:who|whose|duty|seva|tomorrow|today)\b/i.test(previous.question))return 'Who has '+q.replace(/[?.!]+$/,'')+' duty '+(previous.question.match(calendarPeriod)?.[0]||'today')+'?';
+        }
+        return words;
+      }
+      function askBaceClarification(words, previous){
+        const q=words.toLowerCase();
+        if(previous?.kind==='records')return 'Do you want the count, or should I list the records?';
+        if(previous?.kind==='report')return 'Did you mean the same batch or a different one? Tell me which batch and date range.';
+        if(previous?.kind==='guide'&&/\b(?:it|that|this|there)\b/.test(q))return 'Which step didn’t make sense, or what do you see on your screen?';
+        if(/\b(?:who|whose|duty|seva)\b/.test(q))return 'Which service do you mean, and for what day?';
+        if(/\b(?:notes?|comments?|responses?|follow[ -]?up)\b/.test(q))return 'Are these calling notes for a class? Which batch or session do you mean?';
+        if(/\b(?:when|where|today|tomorrow|schedule)\b/.test(q))return 'Which class, event, or page are you asking about?';
+        if(/\b(?:it|that|this|they|them)\b/.test(q))return 'What are you referring to here? A batch, a person, or something on the page?';
+        return 'I didn’t quite catch what you meant. Can you say it another way or tell me what you’re trying to find?';
       }
 
       function parseCommand(text) {
@@ -56500,16 +56538,16 @@ installGlobalInputClearButtons();
         const fresh=await loadSharedProgrammes(true);
         if(!token||token!==batchToken()||current!==epoch)return;
         if(!fresh)return tell('I could not check the latest calendar. Please try again.');
-        const tomorrow=/\btomorrow\b/.test(question);
-        const week=/\b(?:this week|next seven days)\b/.test(question)&&!tomorrow;
+        const offset=/\bday after tomorrow\b/.test(question)?2:/\btomorrow\b/.test(question)?1:/\byesterday\b/.test(question)?-1:0;
+        const week=/\b(?:this week|next seven days)\b/.test(question)&&!offset;
         const [iy,im,day]=istTodayIso().split('-').map(Number);
-        const from=new Date(iy,im-1,day+(tomorrow?1:0),12);
+        const from=new Date(iy,im-1,day+offset,12);
         if(week&&/\bthis week\b/.test(question))from.setDate(from.getDate()-(from.getDay()+6)%7);
         const to=new Date(from);if(week)to.setDate(to.getDate()+6);
         const a=iso(from),b=iso(to);
         const rows=(DB.activities||[]).filter(e=>e.date>=a&&e.date<=b&&!['Cancelled','Canceled'].includes(e.status)&&
           (!e.dept||can('management'))&&(!e.batch||batch(e.batch)?.access?.view)).sort((x,y)=>(x.date+(x.start||x.time||'')).localeCompare(y.date+(y.start||y.time||'')));
-        const card=showAnswer(tomorrow?'Tomorrow on your calendar':week?'Your calendar this week':'Today on your calendar',week?fmtD(a)+' to '+fmtD(b):fmtD(a));
+        const card=showAnswer(week?'Your calendar for the week':offset===1?'Tomorrow on your calendar':offset===0?'Today on your calendar':'Your calendar for '+fmtD(a),week?fmtD(a)+' to '+fmtD(b):fmtD(a));
         if(!rows.length)card.append(aiElement('p','','No events are visible for this period right now.'));
         else{
           const list=aiElement('ul','bace-ai-guide-list');
@@ -56534,6 +56572,43 @@ installGlobalInputClearButtons();
           if(current===epoch&&localStorage.getItem('bace_token')===token&&APP.user)tell('BACE AI could not answer that right now. Try again shortly.');
         }finally{busy=false;}
       }
+      function sharedRecordQuestion(q){
+        if(!/\b(?:show|list|find|check|how many|what|which|any|summari[sz]e)\b/.test(q))return null;
+        if(/\b(?:follow[ -]?ups?|care tasks?)\b/.test(q)&&!/\b(?:pdf|export|download)\b/.test(q))return 'followups';
+        if(/\b(?:shared|saved|pending|approved|submitted)\s+(?:department |preaching )?reports?\b/.test(q))return 'saved-reports';
+        return null;
+      }
+      async function answerSharedRecords(kind,question){
+        const token=batchToken(),current=epoch;
+        if(!token)return;
+        busy=true;chooser.hidden=true;setStatus('Checking saved records.');
+        try{
+          const follow=kind==='followups';
+          const ok=await (follow?fetchFollowupsFromBackend():loadSharedReports());
+          if(current!==epoch||token!==batchToken())return;
+          if(!ok)return tell('I couldn’t check the latest saved records. Try again in a moment.');
+          const status=/\boverdue\b/.test(question)?'overdue':/\bpending\b/.test(question)?'pending':/\bapproved\b/.test(question)?'approved':/\bcompleted\b/.test(question)?'completed':'';
+          const rows=(follow?DB.followups:DB.reports).filter(x=>{
+            if(!status)return true;
+            if(status==='overdue')return follow&&String(x.status).toLowerCase()==='pending'&&x.due&&x.due<istTodayIso();
+            return String(x.status).toLowerCase()===status;
+          });
+          const topic=follow?'follow-ups':'reports';
+          const label=(status?status+' ':'')+'saved '+topic;
+          if(!rows.length)return tell('I found no '+label+' you can view.');
+          if(/\b(?:how many|count)\b/.test(question))return tell(rows.length+' '+label+'.');
+          const card=showAnswer(String(rows.length)+' '+label,'Records visible to your account');
+          const list=aiElement('ul','bace-ai-guide-list');
+          rows.slice(0,8).forEach(row=>{
+            const parts=follow?[row.subjectName||row.purpose||'Follow-up',row.due&&fmtD(row.due),row.status]:
+              [row.kind||'Report',row.periodKey,row.status];
+            list.append(aiElement('li','',parts.filter(Boolean).join(' · ')));
+          });
+          card.append(list);
+          if(rows.length>8)card.append(aiElement('p','','Showing the first 8.'));
+        }catch{if(current===epoch&&token===batchToken())tell('I couldn’t check the latest saved records. Try again in a moment.');}
+        finally{busy=false;}
+      }
       function handleQuestion(text,fromVoice=false) {
         const words=String(text||'').trim();
         if(!words)return;
@@ -56544,29 +56619,36 @@ installGlobalInputClearButtons();
         else if(/^(how are you( doing)?|how s it going|what s up)$/.test(s))reply='I\u2019m here and ready to help. What are you working on in BACE?';
         else if(/^(thank(s| you)( so much| very much)?|great thanks|that helps)$/.test(s))reply='You\u2019re welcome!';
         if(reply){chooser.hidden=true;tell(reply);return;}
-        const action=parseCommand(words);
-        const q=words.toLowerCase();
+        if(busy)return tell('Give me a moment to finish checking that.');
+        const previous=conversation;
+        const effective=continueBaceQuestion(words,previous);
+        const action=parseCommand(effective);
+        const q=effective.toLowerCase();
         const deptPath=/^#\/dept\/([^/?]+)/.exec(location.hash||'');
         const currentDept=deptPath?(['deity','cleaning'].find(k=>dutyDepartment(k)?.id===deptPath[1])||''):'';
         const duty=dutyQuestion(q,currentDept);
-        if(duty)return void answerDuty(duty);
-        if(/\b(?:notes?|comments?|responses?)\b/.test(q)&&/\b(?:call(?:ing)?|session)\b/.test(q)&&/\b(?:summar\w*|show|read|give|view|what)\b/.test(q))return void runAction('calling-notes');
-        if(/\b(?:today|tomorrow|this week|next seven days)\b/.test(q)&&/\b(?:calendar|schedule|scheduled|upcoming|events?|meetings?|classes?|happening|programmes?|programs?)\b/.test(q))return showCalendarAgenda(q);
-        const details=websiteQuestion(words,action);
-        if(details)return void answerWebsiteQuestion(details);
+        if(duty){conversation={kind:'duty',question:effective};return void answerDuty(duty);}
+        if(/\b(?:notes?|comments?|responses?)\b/.test(q)&&/\b(?:call(?:ing)?|session)\b/.test(q)&&/\b(?:summar\w*|show|read|give|view|what)\b/.test(q)){conversation={kind:'report'};return void runAction('calling-notes');}
+        if(calendarPeriod.test(q)&&/\b(?:calendar|schedule|scheduled|upcoming|events?|meetings?|classes?|happening|programmes?|programs?)\b/.test(q)){conversation={kind:'calendar'};return void showCalendarAgenda(q);}
+        const recordKind=sharedRecordQuestion(q);
+        if(recordKind){conversation={kind:'records',recordKind};return void answerSharedRecords(recordKind,q);}
+        const details=websiteQuestion(effective,action);
+        if(details){conversation={kind:'guide',topic:details.topic};return void answerWebsiteQuestion(details);}
+        if(previous?.kind==='guide'&&/^(?:and )?(?:on|for) (?:my |a |the )?(?:phone|mobile|android)[?.!]*$/i.test(q))return void answerWebsiteQuestion({topic:previous.topic,intent:'find',mobile:true});
         if(action){
           if(busy)return tell('One moment. I’m still working on the previous request.');
           return void runAction(action);
         }
         chooser.hidden=true;
-        tell('I can help you find your way around BACE, check devotee stats, or pull up a report. What would you like to do?');
+        conversation={kind:'clarify',question:effective};
+        tell(askBaceClarification(effective,previous));
       }
       async function runAction(action,chosen=null) {
         if (busy || panel.hidden || !APP.user) return;
         const token = localStorage.getItem('bace_token'), current = epoch;
         if (!token) return;
         if (!action) return tell('Try "devotee stats", "batch summary", or "student PDF".');
-        if(!chosen&&(action==='report-picker'||reportTypes.has(action)))return chooseReport(action);
+        if(!chosen&&(action==='report-picker'||reportTypes.has(action))){conversation={kind:'report'};return chooseReport(action);}
         const link=navigation.get(action);
         if(link){
           if(link.permission&&!can(link.permission))return tell('You don’t have access to this section.');

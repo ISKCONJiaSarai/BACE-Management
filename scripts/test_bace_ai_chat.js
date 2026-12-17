@@ -1,0 +1,69 @@
+
+const fs=require('fs'),path=require('path'),http=require('http'),os=require('os'),cp=require('child_process');
+const {test}=require('node:test'),a=require('node:assert/strict');
+const root=path.resolve('.');
+const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
+const sessions=[{sessionId:'ms_demo',revision:1,date:day,marks:[{devotee:'person1',status:'Present'}]}];
+const b=(id,name,level,allowed,status='Active')=>({_id:'mongo_'+id,customId:id,name,level,status,...(allowed?{memberCount:1}:{}),day:'Thursday',access:{view:allowed,edit:allowed,report:allowed,configure:allowed,manage:allowed},revision:0});
+const members=[{id:'person1',name:'Example Student',membershipPeriods:[{from:day.slice(0,7)+'-01'}]},{id:'person2',name:'Untouched Student',membershipPeriods:[{from:day.slice(0,7)+'-01'}]}];
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,'http://localhost');
+ if(url.pathname.startsWith('/api/')){
+   res.setHeader('Content-Type','application/json');
+   const role=req.headers.authorization?.split(' ').at(-1), boss=role==='admin';
+   const paths={
+    '/api/devotees':{data:[]}, '/api/followups':{data:boss?[{id:'f1',subjectName:'Fixture follow-up',due:day,status:'Pending'}]:[]},
+    '/api/auth/me':{user:{id:role,email:role+'@example.invalid',name:'Preview',role:boss?'admin':'devotee',approvalStatus:'approved',profileCompleted:true}},
+    '/api/batches':{batches:[b('b1','Gita for Life',1,boss),b('b5','Arjun Sabha',2,boss),b('b7','Narad Sabha',3,false),b('b8','Gaurvani Sabha',4,false),...(boss?[b('b2','Sreshtha',1,true,'Inactive')]:[])],inactiveLevels:[1]},
+    '/api/programmes':{entries:boss?[{id:'ms_demo',revision:1,assignments:[],record:{kind:'activity',id:'ms_demo',batch:'b1',date:day,name:'Gita session',type:'Class',status:'Completed'}},{id:'ms_saved_existing',revision:1,assignments:[],record:{kind:'activity',id:'ms_saved_existing',batch:'mongo_b1',date:day.slice(0,7)+'-01',name:'Existing scheduled class',type:'Class',status:'Scheduled'}}]:[]},
+    '/api/attendance/preaching/b1':{members,sessions},'/api/attendance/preaching/b5':{members:[],sessions:[]}
+   };
+   return res.end(JSON.stringify({success:true,...paths[url.pathname]}));
+ }
+ if(url.pathname==='/test'){res.setHeader('content-type','text/html');return res.end('<iframe id="v" src="/"></iframe><pre id="result"></pre><script>'+run.toString()+';run();</script>');}
+ const f=url.pathname==='/'?'index.html':url.pathname.slice(1); const file=path.join(root,'public',f);
+ if(!file.startsWith(path.join(root,'public')+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
+ res.setHeader('Content-Type',f.endsWith('.css')?'text/css':f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/octet-stream');
+ let data=fs.readFileSync(file);
+ if(f==='index.html'){
+  const init='<script>window.AbortSignal.timeout=()=>new AbortController().signal;document.startViewTransition=undefined;localStorage.setItem("bace_token",new URLSearchParams(location.search).get("staff")||"guest");localStorage.setItem("bace_user",JSON.stringify({id:"test",email:"test@example.invalid",name:"Preview",role:"devotee",approvalStatus:"approved",profileCompleted:true}));</script>';
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-src 'self' blob:");
+  data=data.toString().replace(/\r\n/g,'\n').replace('</head>',init+'</head>').replace("&& location.port !== '5000'","&& false").replace("}catch{\n          if(token!==batchToken())return;\n          DB.batches=[];","}catch(err){window.localBatchError=String(err)+' '+err.stack;\n          if(token!==batchToken())return;\n          DB.batches=[];");
+ }
+ res.end(data);
+});
+async function run(){
+ const iframe=document.querySelector('#v'),out=document.querySelector('#result');
+ const body=()=>iframe.contentDocument.body;
+ async function wait(f){for(let i=0;i<60;i++){try{if(f())return;}catch{}await new Promise(r=>setTimeout(r,110));}throw Error('Missing '+String(f));}
+ const log=()=>body().querySelector('[data-ai-history]').innerText;
+ function ask(text){const form=body().querySelector('.bace-ai-form');form.querySelector('textarea').value=text;form.requestSubmit();}
+ async function open(role,width){iframe.style.cssText='width:'+width+'px;height:740px';const next=iframe.src.includes('version=1')?'2':'1';iframe.src='/?staff='+role+'&version='+next+'#/calendar';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='grid'&&!body().querySelector('#appSplashScreen'));body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);}
+ try{
+   await open('admin',375);
+   ask('What is on my calendar today?');await wait(()=>log().includes('Today on your calendar'));
+   body().querySelector('[data-ai-close]').click();await wait(()=>body().querySelector('.bace-ai-fab').getAttribute('aria-expanded')==='false');
+   body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);
+   ask('And tomorrow?');await wait(()=>log().includes('Tomorrow on your calendar'));
+   ask('Show follow-ups');await wait(()=>log().includes('Fixture follow-up'));
+   ask('Only pending ones');await wait(()=>log().includes('1 pending saved follow-ups'));
+   await open('guest',1100);
+   if(log().trim())throw Error('Chat remained after reload/account change');
+   ask('Show follow-ups');await wait(()=>log().includes('I found no saved follow-ups'));
+   if(log().includes('Fixture follow-up'))throw Error('Restricted row leaked');
+   ask('What about the thing?');await wait(()=>log().includes('Do you want the count'));
+   const rect=body().querySelector('#bace-ai-panel').getBoundingClientRect();
+   if(rect.left<0||rect.right>body().clientWidth+2)throw Error('Panel overflows desktop');
+   out.textContent='BACE_PREACH_UI_PASS';
+ }catch(e){out.textContent='BACE_PREACH_UI_FAIL '+String(e)+' '+body().innerText.slice(-460);}
+}
+test('BACE AI at phone/desktop widths: context and role-scoped data',async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'bace-ui-'));
+ const exe=process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+ try{
+  const html=await new Promise((resolve,reject)=>cp.execFile(exe,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions','--user-data-dir='+tmp,'--virtual-time-budget=25000','--dump-dom','http://127.0.0.1:'+server.address().port+'/test'],{windowsHide:true,timeout:44000},(e,stdout)=>e?reject(e):resolve(stdout)));
+  const result=html.match(/<pre id="result">([\s\S]*?)<\/pre>/)?.[1]||'No result';
+  a.match(result,/^BACE_PREACH_UI_PASS$/,result);
+ }finally{server.close();}
+});
