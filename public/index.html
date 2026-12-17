@@ -56360,6 +56360,91 @@ installGlobalInputClearButtons();
         const asks=/^(?:please\s+)?(?:how|where|why|what|which|can i|do i|is there|whats)\b|\?$/.test(q.trim())||intent==='troubleshoot';
         return primary&&(asks||help.has(action))?{topic:primary,related:matches[1]||null,intent,mobile:/\b(?:phone|mobile|android)\b/.test(q)}:null;
       }
+      function dutyQuestion(question, currentDept=''){
+        const q=question.toLowerCase().normalize('NFKC').replace(/\bd[\s.-]*t[\s.-]*d[\s.-]*e[\s.-]*i[\s.-]*t[\s.-]*y\b/g,'deity')
+          .replace(/\bd[\s.-]*e[\s.-]*i[\s.-]*t[\s.-]*y\b/g,'deity').replace(/\bd[\s.-]+t\b/g,'dt');
+        if(!/\b(?:who(?:se|s)?|whose|assigned|on duty|on seva|on service|duty|duties|seva|roster|doing|performing|serving|has)\b/.test(q.replace(/[’']/g,'')))return null;
+        const named=/\b(?:deity|diety|dt|bhoga|aarti|arati|puja|pooja|worship|mangal|narasimha)\b/.test(q);
+        const cleaning=/\b(?:cleaning|mopping|sanitation|dustbin|washroom|pot washing|utensils)\b/.test(q);
+        const keys=named?['deity']:cleaning?['cleaning']:currentDept?[currentDept]:[];
+        const dayLabels=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+        const weekday=dayLabels.findIndex(d=>new RegExp('\\b'+d+'\\b').test(q));
+        const explicit=q.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+        if(!keys.length&&!/\b(?:service|seva|duty|duties|roster)\b/.test(q))return null;
+        return {q,keys,weekday,explicit,offset:/\bday after tomorrow\b/.test(q)?2:/\btomorrow\b/.test(q)?1:/\byesterday\b/.test(q)?-1:0};
+      }
+      function dutyDate(query,now=new Date()){
+        const day=new Date(now.getTime()+19800000).toISOString().slice(0,10);
+        if(query.explicit){
+          const d=new Date(query.explicit+'T00:00:00Z');
+          return Number.isFinite(+d)&&d.toISOString().slice(0,10)===query.explicit?query.explicit:null;
+        }
+        const base=new Date(day+'T12:00:00Z');
+        const delta=query.weekday>=0?((query.weekday-base.getUTCDay()+7)%7||(/\bnext\b/.test(query.q)?7:0)):query.offset;
+        base.setUTCDate(base.getUTCDate()+delta);
+        return base.toISOString().slice(0,10);
+      }
+      function dutyRows(key,roster,date,query){
+        const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(date+'T12:00:00Z').getUTCDay()];
+        const norm=t=>String(t||'').toLowerCase().replace(/\b(?:arati|aarati|aarti)\b/g,'aarti').replace(/[^a-z0-9]+/g,' ').trim();
+        const q=norm(query.q);
+        const worship=key==='deity'&&/\b(?:worship|puja|pooja)\b/.test(q)&&!/\b(?:wake|rest|bhoga|aarti|cleaning)\b/.test(q);
+        const services=Array.isArray(roster.services)&&roster.services.length?roster.services:(key==='deity'?DEFAULT_DEITY_SERVICES:DEFAULT_CLEANING_SERVICES);
+        let selected=services.map(service=>{
+          const label=norm(service.name);
+          const meaningful=label.split(' ').filter(w=>w.length>2&&!['deity','cleaning','area','the','and','service','services','singing','offering','floor','for','bace'].includes(w));
+          const score=worship?(service.id==='d3'||label==='deity worship'?100:0):
+            label.length>2&&(' '+q+' ').includes(' '+label+' ')?100:
+            meaningful.reduce((n,w)=>n+((' '+q+' ').includes(' '+w+' ')?1:0),0);
+          return {service,score};
+        });
+        const top=Math.max(0,...selected.map(x=>x.score));
+        if(top>0)selected=selected.filter(x=>x.score===top);
+        else if(worship||/\b(?:bhoga|aarti|worship|wake up|mopping|dustbin)\b/.test(q))return [];
+        return selected.map(({service})=>{
+          const daily=roster.slots?.[date]?.[service.id],weekly=roster.weeklySlots?.[weekday]?.[service.id];
+          const entry=daily?.isDailyOverride?daily:weekly;
+          const devotees=String(entry?.devotees||'').trim();
+          return {service:service.name,time:entry?.time||service.time||'',name:!devotees||/^(?:[-–—]+|\?|unassigned)$/i.test(devotees)?'Unassigned':devotees};
+        });
+      }
+      const dutyDepartment=key=>departmentSyncState==='ready'&&can('management')&&(DB.departments||[]).find(d=>
+        (String(d.module||'').toLowerCase()===key||d.id===(key==='deity'?'dp3':'dp8')||new RegExp('\\b'+key+'\\b','i').test(d.name||''))&&
+        !['inactive','archived'].includes(String(d.status||'').toLowerCase())&&!isFadedDept(d));
+      async function answerDuty(query){
+        if(busy)return tell('One moment. I am still working on the previous request.');
+        chooser.hidden=true;
+        if(!query.keys.length){
+          tell('Which department?');
+          const card=showAnswer('Choose a department');
+          for(const key of ['deity','cleaning'])if(dutyDepartment(key))answerButton(card,key==='deity'?'Deity':'Cleaning',()=>void answerDuty({...query,keys:[key]}));
+          if(!['deity','cleaning'].some(dutyDepartment))card.append(aiElement('p','','No active duty rosters are available to your account.'));
+          return;
+        }
+        const key=query.keys[0],department=dutyDepartment(key);
+        if(!department)return tell(departmentSyncState!=='ready'?'Departments are still loading. Please try again.':'This department roster is not available to your account.');
+        const day=dutyDate(query);
+        if(!day)return tell('That date is not valid.');
+        const token=localStorage.getItem('bace_token'),current=epoch;
+        if(!APP.user||!token)return;
+        const allowed=()=>current===epoch&&localStorage.getItem('bace_token')===token&&!!APP.user&&!!dutyDepartment(key);
+        try{
+          busy=true;setStatus('Checking the roster.');
+          const res=await fetch('/api/rosters/'+key,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(9000)});
+          const data=await res.json();
+          if(!allowed())return;
+          if(!res.ok||!data.success)return tell('I could not load the live roster. Please try again.');
+          if(!data.roster)return tell('No roster has been saved for this department.');
+          const rows=dutyRows(key,data.roster,day,query);
+          if(!rows.length)return tell('I did not find that service in the '+department.name+' roster.');
+          if(rows.length===1)return tell(rows[0].name);
+          const card=showAnswer(department.name+' duties',fmtD(day));
+          const list=aiElement('ul','bace-ai-guide-list');
+          for(const row of rows)list.append(aiElement('li','',row.service+': '+row.name));
+          card.append(list);
+        }catch{if(allowed())tell('I could not load the live roster. Please try again.');}
+        finally{busy=false;}
+      }
       function showCalendarAgenda(question){
         chooser.hidden=true;
         const tomorrow=/\btomorrow\b/.test(question);
@@ -56408,6 +56493,10 @@ installGlobalInputClearButtons();
         if(reply){chooser.hidden=true;tell(reply);return;}
         const action=parseCommand(words);
         const q=words.toLowerCase();
+        const deptPath=/^#\/dept\/([^/?]+)/.exec(location.hash||'');
+        const currentDept=deptPath?(['deity','cleaning'].find(k=>dutyDepartment(k)?.id===deptPath[1])||''):'';
+        const duty=dutyQuestion(q,currentDept);
+        if(duty)return void answerDuty(duty);
         if(/\b(?:notes?|comments?|responses?)\b/.test(q)&&/\b(?:call(?:ing)?|session)\b/.test(q)&&/\b(?:summar\w*|show|read|give|view|what)\b/.test(q))return void runAction('calling-notes');
         if(/\b(?:today|tomorrow|this week|next seven days)\b/.test(q)&&/\b(?:calendar|schedule|scheduled|upcoming|events?|meetings?|classes?|happening|programmes?|programs?)\b/.test(q))return showCalendarAgenda(q);
         const details=websiteQuestion(words,action);
