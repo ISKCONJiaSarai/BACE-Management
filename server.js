@@ -72,6 +72,11 @@ app.use('/api', async (req, res, next) => {
   }
   try {
     await connectDB();
+    if (!global.__baceSumitMerged) {
+      global.__baceSumitMerged = true;
+      const { mergeSumitProfiles } = require('./scripts/mergeSumitProfiles');
+      void mergeSumitProfiles();
+    }
     next();
   } catch (error) {
     error.failureStage = 'mongodb_connection';

@@ -905,9 +905,18 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       }
     }
 
+    const ensurePrSuffix = (raw) => {
+      const n = String(raw || '').trim();
+      if (!n) return n;
+      if (/\bpr\.?$/i.test(n)) return n;
+      return `${n} Pr`;
+    };
+
     if (devotee) {
       if (exactName && String(exactName).trim()) {
-        devotee.name = String(exactName).trim();
+        devotee.name = ensurePrSuffix(exactName);
+      } else if (devotee.name) {
+        devotee.name = ensurePrSuffix(devotee.name);
       }
       devotee.status = 'Active';
       if (batch) {
@@ -936,7 +945,12 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     }
 
     if (user) {
-      if (devotee) user.devotee = devotee._id;
+      if (devotee) {
+        user.devotee = devotee._id;
+        if (devotee.name) user.username = devotee.name;
+      } else if (user.username) {
+        user.username = ensurePrSuffix(user.username);
+      }
       user.approvalStatus = 'approved';
       user.profileCompleted = true;
       user.approvedBy = req.user._id;
