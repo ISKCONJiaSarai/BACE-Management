@@ -22318,7 +22318,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=voice-transcript-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=chat-history-1217">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -56034,8 +56034,9 @@ installGlobalInputClearButtons();
         '<button type="button" class="bace-ai-chip" data-ai-action="summary" data-ai-report hidden>Batch summary</button>',
         '<button type="button" class="bace-ai-chip" data-ai-action="calling-photo" data-ai-report hidden>Calling report</button>',
         '</div>',
-        '<div class="bace-ai-transcript" role="group" aria-label="Voice transcript" hidden><strong>You said</strong><p data-ai-transcript-text></p></div>',
-        '<div class="bace-ai-msgs" role="status" aria-live="polite" hidden></div>',
+        '<div class="bace-ai-msgs" role="log" aria-label="BACE AI conversation" hidden><div data-ai-history></div>',
+        '<div class="bace-ai-transcript" role="group" aria-label="Voice transcript preview" hidden><strong>You said</strong><p data-ai-transcript-text></p></div>',
+        '<p class="bace-ai-status" data-ai-status hidden></p></div>',
         '<form class="bace-ai-picker" data-ai-chooser hidden><label>Report<select data-ai-kind required></select></label>',
         '<label><span data-ai-scope-label>Batch</span><select data-ai-scope required></select></label>',
         '<div class="bace-ai-dates" data-ai-dates hidden><label>From<input type="date" data-ai-from></label><label>To<input type="date" data-ai-to></label></div>',
@@ -56046,6 +56047,8 @@ installGlobalInputClearButtons();
       ].join('');
       document.body.append(fab, panel);
       const msgs = panel.querySelector('.bace-ai-msgs');
+      const history=msgs.querySelector('[data-ai-history]');
+      const status=msgs.querySelector('[data-ai-status]');
       const transcript=panel.querySelector('.bace-ai-transcript');
       const transcriptText=transcript.querySelector('[data-ai-transcript-text]');
       function showVoiceTranscript(words){
@@ -56053,13 +56056,14 @@ installGlobalInputClearButtons();
         transcriptText.textContent=text;
         transcript.hidden=!text;
         transcriptText.scrollTop=0;
+        syncChatLog();
       }
       const mic = panel.querySelector('[data-ai-voice]');
       const form = panel.querySelector('.bace-ai-form');
       const input = form.querySelector('input');
       const buttons = [...panel.querySelectorAll('[data-ai-action]')];
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      let listening = null, epoch = 0, busy = false, scope = null, motion = null;
+      let listening = null, epoch = 0, busy = false, scope = null, accessScope = null, reportAccess = null, motion = null;
       const help = new Map(Object.entries({"navigation":"Use the main tabs for Home, Department Hub, Preaching, Devotees and Calendar. Available sections depend on your access.","attendance":"Go to Preaching, open your batch and choose Class & Care. Pick the session under Attendance, then mark and save if you have access.","exports":"Select Reports & PDFs to choose a batch, department or session. Open the preview, then use its download or print controls."}));
 
 
@@ -56165,10 +56169,29 @@ installGlobalInputClearButtons();
         if(!can('management')||!/^#\/dept\/[^/?]+$/.test(String(location.hash||'').split('?')[0]))return null;
         return [...document.querySelectorAll('#app button[data-act="open-deity-share-chart"],#app button[data-act="open-cleaning-share-chart"]')].find(el=>!el.disabled&&el.getClientRects().length);
       }
+      function syncChatLog() {
+        msgs.hidden=!history.childElementCount&&transcript.hidden&&status.hidden;
+        msgs.scrollTop=msgs.scrollHeight;
+      }
+      function setStatus(text='') {
+        status.textContent=text;
+        status.hidden=!text;
+        syncChatLog();
+      }
+      function appendMessage(el) {
+        history.append(el);
+        setStatus();
+        return el;
+      }
       function tell(text) {
-        msgs.hidden = !text;
-        msgs.textContent = text || '';
-        msgs.scrollTop = 0;
+        if(!text)return setStatus();
+        return appendMessage(aiElement('p','bace-ai-reply',text));
+      }
+      function showQuestion(text,fromVoice) {
+        const bubble=aiElement('div','bace-ai-transcript');
+        if(fromVoice)bubble.append(aiElement('strong','','You said'));
+        bubble.append(aiElement('p','',text));
+        appendMessage(bubble);
       }
       function aiElement(tag,className,value) {
         const el=document.createElement(tag);
@@ -56177,11 +56200,12 @@ installGlobalInputClearButtons();
         return el;
       }
       function showAnswer(title,subtitle='') {
-        tell('');msgs.hidden=false;
         const card=aiElement('div','bace-ai-answer');
         card.append(aiElement('strong','bace-ai-answer-title',title));
         if(subtitle)card.append(aiElement('small','bace-ai-answer-sub',subtitle));
-        msgs.append(card);return card;
+        appendMessage(card);
+        requestAnimationFrame(syncChatLog);
+        return card;
       }
       function answerButton(card,label,onClick) {
         const button=aiElement('button','bace-ai-answer-btn',label);
@@ -56236,7 +56260,7 @@ installGlobalInputClearButtons();
         motion?.cancel();
         motion=null;
         panel.inert=!open;
-        if(open)panel.hidden=false;
+        if(open){panel.hidden=false;syncChatLog();}
         if(immediate||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||typeof panel.animate!=='function'||(!open&&!visible)){
           panel.hidden=!open;return;
         }
@@ -56249,15 +56273,13 @@ installGlobalInputClearButtons();
         };
       }
       function closePanel(immediate=false) {
-        epoch++;
-        stopVoice();
+        if(listening){stopVoice();setStatus();}
+        showVoiceTranscript('');
         if(panel.contains(document.activeElement))document.activeElement.blur();
         fab.setAttribute('aria-expanded','false');
         animatePanel(false,immediate);
         input.value = '';
-        showVoiceTranscript('');
         chooser.hidden=true;
-        tell('');
       }
       function syncVisibility() {
         const token = localStorage.getItem('bace_token');
@@ -56265,6 +56287,14 @@ installGlobalInputClearButtons();
         const visible = !!APP.user && !!token && !/^#\/(admin|devotees|devotee)\b/i.test(hash);
         fab.style.display = visible ? 'grid' : 'none';
         const next = [token,hash,reportBatch()?.id || ''].join('|');
+        const nextAccess=APP.user&&token?JSON.stringify([token,APP.user._id||APP.user.id||APP.user.devotee||'',can('directory'),can('preaching'),can('management')]):null;
+        const nextReports=new Set(nextAccess?batchesAllowed().map(b=>b.id):[]);
+        const lostReportAccess=reportAccess&&[...reportAccess].some(id=>!nextReports.has(id));
+        reportAccess=nextReports;
+        if(accessScope!==nextAccess||lostReportAccess){
+          accessScope=nextAccess;epoch++;
+          closePanel(true);history.replaceChildren();setStatus();
+        }
         if (scope !== next || !visible) {
           scope = next;          cancelFabHold();
           if (!panel.hidden) closePanel(true);
@@ -56304,16 +56334,21 @@ installGlobalInputClearButtons();
         return null;
       }
 
-      function handleQuestion(text) {
-        if(!String(text||'').trim())return;
-        const s=String(text).toLowerCase().replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
+      function handleQuestion(text,fromVoice=false) {
+        const words=String(text||'').trim();
+        if(!words)return;
+        showQuestion(words,fromVoice);
+        const s=words.toLowerCase().replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
         let reply=null;
         if(/^(hi+|hey+|hello+|hare krishna|namaste)( (there|bace|bace ai|prabhuji|ai))?$/.test(s))reply='Hare Krishna! How can I help with BACE today?';
         else if(/^(how are you( doing)?|how s it going|what s up)$/.test(s))reply='I\u2019m here and ready to help. What are you working on in BACE?';
         else if(/^(thank(s| you)( so much| very much)?|great thanks|that helps)$/.test(s))reply='You\u2019re welcome!';
         if(reply){chooser.hidden=true;tell(reply);return;}
         const action=parseCommand(text);
-        if(action)return void runAction(action);
+        if(action){
+          if(busy)return tell('One moment. I’m still working on the previous request.');
+          return void runAction(action);
+        }
         chooser.hidden=true;
         tell('I can help you find your way around BACE, check devotee stats, or pull up a report. What would you like to do?');
       }
@@ -56365,13 +56400,13 @@ installGlobalInputClearButtons();
               [['Total',rows.length],['In a batch',assigned],['Unassigned',rows.length-assigned]],levels,rows.length);
           }
           if (help.has(action)) {
-            tell('Thinking…');
+            setStatus('Thinking.');
             const res = await fetch('/api/ai/chat', {
               method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
               body: JSON.stringify({topic: action}), signal: AbortSignal.timeout(25000)
             });
             const out = await res.json().catch(() => ({}));
-            if (current !== epoch) return;
+            if (current !== epoch || localStorage.getItem('bace_token')!==token || !APP.user) return;
             if (!res.ok || !out.success || !out.reply) return showGuide(action,help.get(action));
             return showGuide(action,out.reply,true);
           }
@@ -56382,9 +56417,9 @@ installGlobalInputClearButtons();
             closePanel();await openCallingReportPDF(b.id,chosen.cid);return;
           }
           if (action === 'summary') {
-            tell('Loading summary…');
+            setStatus('Loading summary.');
             if (!preachAttendance.get(b.id)?.ready) await loadPreachAttendance(b.id,true);
-            if (current !== epoch || !batchesAllowed().some(x=>x.id===b.id)) return;
+            if (current !== epoch || localStorage.getItem('bace_token')!==token || !batchesAllowed().some(x=>x.id===b.id)) return;
             const range = chosen.range;
             const report = computePreachReportRange(b.id,range.from,range.to);
             if (!report?.batch) return tell('Saved attendance isn’t available for this period.');
@@ -56399,7 +56434,7 @@ installGlobalInputClearButtons();
           const pdf = {'batch-pdf':openBatchOverviewPDF,'student-pdf':openStudentProgressPDF}[action];
           if (pdf) { closePanel(); await pdf(b.id,chosen.range); }
         } catch {
-          if (current === epoch) { if(help.has(action))showGuide(action,help.get(action));else tell('Couldn’t complete that. Try again.'); }
+          if (current === epoch && localStorage.getItem('bace_token')===token && APP.user) { if(help.has(action))showGuide(action,help.get(action));else tell('Couldn’t complete that. Try again.'); }
         } finally { busy = false; }
       }
       function voiceUnavailable(message){
@@ -56425,7 +56460,7 @@ installGlobalInputClearButtons();
         try{return !!key&&localStorage.getItem(key)==='yes';}catch{return false;}
       }
       function voiceMenu(){
-        if(listening){stopVoice();tell('');return;}
+        if(listening){stopVoice();showVoiceTranscript('');setStatus();return;}
         chooser.hidden=true;
         if(!onlineVoiceSupported())return voiceUnavailable('Online voice needs Google Chrome on Android or desktop. You can still type.');
         if(hasVoiceConsent())return startVoice();
@@ -56451,24 +56486,24 @@ installGlobalInputClearButtons();
           listening = run;
           setFabVoice('listening');
           mic.setAttribute('aria-pressed','true');
-          tell('Listening online.');
+          setStatus('Listening online.');
           run.onresult = event => {
             if (listening !== run || current !== epoch) return;
             const results=Array.from(event.results||[]);
             const words=results.map(result=>result[0]?.transcript||'').join(' ').trim();
             showVoiceTranscript(words);
             if(!results.length||!results[results.length-1].isFinal)return;
-            stopVoice();
-            if(words)handleQuestion(words);else tell('No command heard. Tap the mic to try again.');
+            stopVoice();showVoiceTranscript('');
+            if(words)handleQuestion(words,true);else tell('No command heard. Tap the mic to try again.');
           };
           run.onerror = event => {
             if (listening !== run) return;
-            stopVoice();
+            stopVoice();showVoiceTranscript('');
             voiceUnavailable(event.error==='not-allowed'?'Allow microphone access for BACE, then try again.':'Could not use the microphone.');
           };
           run.onend = () => {
             if (listening !== run) return;
-            stopVoice();
+            stopVoice();showVoiceTranscript('');
             tell('No command heard. Tap the mic to try again.');
           };
           run.start();
@@ -56503,14 +56538,14 @@ installGlobalInputClearButtons();
         suppressFabClickUntil=performance.now()+700;
         syncVisibility();
         if(fab.style.display==='none')return;
-        if(listening){stopVoice();tell('');return;}
+        if(listening){stopVoice();showVoiceTranscript('');setStatus();return;}
         if(!panelOpen()){fab.setAttribute('aria-expanded','true');animatePanel(true);}
         setFabVoice('ready');
         voiceMenu();
       });
       fab.addEventListener('click', event => {
         if(event.detail!==0&&performance.now()<suppressFabClickUntil){suppressFabClickUntil=0;return;}
-        if(listening){stopVoice();tell('');return;}
+        if(listening){stopVoice();showVoiceTranscript('');setStatus();return;}
         syncVisibility();
         if (fab.style.display === 'none') return;
         if (panelOpen()) return closePanel();
@@ -56534,6 +56569,7 @@ installGlobalInputClearButtons();
       mic.addEventListener('click',voiceMenu);
       setInterval(syncVisibility,1200);
       window.addEventListener('hashchange',syncVisibility);
+      window.addEventListener('storage',event=>{if(event.key==='bace_token'||event.key===null)syncVisibility();});
       syncVisibility();
     })();
 
