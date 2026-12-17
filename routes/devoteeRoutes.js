@@ -181,21 +181,6 @@ router.get('/', (req,res,next)=>{
       name: { $ne: 'ISKCON BACE Admin' }
     };
 
-    if(req.baceCompanionUser){
-      const role=req.user.role, dev=req.devotee;
-      const broaderRoles=['admin','area_leader','counsellor','coordinator','internal_manager','preaching_manager'];
-      if(![role,...(req.user.roles||[])].some(r=>broaderRoles.includes(r))){
-        const permitted=dev?._id?[{_id:dev._id}]:[];
-        if(dev?.batch)permitted.push({batch:dev.batch});
-        if(dev?.dept&&role==='dept_head')permitted.push({dept:dev.dept});
-        if(dev?._id&&role==='facilitator'){
-          permitted.push({facilitator:dev._id});
-          if(dev.careGroup)permitted.push({careGroup:dev.careGroup});
-        }
-        if(!permitted.length)return res.json({success:true,count:0,directoryCount:0,data:[]});
-        filter.$or=permitted;
-      }
-    }
     if (status) filter.status = status;
     if (level !== undefined) filter.level = Number(level);
     if (dept) filter.dept = dept;
@@ -218,7 +203,6 @@ router.get('/', (req,res,next)=>{
     }
 
     const devotees = await Devotee.find(filter)
-      .select(req.baceCompanionUser ? 'name customId status appointment dept batch level careGroup facilitator' : '')
       .populate('dept', 'name icon')
       .populate('batch', 'name level')
       .populate('careGroup', 'name')

@@ -30,7 +30,7 @@ router.get('/', async (req, res, next) => {
       last: f.last,
       status: f.status,
       priority: f.priority,
-      notes: req.baceCompanionUser?'':f.notes,
+      notes: f.notes,
       batch: f.batch,
       createdAt: f.createdAt,
       updatedAt: f.updatedAt

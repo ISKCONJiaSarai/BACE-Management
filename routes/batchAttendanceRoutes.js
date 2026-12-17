@@ -27,7 +27,7 @@ router.get('/:batchId',batchAccess,async(req,res,next)=>{
   const batchKeys=[id(req.preachingBatch),req.preachingBatch.customId].filter(Boolean);
   const rows=await Devotee.find({batch:req.preachingBatch._id}).select('_id customId name joined status history phone sadhana').sort({name:1}).lean();
   const members=rows.map(d=>({
-   id:d.customId||id(d),name:d.name,joined:d.joined,status:d.status,phone:req.baceCompanionUser?'':cleanPhone(d.phone),
+   id:d.customId||id(d),name:d.name,joined:d.joined,status:d.status,phone:cleanPhone(d.phone),
    sadhana:{
     rounds:Number.isFinite(d.sadhana?.rounds)?d.sadhana.rounds:0,
     readingBook:typeof d.sadhana?.readingBook==='string'?d.sadhana.readingBook:''
