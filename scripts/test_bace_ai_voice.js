@@ -12,3 +12,7 @@ assert.equal(context.normalize('I write Java and work four days').text,'I write 
 assert.equal(context.normalize('Who can take the duty or cleaning tomorrow?').clarify,'Which roster did you mean: Deity or Cleaning?');
 assert(h.includes('showVoiceTranscript(corrected.text)')&&h.includes('handleQuestion(corrected.text,true)'));
 console.log('PASS: BACE voice corrections are contextual, permission-scoped and conservative.');
+
+assert.equal(context.normalize('Who has DT tomorrow?').text,'Who has Deity tomorrow?');
+assert.equal(context.normalize('Who is on D T seva today?').text,'Who is on Deity seva today?');
+assert.equal(context.normalize('The initials DT').text,'The initials DT');
