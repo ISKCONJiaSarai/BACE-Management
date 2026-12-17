@@ -42045,7 +42045,7 @@ label {
       const b=batch(id);if(!b?.access?.view)return emptyState('Batch unavailable','This batch is restricted to assigned preaching staff.','<a class="btn" href="#/preaching">Back to Preaching</a>');
       APP.crumbLeaf=b.name;
       const tab=APP.tab.batchView==='attendance'?'attendance':'overview';
-      const tabs='<div class="dev-segmented-tabs preach-actions" aria-label="Batch views">'+[['overview','Overview'],['attendance','Attendance']].map(([key,label])=>'<button class="'+(tab===key?'on':'')+'" aria-pressed="'+(tab===key)+'" data-act="tab" data-k="batchView" data-v="'+key+'">'+label+'</button>').join('')+'</div>';
+      const tabs='<div class="dev-segmented-tabs preach-actions" aria-label="Batch views">'+[['overview','Overview'],['attendance','Class & Care']].map(([key,label])=>'<button class="'+(tab===key?'on':'')+'" aria-pressed="'+(tab===key)+'" data-act="tab" data-k="batchView" data-v="'+key+'">'+label+'</button>').join('')+'</div>';
       const data=preachAttendance.get(b.id);
       if(!data&&!APP._booting)void loadPreachAttendance(b.id);
       const range=preachBatchDateRange(b.id);
@@ -42405,9 +42405,23 @@ label {
       }
       panel.querySelector('[data-preach-empty]').hidden=!!shown;
     }
-    document.addEventListener('input',e=>{if(e.target.matches('[data-preach-search]'))filterPreachMembers(e.target.closest('[data-preach-panel]'));});
+    document.addEventListener('input',e=>{
+      if(e.target.matches('[data-preach-search]'))filterPreachMembers(e.target.closest('[data-preach-panel]'));
+      else if(e.target.matches('[data-fu-filter="q"]')){
+        const bid=e.target.dataset.b;if(!bid)return;
+        const cur=preachFollowupFilters.get(bid)||{q:'',bucket:'all',fac:'all'};
+        cur.q=e.target.value||'';preachFollowupFilters.set(bid,cur);render();
+        const inp=document.querySelector('[data-fu-filter="q"][data-b="'+CSS.escape(bid)+'"]');
+        if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}
+      }
+    });
     document.addEventListener('change',e=>{
       if(e.target.matches('[data-preach-filter]'))filterPreachMembers(e.target.closest('[data-preach-panel]'));
+      else if(e.target.matches('[data-fu-filter]')){
+        const bid=e.target.dataset.b, key=e.target.dataset.fuFilter;if(!bid||!key||key==='q')return;
+        const cur=preachFollowupFilters.get(bid)||{q:'',bucket:'all',fac:'all'};
+        cur[key]=e.target.value||'all';preachFollowupFilters.set(bid,cur);render();
+      }
       else if(e.target.matches('[data-act="preach-ov-date"]')){
         const bid=e.target.dataset.b, edge=e.target.dataset.edge, val=e.target.value;
         if(bid&&val){const r={...preachBatchDateRange(bid),[edge]:val};if(r.from<=r.to){preachDateRanges.set(bid,r);render();}else toast('Start date must be before end date.');}
@@ -42463,15 +42477,41 @@ label {
       panel.style.top=(anchor.bottom+box.height+6<window.innerHeight-56?anchor.bottom+4:Math.max(8,anchor.top-box.height-4))+'px';
       panel.focus({preventScroll:true});
     });
+    const preachFollowupFilters=new Map();
+    function preachIsFacilitatorOnly(){
+      if(isTopLeader())return false;
+      const roles=getUserRoleSet();
+      if(roles.has('coordinator')||roles.has('preaching_manager')||roles.has('preaching_coord'))return false;
+      return roles.has('facilitator');
+    }
+    function preachMyDevoteeIds(){
+      const me=APP?.user?.devotee?dv(APP.user.devotee):null;
+      const s=new Set([APP?.user?.devotee,me?.id,me?.customId,me?._id].filter(Boolean).map(String));
+      return {me,ids:s};
+    }
+    function preachStudentBelongsToMe(bid,m,fuList){
+      const {me,ids}=preachMyDevoteeIds();
+      if(!ids.size)return false;
+      const d=dv(m.id)||m;
+      if((d.facilitator&&ids.has(String(d.facilitator)))||(d.mentor&&ids.has(String(d.mentor)))||(m.facilitator&&ids.has(String(m.facilitator))))return true;
+      if(me?.careGroup&&d.careGroup&&d.careGroup===me.careGroup)return true;
+      return fuList.some(f=>f.assigned&&ids.has(String(f.assigned)));
+    }
     function preachMembersPanel(bid){
-      const subTab=APP.tab.batchAttView==='progress'?'progress':'mark';
-      const subTabs='<div class="bace-att-subtabs" role="tablist" aria-label="Attendance views">'
-        +'<button type="button" role="tab" aria-selected="'+(subTab==='mark')+'" class="'+(subTab==='mark'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="mark">Mark Class</button>'
-        +'<button type="button" role="tab" aria-selected="'+(subTab==='progress')+'" class="'+(subTab==='progress'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="progress">Student Progress</button>'
+      const canFollowup=canManagePreachingOutreach(), canReport=batchAccess(bid,'report');
+      let subTab=APP.tab.batchAttView==='progress'?'progress':(APP.tab.batchAttView==='followup'&&canFollowup?'followup':'mark');
+      const topBar='<div class="bace-att-topbar"><span class="bace-att-topbar-lbl">Class &amp; Care</span>'
+        +(canReport?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-student-progress-pdf" data-b="'+esc(bid)+'">'+pdfIconSvg(15)+'<span>Student PDF</span></button>':'')
         +'</div>';
-      if(subTab==='progress')return subTabs+preachStudentProgressPanel(bid);
+      const subTabs='<div class="bace-att-subtabs" role="tablist" aria-label="Class and care views">'
+        +'<button type="button" role="tab" aria-selected="'+(subTab==='mark')+'" class="'+(subTab==='mark'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="mark">Attendance</button>'
+        +'<button type="button" role="tab" aria-selected="'+(subTab==='progress')+'" class="'+(subTab==='progress'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="progress">Student Progress</button>'
+        +(canFollowup?'<button type="button" role="tab" aria-selected="'+(subTab==='followup')+'" class="'+(subTab==='followup'?'on':'')+'" data-act="tab" data-k="batchAttView" data-v="followup">Followup</button>':'')
+        +'</div>';
+      if(subTab==='progress')return topBar+subTabs+preachStudentProgressPanel(bid);
+      if(subTab==='followup')return topBar+subTabs+preachFollowupPanel(bid);
       const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
-      const edit=batchAccess(bid,'edit'), canReport=batchAccess(bid,'report'), classes=preachSessions(bid).filter(a=>a.type==='Class'&&a.date<=iso(TODAY));
+      const edit=batchAccess(bid,'edit'), classes=preachSessions(bid).filter(a=>a.type==='Class'&&a.date<=iso(TODAY));
       const choice=batchClassSelection.get(bid);
       const cid=classes.some(x=>x.id===choice)?choice:(classes.find(x=>x.date===iso(TODAY))||classes[0])?.id;
       const bObj=batch(bid);
@@ -42479,7 +42519,7 @@ label {
         const spk=preachSessionSpeaker(x), ttl=preachSessionTitle(x,bObj);
         return '<option value="'+esc(x.id)+'" '+(x.id===cid?'selected':'')+'>'+esc(fmtD(x.date).slice(0,-3)+' · '+(spk||ttl))+'</option>';
       }).join('');
-      if(!state?.ready||state.failed)return subTabs+(state?.failed?'<div class="card pad" style="text-align:center"><p class="tiny" style="margin:0 0 10px">Could not load batch roster from server.</p><button class="btn sm" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button></div>':'<div class="bace-data-placeholder" role="status" aria-label="Opening members"></div>');
+      if(!state?.ready||state.failed)return topBar+subTabs+(state?.failed?'<div class="card pad" style="text-align:center"><p class="tiny" style="margin:0 0 10px">Could not load batch roster from server.</p><button class="btn sm" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button></div>':'<div class="bace-data-placeholder" role="status" aria-label="Opening members"></div>');
       const filter=preachMemberFilters.get(bid)||{}, current=cid?(filter.status||'all'):'all';
       const searchOpen=preachSearchExpanded.has(bid)||!!(filter.q);
       const labels=[['all','All statuses'],['Present','Present'],['Excused','Excused'],['Absent','Absent'],['Late','Late'],['unmarked','Unmarked']];
@@ -42708,7 +42748,7 @@ label {
         att:'<span class="bace-sp-chip is-green">≥75%: '+regCount+'</span><span class="bace-sp-chip is-indigo">50–74%: '+modCount+'</span><span class="bace-sp-chip is-amber">&lt;50%: '+lowCount+'</span><span class="bace-sp-chip is-muted">No marks: '+unmCount+'</span>'
       };
       const detailStrip=preachSpDetailKey&&detailMap[preachSpDetailKey]?'<div class="bace-sp-detail is-'+preachSpDetailKey+'">'+detailMap[preachSpDetailKey]+'</div>':'';
-      const headBar='<div class="bace-sp-headbar"><span class="bace-sp-sub">STUDENT PROGRESS · ALL TIME</span>'+(canReport?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-student-progress-pdf" data-b="'+esc(bid)+'">'+pdfIconSvg(15)+'<span>Student PDF</span></button>':'')+'</div>';
+      const headBar='<div class="bace-sp-headbar"><span class="bace-sp-sub">STUDENT PROGRESS · ALL TIME</span></div>';
       const cards=rows.length?rows.map(({m,rate,sadhana})=>{
         const attText=rate==null?'Not recorded':(Math.round(rate*10)/10+'%');
         const japaText=sadhana.rounds!=null&&sadhana.rounds>0?(sadhana.rounds+' rounds/day'):(sadhana.rounds===0?'0 rounds/day':'Not recorded');
@@ -42722,6 +42762,116 @@ label {
           +'</div></div>';
       }).join(''):'<div class="card pad"><p class="tiny" style="margin:0">No members recorded.</p></div>';
       return '<section class="bace-sp-wrap">'+headBar+heroGrid+detailStrip+'<div class="bace-sp-list">'+cards+'</div></section>';
+    }
+    function preachFollowupPanel(bid){
+      if(!canManagePreachingOutreach())return emptyState('Restricted','Followup is visible only to facilitators, coordinators, and above.','');
+      const state=preachAttendance.get(bid);if(!state&&!APP._booting)loadPreachAttendance(bid);
+      if(!state?.ready||state.failed)return state?.failed?'<div class="card pad" style="text-align:center"><button class="btn sm" data-act="preach-att-retry" data-id="'+esc(bid)+'">Retry loading members</button></div>':'<div class="bace-data-placeholder" role="status" aria-label="Opening followup"></div>';
+      const todayIso=istTodayIso();
+      const rep=computePreachReportRange(bid,'2020-01-01',todayIso);
+      const rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
+      const facOnly=preachIsFacilitatorOnly();
+      const allBatchFus=(DB.followups||[]).filter(f=>f.batch===bid||(state.members||[]).some(m=>m.id===f.subject||m.customId===f.subject));
+      const fState=preachFollowupFilters.get(bid)||{q:'',bucket:'all',fac:'all'};
+      let members=[...(state.members||[])].map(m=>{
+        const d=dv(m.id)||m;
+        const mFus=allBatchFus.filter(f=>f.subject===m.id||(m.customId&&f.subject===m.customId)||(d._id&&f.subject===String(d._id)));
+        const facId=d.facilitator||d.mentor||m.facilitator||'';
+        const facName=facId?nameOf(facId):'Unassigned';
+        const pending=mFus.filter(f=>f.status==='Pending').sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+        const overdue=pending.filter(f=>f.due&&f.due<todayIso);
+        const done=mFus.filter(f=>f.status==='Completed');
+        const latest=mFus.slice().sort((a,b)=>(b.last||b.due||'').localeCompare(a.last||a.due||''))[0]||null;
+        const rate=rateById.get(m.id)??null;
+        return {m,d,mFus,facId,facName,pending,overdue,done,latest,rate};
+      });
+      if(facOnly)members=members.filter(x=>preachStudentBelongsToMe(bid,x.m,x.mFus));
+      members.sort((a,b)=>(b.overdue.length-a.overdue.length)||(b.pending.length-a.pending.length)||(a.m.name||'').localeCompare(b.m.name||''));
+      const totalPending=members.reduce((s,x)=>s+x.pending.length,0);
+      const totalOverdue=members.reduce((s,x)=>s+x.overdue.length,0);
+      const totalDone=members.reduce((s,x)=>s+x.done.length,0);
+      const needsCare=members.filter(x=>x.rate!=null&&x.rate<50).length;
+      const facOpts=[...new Map(members.filter(x=>x.facId).map(x=>[String(x.facId),x.facName])).entries()];
+      const filtered=members.filter(x=>{
+        if(fState.q&&!(x.m.name||'').toLowerCase().includes(fState.q.toLowerCase()))return false;
+        if(!facOnly&&fState.fac!=='all'&&String(x.facId)!==fState.fac)return false;
+        if(fState.bucket==='pending'&&!x.pending.length)return false;
+        if(fState.bucket==='overdue'&&!x.overdue.length)return false;
+        if(fState.bucket==='care'&&!(x.rate!=null&&x.rate<50))return false;
+        if(fState.bucket==='done'&&!x.done.length)return false;
+        return true;
+      });
+      const headBar='<div class="bace-sp-headbar"><span class="bace-sp-sub">'+(facOnly?'MY DEVOTEES FOLLOWUP':'BATCH FOLLOWUP · '+members.length+' STUDENTS')+'</span>'
+        +(batchAccess(bid,'report')?'<button type="button" class="btn pri sm bace-pdf-btn" data-act="export-followup-report-pdf" data-b="'+esc(bid)+'">'+pdfIconSvg(15)+'<span>Followup Report</span></button>':'')
+        +'</div>';
+      const kpis='<div class="bace-fu-kpis">'
+        +'<div class="bace-fu-kpi"><strong>'+members.length+'</strong><small>Students</small></div>'
+        +'<div class="bace-fu-kpi is-amber"><strong>'+totalPending+'</strong><small>Pending</small></div>'
+        +'<div class="bace-fu-kpi is-red"><strong>'+totalOverdue+'</strong><small>Overdue</small></div>'
+        +'<div class="bace-fu-kpi is-green"><strong>'+totalDone+'</strong><small>Done</small></div>'
+        +'</div>';
+      const tools='<div class="bace-fu-tools">'
+        +'<input type="search" placeholder="Search student..." value="'+esc(fState.q)+'" data-fu-filter="q" data-b="'+esc(bid)+'">'
+        +'<select aria-label="Filter followup status" data-fu-filter="bucket" data-b="'+esc(bid)+'">'
+          +[['all','All ('+members.length+')'],['overdue','Overdue ('+members.filter(x=>x.overdue.length).length+')'],['pending','Pending ('+members.filter(x=>x.pending.length).length+')'],['care','Needs Care ('+needsCare+')'],['done','Completed ('+members.filter(x=>x.done.length).length+')']].map(([k,l])=>'<option value="'+k+'" '+(fState.bucket===k?'selected':'')+'>'+esc(l)+'</option>').join('')
+        +'</select>'
+        +(!facOnly&&facOpts.length?'<select aria-label="Filter facilitator" data-fu-filter="fac" data-b="'+esc(bid)+'"><option value="all">All Facilitators</option>'+facOpts.map(([id,nm])=>'<option value="'+esc(id)+'" '+(fState.fac===id?'selected':'')+'>'+esc(nm)+'</option>').join('')+'</select>':'')
+        +'</div>';
+      const cards=filtered.length?filtered.map(x=>{
+        const nextFu=x.pending[0]||null;
+        const attStr=x.rate==null?'–':(Math.round(x.rate)+'%');
+        const noteText=nextFu?(nextFu.purpose+(nextFu.notes?' — '+nextFu.notes:'')):(x.latest?(x.latest.purpose+(x.latest.notes?' — '+x.latest.notes:'')):'No follow-up logged yet.');
+        return '<div class="bace-fu-card">'
+          +'<div class="bace-fu-card-head"><div><strong>'+esc(x.m.name)+'</strong><div class="bace-fu-card-meta">'
+            +'<span>🤝 '+esc(x.facName)+'</span><span>· 📈 Att: '+esc(attStr)+'</span>'
+            +(x.latest?.last?'<span>· 📞 Last: '+esc(fmtD(x.latest.last))+'</span>':'')
+          +'</div></div>'
+          +(x.overdue.length?'<span class="badge b-red">'+x.overdue.length+' Overdue</span>':(x.pending.length?'<span class="badge b-amber">'+x.pending.length+' Pending</span>':'<span class="badge b-green">Up to date</span>'))
+          +'</div>'
+          +'<div class="bace-fu-note">'+esc(noteText)+(nextFu?.due?' <small style="color:var(--ink-3)">(Due '+esc(fmtD(nextFu.due))+')</small>':'')+'</div>'
+          +'<div class="bace-fu-acts">'
+            +'<button type="button" class="btn xs pri" data-act="add-followup" data-kind="Preaching" data-subject="'+esc(x.m.id)+'">'+ic('plus')+' Schedule / Log</button>'
+            +(nextFu?'<button type="button" class="btn xs" data-act="complete-fu" data-id="'+esc(nextFu.id)+'">✓ Mark Done</button><button type="button" class="btn xs" data-act="snooze-fu" data-id="'+esc(nextFu.id)+'">+3 Days</button>':'')
+          +'</div></div>';
+      }).join(''):'<div class="card pad"><p class="tiny" style="margin:0">No students match this follow-up filter.</p></div>';
+      return '<section class="bace-fu-wrap">'+headBar+kpis+tools+cards+'</section>';
+    }
+    async function openFollowupReportPDF(bid){
+      const b=batch(bid);if(!b?.access?.report)return;
+      const prev=openReportPreview(null,b.name+' · Followup Report');
+      if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
+      const state=preachAttendance.get(bid), todayIso=istTodayIso();
+      const rep=computePreachReportRange(bid,'2020-01-01',todayIso);
+      const rateById=new Map((rep?.students||[]).map(s=>[s.id,s.rate]));
+      const facOnly=preachIsFacilitatorOnly();
+      const allBatchFus=(DB.followups||[]).filter(f=>f.batch===bid||(state?.members||[]).some(m=>m.id===f.subject||m.customId===f.subject));
+      let members=[...(state?.members||[])].map(m=>{
+        const d=dv(m.id)||m;
+        const mFus=allBatchFus.filter(f=>f.subject===m.id||(m.customId&&f.subject===m.customId)||(d._id&&f.subject===String(d._id)));
+        const facId=d.facilitator||d.mentor||m.facilitator||'';
+        return {m,d,mFus,facName:facId?nameOf(facId):'Unassigned',rate:rateById.get(m.id)??null};
+      });
+      if(facOnly)members=members.filter(x=>preachStudentBelongsToMe(bid,x.m,x.mFus));
+      members.sort((a,b)=>(a.m.name||'').localeCompare(b.m.name||''));
+      const totalDone=members.reduce((s,x)=>s+x.mFus.filter(f=>f.status==='Completed').length,0);
+      const totalPend=members.reduce((s,x)=>s+x.mFus.filter(f=>f.status==='Pending').length,0);
+      const totalOver=members.reduce((s,x)=>s+x.mFus.filter(f=>f.status==='Pending'&&f.due&&f.due<todayIso).length,0);
+      const kpiHtml='<div class="p-a4-kpis">'
+        +'<div class="p-a4-kpi"><small>Students Covered</small><strong>'+members.length+'</strong></div>'
+        +'<div class="p-a4-kpi"><small>Completed Follow-ups</small><strong>'+totalDone+'</strong></div>'
+        +'<div class="p-a4-kpi"><small>Pending / Overdue</small><strong>'+totalPend+' ('+totalOver+' overdue)</strong></div>'
+        +'</div>';
+      const rowsHtml=members.map(x=>{
+        const pend=x.mFus.filter(f=>f.status==='Pending');
+        const done=x.mFus.filter(f=>f.status==='Completed');
+        const latest=x.mFus.slice().sort((a,b)=>(b.last||b.due||'').localeCompare(a.last||a.due||''))[0];
+        const summary=x.mFus.slice(0,4).map(f=>`${f.status==='Completed'?'✓':'•'} ${f.purpose}${f.notes?': '+f.notes:''}`).join(' | ')||'No follow-ups logged';
+        return '<tr><td><b>'+esc(x.m.name)+'</b></td><td>'+esc(x.facName)+'</td><td>'+esc(x.rate==null?'–':Math.round(x.rate)+'%')+'</td><td>'+done.length+' Done · '+pend.length+' Pending</td><td>'+esc(latest?.last?fmtD(latest.last):(latest?.due?'Due '+fmtD(latest.due):'—'))+'</td><td>'+esc(summary)+'</td></tr>';
+      }).join('');
+      const bodyHtml=kpiHtml+'<div class="p-a4-sec"><h2>Student Follow-up Log</h2>'
+        +(members.length?'<table><colgroup><col style="width:16%"><col style="width:14%"><col style="width:9%"><col style="width:15%"><col style="width:13%"><col style="width:33%"></colgroup><thead><tr><th>Student</th><th>Facilitator</th><th>Att %</th><th>Follow-ups</th><th>Last / Due</th><th>Follow-up Notes</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>':'<p>No students in scope.</p>')
+        +'</div>';
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Followup_Report',reportTitle:'Facilitation & Follow-up Report',scopeLine:b.name+(facOnly?' (My Devotees)':''),periodLine:'Till '+fmtD(todayIso),bodyHtml}));
     }
     function openStudentSadhanaEdit(bid,did){
       if(!batchAccess(bid,'configure'))return;
@@ -42832,49 +42982,122 @@ label {
       }
       const notesByMember=new Map();
       for(const n of allNotes){
-        const k=String(n.memberId||'');
-        if(!k)continue;
+        const k=String(n.memberId||'');if(!k)continue;
         if(!notesByMember.has(k))notesByMember.set(k,[]);
         notesByMember.get(k).push(n);
       }
       const state=preachAttendance.get(bid), todayIso=istTodayIso();
       const rep=computePreachReportRange(bid,'2020-01-01',todayIso);
       const stuMap=new Map((rep?.students||[]).map(s=>[s.id,s]));
+      const allBatchFus=(DB.followups||[]).filter(f=>f.batch===bid||(state?.members||[]).some(m=>m.id===f.subject||m.customId===f.subject));
       const rows=[...(state?.members||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{sensitivity:'base',numeric:true}));
-      const summarizeComments=(notes)=>{
-        const comments=notes.filter(n=>n.text&&n.text.trim());
-        if(!comments.length)return '—';
-        const seen=new Set();
-        const parts=[];
-        for(const c of comments){
-          const clean=c.text.trim().replace(/\s+/g,' ');
-          const key=clean.toLowerCase();
-          if(seen.has(key))continue;
-          seen.add(key);
-          const dt=c.createdAt?fmtD(String(c.createdAt).slice(0,10)):'';
-          const by=c.authorName?c.authorName.split(' ')[0]:'';
-          const tag=[dt,by].filter(Boolean).join(', ');
-          parts.push((tag?'['+tag+'] ':'')+clean);
-          if(parts.length>=6)break;
+      const summarizeComments=(notes,mFus)=>{
+        const items=[];
+        for(const n of notes)if(n.text&&n.text.trim())items.push({dt:n.createdAt?fmtD(String(n.createdAt).slice(0,10)):'',by:n.authorName?n.authorName.split(' ')[0]:'',txt:n.text.trim().replace(/\s+/g,' ')});
+        for(const f of mFus)if(f.notes&&f.notes.trim())items.push({dt:f.last?fmtD(f.last):'',by:f.assigned?nameOf(f.assigned).split(' ')[0]:'',txt:`${f.purpose}: ${f.notes.trim().replace(/\s+/g,' ')}`});
+        if(!items.length)return '—';
+        const seen=new Set(), parts=[];
+        for(const c of items){
+          const key=c.txt.toLowerCase();if(seen.has(key))continue;seen.add(key);
+          const tag=[c.dt,c.by].filter(Boolean).join(', ');
+          parts.push((tag?'['+tag+'] ':'')+c.txt);
+          if(parts.length>=5)break;
         }
-        const extra=comments.length>parts.length?` (+${comments.length-parts.length} more)`:'';
-        return parts.join(' • ')+extra;
+        return parts.join(' • ')+(items.length>parts.length?` (+${items.length-parts.length} more)`:'');
       };
-      const bodyHtml=rows.length?'<div class="p-a4-sec"><table>'
-        +'<colgroup><col style="width:15%"><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:14%"><col style="width:29%"></colgroup>'
-        +'<thead><tr><th>Student</th><th>Attended</th><th>Attendance %</th><th>Positive Calls</th><th>Japa</th><th>Current Reading</th><th>Facilitator Remarks Summary</th></tr></thead><tbody>'
-        +rows.map(m=>{
+
+      // Optional natural AI summary of calling & follow-up remarks
+      let aiSummaries={};
+      if(token&&rows.length){
+        try{
+          const aiInput=rows.map(m=>{
+            const d=dv(m.id)||m;
+            const mNotes=notesByMember.get(m.id)||[];
+            const mFus=allBatchFus.filter(f=>f.subject===m.id||(m.customId&&f.subject===m.customId)||(d._id&&f.subject===String(d._id)));
+            const comments=[
+              ...mNotes.filter(n=>n.text&&n.text.trim()).map(n=>`${n.response?n.response+': ':''}${n.text.trim()}`),
+              ...mFus.filter(f=>f.notes&&f.notes.trim()).map(f=>`Follow-up (${f.status}): ${f.purpose} - ${f.notes.trim()}`)
+            ];
+            return {id:m.id,name:m.name,comments};
+          }).filter(x=>x.comments.length>0);
+          if(aiInput.length){
+            const aiRes=await fetch('/api/ai/summarize',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({batchName:b.name,students:aiInput}),signal:AbortSignal.timeout(18000)});
+            const aiOut=await aiRes.json();
+            if(aiRes.ok&&aiOut.success&&aiOut.summaries)aiSummaries=aiOut.summaries;
+          }
+        }catch{}
+      }
+
+      // Compute infographic stats
+      const rates=rows.map(m=>stuMap.get(m.id)?.rate).filter(r=>r!=null);
+      const avgAtt=rates.length?Math.round(rates.reduce((s,v)=>s+v,0)/rates.length*10)/10:null;
+      const attDist=[
+        {lbl:'Regular (≥75%)',v:rates.filter(r=>r>=75).length,c:'#10b981'},
+        {lbl:'Moderate (50–74%)',v:rates.filter(r=>r>=50&&r<75).length,c:'#6366f1'},
+        {lbl:'Needs Care (<50%)',v:rates.filter(r=>r<50).length,c:'#ef4444'},
+        {lbl:'Unmarked',v:rows.length-rates.length,c:'#94a3b8'}
+      ];
+      const sadhanas=rows.map(m=>preachMemberSadhana(bid,m));
+      const jVals=sadhanas.filter(s=>s.rounds!=null&&s.rounds>=0).map(s=>s.rounds);
+      const avgJapa=jVals.length?Math.round(jVals.reduce((s,v)=>s+v,0)/jVals.length*10)/10:null;
+      const japaDist=[
+        {lbl:'16+ rds',v:jVals.filter(v=>v>=16).length,c:'#10b981'},
+        {lbl:'8–15 rds',v:jVals.filter(v=>v>=8&&v<16).length,c:'#6366f1'},
+        {lbl:'0–7 rds',v:jVals.filter(v=>v<8).length,c:'#f59e0b'},
+        {lbl:'Unrecorded',v:rows.length-jVals.length,c:'#94a3b8'}
+      ];
+      const totalFuDone=allBatchFus.filter(f=>f.status==='Completed').length;
+      const totalFuPend=allBatchFus.filter(f=>f.status==='Pending').length;
+      const segBar=(title,items)=>{
+        const tot=items.reduce((s,x)=>s+x.v,0)||1;
+        return `<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#f8fafc">`
+          +`<div style="font-size:10.5px;font-weight:800;text-transform:uppercase;color:#334155;margin-bottom:6px">${esc(title)}</div>`
+          +`<div style="display:flex;height:10px;border-radius:999px;overflow:hidden;background:#e2e8f0;margin-bottom:7px">${items.filter(x=>x.v>0).map(x=>`<i style="width:${(100*x.v/tot).toFixed(1)}%;background:${x.c};display:block"></i>`).join('')}</div>`
+          +`<div style="display:flex;flex-wrap:wrap;gap:6px">${items.map(x=>`<span class="p-pill" style="font-size:10.5px"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${x.c};margin-right:4px"></i>${esc(x.lbl)}: <b>${x.v}</b></span>`).join('')}</div>`
+          +`</div>`;
+      };
+      const kpiHtml=`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px">`
+        +`<div class="p-a4-kpi"><small>Total Students</small><strong>${rows.length}</strong></div>`
+        +`<div class="p-a4-kpi"><small>Avg Attendance</small><strong>${avgAtt==null?'–':avgAtt+'%'}</strong></div>`
+        +`<div class="p-a4-kpi"><small>Avg Japa</small><strong>${avgJapa==null?'–':avgJapa+' rds'}</strong></div>`
+        +`<div class="p-a4-kpi"><small>Follow-ups (Done / Pend.)</small><strong>${totalFuDone} / ${totalFuPend}</strong></div>`
+        +`</div>`
+        +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">${segBar('Attendance Distribution',attDist)}${segBar('Japa Sadhana Distribution',japaDist)}</div>`;
+
+      const bodyHtml=kpiHtml+(rows.length?'<div class="p-a4-sec"><h2>Student-by-Student Progress, Calling &amp; Follow-up Summary</h2>'
+        +'<table style="font-size:11.5px">'
+        +'<colgroup><col style="width:15%"><col style="width:11%"><col style="width:16%"><col style="width:10%"><col style="width:14%"><col style="width:34%"></colgroup>'
+        +'<thead><tr><th>Student &amp; Facilitator</th><th>Attendance</th><th>Sadhana</th><th>Calling</th><th>Follow-ups</th><th>Remarks &amp; Care Summary</th></tr></thead><tbody>'
+        +rows.map((m,idx)=>{
+          const d=dv(m.id)||m;
           const st=stuMap.get(m.id), r=st?.rate, s=preachMemberSadhana(bid,m);
+          const facId=d.facilitator||d.mentor||m.facilitator||'';
+          const facName=facId?nameOf(facId):'Unassigned';
           const attCount=st?`${st.present} / ${st.eligible}`:'0 / 0';
+          const attPct=r==null?'Not recorded':(Math.round(r*10)/10+'%');
+          const attCol=r==null?'#64748b':r>=75?'#059669':r>=50?'#4f46e5':'#dc2626';
           const mNotes=notesByMember.get(m.id)||[];
           const posCount=mNotes.filter(n=>n.response==='Coming').length;
           const totalResp=mNotes.filter(n=>n.response).length;
-          const posStr=totalResp?`${posCount} / ${totalResp} Coming`:'0';
+          const posStr=totalResp?`${posCount} / ${totalResp} Coming`:'—';
+          const mFus=allBatchFus.filter(f=>f.subject===m.id||(m.customId&&f.subject===m.customId)||(d._id&&f.subject===String(d._id)));
+          const fuDone=mFus.filter(f=>f.status==='Completed').length;
+          const fuPend=mFus.filter(f=>f.status==='Pending').length;
+          const fuOver=mFus.filter(f=>f.status==='Pending'&&f.due&&f.due<todayIso).length;
+          const lastFu=mFus.slice().sort((a,b)=>(b.last||b.due||'').localeCompare(a.last||a.due||''))[0];
+          const fuStr=`${fuDone} Done · ${fuPend} Pend.`+(fuOver?` (${fuOver} late)`:'')+(lastFu?.last?`\nLast: ${fmtD(lastFu.last)}`:'');
           const japa=s.rounds!=null&&s.rounds>0?s.rounds+' rds/day':(s.rounds===0?'0 rds/day':'Not recorded');
-          const remSummary=summarizeComments(mNotes);
-          return '<tr><td><b>'+esc(m.name)+'</b></td><td>'+esc(attCount)+'</td><td>'+esc(r==null?'Not recorded':(Math.round(r*10)/10+'%'))+'</td><td>'+esc(posStr)+'</td><td>'+esc(japa)+'</td><td>'+esc(formatReadingBook(s))+'</td><td style="font-size:10.5px;color:#334155">'+esc(remSummary)+'</td></tr>';
-        }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>';
-      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
+          const remSummary=aiSummaries[m.id]||summarizeComments(mNotes,mFus);
+          return `<tr style="${idx%2?'background:#f8fafc':''}">`
+            +`<td><b style="font-size:12px;color:#0f172a">${esc(m.name)}</b><div style="font-size:10px;color:#64748b;margin-top:2px">🤝 ${esc(facName)}</div></td>`
+            +`<td><b style="color:${attCol}">${esc(attPct)}</b><div style="font-size:10.5px;color:#475569">${esc(attCount)} cls</div></td>`
+            +`<td><b>${esc(japa)}</b><div style="font-size:10.5px;color:#475569;margin-top:2px">📖 ${esc(formatReadingBook(s))}</div></td>`
+            +`<td>${esc(posStr)}</td>`
+            +`<td style="white-space:pre-line;font-size:11px">${esc(fuStr)}</td>`
+            +`<td style="font-size:11px;color:#1e293b;line-height:1.45">${esc(remSummary)}</td>`
+            +`</tr>`;
+        }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress, Calling & Follow-up Report',scopeLine:b.name,periodLine:'All time till '+fmtD(todayIso),bodyHtml}));
     }
     function generateCallingReportCanvas({ batchName, sessLine, counts, attStats, byFac }) {
       const pad = 20, innerW = 600, totalW = innerW + pad * 2;
@@ -49853,6 +50076,7 @@ label {
         case 'run-combined-export-pdf':stop();void openCombinedReportPDF();break;
         case 'export-preach-batch-pdf':stop();void openBatchOverviewPDF(t.dataset.b);break;
         case 'export-student-progress-pdf':stop();void openStudentProgressPDF(t.dataset.b);break;
+        case 'export-followup-report-pdf':stop();void openFollowupReportPDF(t.dataset.b);break;
         case 'open-student-sadhana-edit':stop();openStudentSadhanaEdit(t.dataset.b,t.dataset.d);break;
         case 'save-student-sadhana':stop();void saveStudentSadhanaEdit();break;
         case 'toggle-sp-stat':stop();{
@@ -55739,6 +55963,155 @@ installGlobalInputClearButtons();
       const mo = new MutationObserver(() => syncAll());
       if (document.body) mo.observe(document.body, { childList: true, subtree: true });
       syncAll();
+    })();
+
+    (function initBaceFloatingAi() {
+      const fab = document.createElement('button');
+      fab.type = 'button';
+      fab.className = 'bace-ai-fab';
+      fab.setAttribute('aria-label', 'Open BACE AI Assistant');
+      fab.title = 'BACE AI Assistant (Read-only)';
+      fab.innerHTML = '✨';
+
+      const panel = document.createElement('section');
+      panel.className = 'bace-ai-panel';
+      panel.hidden = true;
+      panel.setAttribute('aria-label', 'BACE AI Assistant');
+      panel.innerHTML = `
+        <div class="bace-ai-head">
+          <div class="bace-ai-head-title"><span>✨ BACE AI</span><span class="bace-ai-badge">Read-only · No PII</span></div>
+          <button type="button" class="icon-btn" style="color:#fff" data-ai-close aria-label="Close AI assistant">✕</button>
+        </div>
+        <div class="bace-ai-msgs" id="bace-ai-msgs">
+          <div class="bace-ai-msg is-bot">Hare Krishna! Ask me anything about navigating the website, batch attendance, student progress, or follow-ups. (I am read-only and cannot view personal directory details or Admin Console.)</div>
+        </div>
+        <div class="bace-ai-chips">
+          <button type="button" class="bace-ai-chip" data-ai-q="Summarize what is on this page">Summarize this page</button>
+          <button type="button" class="bace-ai-chip" data-ai-q="Which students need care or follow-up?">Who needs care?</button>
+          <button type="button" class="bace-ai-chip" data-ai-q="How do I export Calling Report & Student PDF?">Export help</button>
+        </div>
+        <form class="bace-ai-form" id="bace-ai-form">
+          <input type="text" id="bace-ai-inp" placeholder="Ask BACE AI..." maxlength="800" autocomplete="off">
+          <button type="submit" id="bace-ai-send">Send</button>
+        </form>
+      `;
+
+      document.body.appendChild(fab);
+      document.body.appendChild(panel);
+
+      const history = [];
+      const msgsEl = panel.querySelector('#bace-ai-msgs');
+      const inpEl = panel.querySelector('#bace-ai-inp');
+      const sendBtn = panel.querySelector('#bace-ai-send');
+
+      function syncVisibility() {
+        const loggedIn = !!(typeof APP !== 'undefined' && APP.user && localStorage.getItem('bace_token'));
+        fab.style.display = loggedIn ? 'grid' : 'none';
+        if (!loggedIn) panel.hidden = true;
+      }
+      setInterval(syncVisibility, 1200);
+      syncVisibility();
+
+      function buildSafeAiContext() {
+        try {
+          const route = (typeof APP !== 'undefined' && APP.route) ? String(APP.route) : '';
+          if (route.includes('admin')) return { route: 'restricted' };
+          const ctx = { route };
+          if (typeof DB !== 'undefined' && Array.isArray(DB.batches)) {
+            ctx.permittedBatches = DB.batches.filter(b => b?.access?.view).map(b => ({ id: b.id, name: b.name, level: b.level }));
+          }
+          const m = /^#\/batch\/([^/?]+)/.exec(route);
+          if (m && typeof computePreachReportRange === 'function') {
+            const bid = decodeURIComponent(m[1]);
+            const rng = typeof preachBatchDateRange === 'function' ? preachBatchDateRange(bid) : null;
+            const rep = rng ? computePreachReportRange(bid, rng.from, rng.to) : null;
+            const state = typeof preachAttendance !== 'undefined' ? preachAttendance.get(bid) : null;
+            if (rep?.batch) {
+              ctx.activeBatch = {
+                id: bid,
+                period: rng,
+                held: rep.batch.held,
+                planned: rep.batch.planned,
+                attendanceRate: rep.batch.rate,
+                uniqueAttended: (rep.students || []).filter(s => (s.present || 0) > 0).length
+              };
+            }
+            if (state?.ready && Array.isArray(state.members)) {
+              const allRep = computePreachReportRange(bid, '2020-01-01', typeof istTodayIso === 'function' ? istTodayIso() : '2026-12-31');
+              const rateMap = new Map((allRep?.students || []).map(s => [s.id, s.rate]));
+              ctx.students = state.members.slice(0, 60).map(stu => {
+                const sad = typeof preachMemberSadhana === 'function' ? preachMemberSadhana(bid, stu) : {};
+                return {
+                  name: stu.name,
+                  attendancePct: rateMap.get(stu.id) ?? null,
+                  japaRounds: sad.rounds ?? null,
+                  readingBook: sad.readingBook || ''
+                };
+              });
+            }
+          }
+          if (typeof DB !== 'undefined' && Array.isArray(DB.followups)) {
+            ctx.followupCounts = {
+              pending: DB.followups.filter(f => f.status === 'Pending').length,
+              completed: DB.followups.filter(f => f.status === 'Completed').length
+            };
+          }
+          return ctx;
+        } catch {
+          return { route: 'unknown' };
+        }
+      }
+
+      function appendMsg(text, who) {
+        const div = document.createElement('div');
+        div.className = 'bace-ai-msg ' + (who === 'user' ? 'is-user' : 'is-bot');
+        div.textContent = text;
+        msgsEl.appendChild(div);
+        msgsEl.scrollTop = msgsEl.scrollHeight;
+        return div;
+      }
+
+      async function askAi(q) {
+        const text = String(q || '').trim();
+        if (!text) return;
+        const token = localStorage.getItem('bace_token');
+        if (!token) return;
+        appendMsg(text, 'user');
+        inpEl.value = '';
+        sendBtn.disabled = true;
+        const thinking = appendMsg('Thinking…', 'bot');
+        try {
+          const res = await fetch('/api/ai/chat', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: text, history, context: buildSafeAiContext() }),
+            signal: AbortSignal.timeout(25000)
+          });
+          const out = await res.json().catch(() => ({}));
+          if (!res.ok || !out.success) throw new Error(out.message || 'AI is currently unavailable.');
+          thinking.textContent = out.reply;
+          history.push({ role: 'user', text }, { role: 'model', text: out.reply });
+          if (history.length > 10) history.splice(0, history.length - 10);
+        } catch (err) {
+          thinking.textContent = err.message || 'Could not reach BACE AI.';
+        } finally {
+          sendBtn.disabled = false;
+          msgsEl.scrollTop = msgsEl.scrollHeight;
+        }
+      }
+
+      fab.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) inpEl.focus();
+      });
+      panel.querySelector('[data-ai-close]').addEventListener('click', () => { panel.hidden = true; });
+      panel.querySelectorAll('[data-ai-q]').forEach(btn => {
+        btn.addEventListener('click', () => void askAi(btn.dataset.aiQ));
+      });
+      panel.querySelector('#bace-ai-form').addEventListener('submit', e => {
+        e.preventDefault();
+        void askAi(inpEl.value);
+      });
     })();
 
   </script>
