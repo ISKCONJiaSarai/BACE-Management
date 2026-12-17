@@ -17,7 +17,15 @@
   <meta name="description"
     content="ISKCON BACE Jia Sarai — Community Operating System for management and preaching.">
   <title>ISKCON BACE — Jia Sarai · Community Operating System</title>
-  <link rel="manifest" href="/manifest.json">
+  <link id="bace-web-manifest" rel="manifest" href="/manifest.json">
+  <script>
+    if (/^\/bace-ai\/?$/.test(location.pathname)) {
+      window.BACE_AI_WEB_APP = true;
+      document.getElementById("bace-web-manifest").href = "/bace-ai.webmanifest";
+      document.querySelector('meta[name="apple-mobile-web-app-title"]').content = "BACE AI";
+      document.title = "BACE AI";
+    }
+  </script>
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
   <link rel="icon" type="image/png" href="/logo.png">
@@ -49140,7 +49148,7 @@ label {
       document.documentElement.setAttribute('data-theme', APP.theme);
 
       applyAccent(APP.route);
-      if(new URLSearchParams(location.search).get('baceCompanion')==='1'){
+      if(window.BACE_AI_WEB_APP||new URLSearchParams(location.search).get('baceCompanion')==='1'){
         document.documentElement.classList.add('bace-ai-companion');
         app.innerHTML='<main id="bace-companion-shell" aria-label="BACE AI"><p>Open the floating button to ask BACE AI.</p><button type="button" class="btn sm" data-act="logout">Sign out</button></main><div id="modal-host">'+modalHTML()+'</div>';
         return;
@@ -55164,7 +55172,7 @@ label {
     /* =========================================================================
        BOOT
        ========================================================================= */
-    if(!window.BACE_NATIVE_AI) installPWA();
+    if(!window.BACE_NATIVE_AI&&!window.BACE_AI_WEB_APP) installPWA();
     if(!window.BACE_NATIVE_AI) try {
       if (new URLSearchParams(window.location.search).get('dev_login') === '1') {
         localStorage.setItem('bace_user', JSON.stringify({ id: 'u-admin', role: 'admin', email: 'terkadambajs@gmail.com', name: 'BACE Administrator', approvalStatus: 'approved', profileCompleted: true }));
@@ -56201,7 +56209,7 @@ installGlobalInputClearButtons();
       ].join('');
       document.body.append(fab, panel);
       const apkLink=panel.querySelector('[data-ai-apk]');
-      if(/Android/i.test(navigator.userAgent)&&new URLSearchParams(location.search).get('baceCompanion')!=='1'){
+      if(!window.BACE_AI_WEB_APP&&/Android/i.test(navigator.userAgent)&&new URLSearchParams(location.search).get('baceCompanion')!=='1'){
         apkLink.hidden=false;apkLink.style.display='grid';
       }
       const msgs = panel.querySelector('.bace-ai-msgs');
@@ -56467,7 +56475,7 @@ installGlobalInputClearButtons();
       }
       let shortcutOpened=false;
       const shortcutParams=new URLSearchParams(location.search);
-      const fromShortcut=shortcutParams.get('baceAi')==='1'||shortcutParams.get('baceCompanion')==='1';
+      const fromShortcut=window.BACE_AI_WEB_APP||shortcutParams.get('baceAi')==='1'||shortcutParams.get('baceCompanion')==='1';
       function syncVisibility() {
         const token = localStorage.getItem('bace_token');
         const hash = String(location.hash || '');

@@ -26,7 +26,7 @@ const server=http.createServer((req,res)=>{
    return res.end(JSON.stringify({success:true,...paths[url.pathname]}));
  }
  if(url.pathname==='/test'){res.setHeader('content-type','text/html');return res.end('<iframe id="v" src="/"></iframe><pre id="result"></pre><script>'+run.toString()+';run();</script>');}
- const f=url.pathname==='/'?'index.html':url.pathname.slice(1); const file=path.join(root,'public',f);
+ const f=url.pathname==='/'||url.pathname==='/bace-ai/'?'index.html':url.pathname.slice(1); const file=path.join(root,'public',f);
  if(!file.startsWith(path.join(root,'public')+path.sep)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',f.endsWith('.css')?'text/css':f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/octet-stream');
  let data=fs.readFileSync(file);
@@ -90,6 +90,10 @@ async function run(){
    iframe.src='/?baceCompanion=1&native=1&signedOut=1';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));
    await wait(()=>body().querySelector('#bace-companion-shell')?.textContent.includes('Link BACE account'));
    if(!body().querySelector('#bace-ai-panel').hidden)throw Error('Native panel opened without a link');
+   iframe.src='/bace-ai/?staff=admin';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));
+   await wait(()=>body().querySelector('#bace-ai-panel')&&!body().querySelector('#bace-ai-panel').hidden);
+   if(iframe.contentDocument.title!=='BACE AI'||iframe.contentDocument.querySelectorAll('link[rel=manifest]').length!==1||!iframe.contentDocument.querySelector('link[rel=manifest]').href.endsWith('/bace-ai.webmanifest')||body().querySelector('.botnav'))throw Error('The BACE AI web app uses the Management shell or identity');
+   ask('What is on my calendar today?');await wait(()=>log().includes('Today on your calendar'));
    out.textContent='BACE_PREACH_UI_PASS';
  }catch(e){out.textContent='BACE_PREACH_UI_FAIL '+String(e)+' '+body().innerText.slice(-460);}
 }
