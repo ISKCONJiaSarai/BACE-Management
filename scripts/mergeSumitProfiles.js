@@ -6,13 +6,10 @@ const STATUS_RANK = { Present: 4, Late: 3, Excused: 2, Absent: 1 };
 async function mergeSumitProfiles() {
   try {
     const candidates = await Devotee.find({
-      name: { $regex: /^sumit\s*(kothe)?(\s*pr\.?)?$/i }
+      name: { $regex: /^\s*(?:hg\s+)?sumit(?:\s+kothe)?(?:\s+(?:pr\.?|prabhu|ji|das))?\s*$/i }
     }).sort({ createdAt: 1 });
 
-    const sumitPrDocs = candidates.filter(d => /^sumit\s*pr\.?$/i.test(d.name.trim()));
-    const sumitKotheDocs = candidates.filter(d => /^sumit\s*kothe(\s*pr\.?)?$/i.test(d.name.trim()));
-
-    const allMatches = [...new Map([...sumitPrDocs, ...sumitKotheDocs].map(d => [d._id.toString(), d])).values()];
+    const allMatches = [...new Map(candidates.map(d => [d._id.toString(), d])).values()];
     if (allMatches.length < 2) {
       return { merged: false, reason: 'Less than 2 Sumit profiles found', count: allMatches.length };
     }
@@ -72,15 +69,17 @@ async function mergeSumitProfiles() {
     const secObjIds = secondaries.map(s => s._id);
     const secStrIds = [...new Set(secondaries.flatMap(s => [s._id.toString(), s.customId].filter(Boolean)))];
 
-    // 1. Re-link Users
+    // 1. Re-link Users safely (avoid unique username E11000 collision)
     await User.updateMany(
       { devotee: { $in: secObjIds } },
-      { $set: { devotee: primaryObjId, username: 'Sumit Kothe Pr' } }
+      { $set: { devotee: primaryObjId } }
     );
-    await User.updateMany(
-      { devotee: primaryObjId },
-      { $set: { username: 'Sumit Kothe Pr' } }
-    );
+    const existingKotheUser = await User.findOne({ username: 'sumit kothe pr' }).lean();
+    const primaryUser = await User.findOne({ devotee: primaryObjId }).sort({ createdAt: 1 });
+    if (primaryUser && (!existingKotheUser || existingKotheUser._id.toString() === primaryUser._id.toString())) {
+      primaryUser.username = 'sumit kothe pr';
+      await primaryUser.save();
+    }
 
     // 2. Re-link Attendance
     await Attendance.updateMany(
@@ -135,6 +134,54 @@ async function mergeSumitProfiles() {
     for (const b of batchesWithFac) {
       b.facilitators = [...new Set((b.facilitators || []).map(f => (secStrIds.includes(String(f)) ? primaryKey : f)))];
       await b.save();
+    }
+
+    // 6b. Replace "Sumit Pr" in DepartmentRoster slots/weeklySlots
+    const DepartmentRoster = mongoose.models.DepartmentRoster;
+    if (DepartmentRoster) {
+      const replaceSumit = val => {
+        if (typeof val !== 'string') return val;
+        return val.replace(/\bSumit\s+Pr\b/gi, 'Sumit Kothe Pr');
+      };
+      const rosters = await DepartmentRoster.find({});
+      for (const r of rosters) {
+        let changed = false;
+        for (const field of ['weeklySlots', 'slots']) {
+          const mapObj = r[field];
+          if (!mapObj || typeof mapObj !== 'object') continue;
+          for (const k1 of Object.keys(mapObj)) {
+            const inner = mapObj[k1];
+            if (!inner || typeof inner !== 'object') continue;
+            for (const sId of Object.keys(inner)) {
+              const slot = inner[sId];
+              if (slot && typeof slot.devotees === 'string') {
+                const updated = replaceSumit(slot.devotees);
+                if (updated !== slot.devotees) {
+                  slot.devotees = updated;
+                  changed = true;
+                }
+              }
+              if (slot && Array.isArray(slot.devOutcomes)) {
+                slot.devOutcomes.forEach(o => {
+                  if (o && typeof o.orig === 'string') {
+                    const u1 = replaceSumit(o.orig);
+                    if (u1 !== o.orig) { o.orig = u1; changed = true; }
+                  }
+                  if (o && typeof o.sub === 'string') {
+                    const u2 = replaceSumit(o.sub);
+                    if (u2 !== o.sub) { o.sub = u2; changed = true; }
+                  }
+                });
+              }
+            }
+          }
+        }
+        if (changed) {
+          r.markModified('weeklySlots');
+          r.markModified('slots');
+          await r.save();
+        }
+      }
     }
 
     // 7. Delete duplicate secondary devotee docs
