@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const Batch = require('../models/Batch');
 const User = require('../models/User');
 const Devotee = require('../models/Devotee');
 const { getDirectoryDuplicateMap, isLegacyMorningCopy } = require('./directoryVisibility');
@@ -850,6 +852,17 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     }
 
     let mergedFromId = null;
+    let pendingToRemove = null;
+    let selectedBatch = null;
+    if (batch !== undefined && batch !== null && batch !== '') {
+      if (typeof batch !== 'string' || !batch.trim() || batch.length > 160) return res.status(400).json({ success: false, message: 'Choose a valid batch.' });
+      const value = batch.trim();
+      const aliases = [{ customId: value }, { name: value }];
+      if (mongoose.Types.ObjectId.isValid(value)) aliases.unshift({ _id: value });
+      selectedBatch = await Batch.findOne({ $or: aliases });
+      if (!selectedBatch) return res.status(400).json({ success: false, message: 'That batch no longer exists. Choose another batch.' });
+      if (!devotee && (!linkToDevoteeId || linkToDevoteeId === 'new')) return res.status(409).json({ success: false, message: 'This applicant has no profile to assign to a batch yet.' });
+    }
 
     // Optional: Link & merge into an existing devotee profile in the database
     if (linkToDevoteeId && String(linkToDevoteeId).trim() && String(linkToDevoteeId) !== 'new') {
@@ -900,7 +913,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         devotee = existingTarget;
 
         if (pendingDoc && pendingDoc._id.toString() !== existingTarget._id.toString()) {
-          await Devotee.deleteOne({ _id: pendingDoc._id });
+          pendingToRemove = pendingDoc._id;
         }
       }
     }
@@ -919,16 +932,12 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         devotee.name = ensurePrSuffix(devotee.name);
       }
       devotee.status = 'Active';
-      if (batch) {
-        if (mongoose.Types.ObjectId.isValid(batch)) {
-          devotee.batch = batch;
-        } else {
-          try {
-            const Batch = require('../models/Batch');
-            const foundBatch = await Batch.findOne({ $or: [{ customId: batch }, { name: batch }] });
-            if (foundBatch) devotee.batch = foundBatch._id;
-          } catch (_) {}
-        }
+      if (selectedBatch && String(devotee.batch || '') !== String(selectedBatch._id)) {
+        const prior = devotee.batch ? await Batch.findById(devotee.batch) : null;
+        devotee.batch = selectedBatch._id;
+        devotee.level = selectedBatch.level;
+        devotee.history = devotee.history || [];
+        devotee.history.push({ type: 'Batch', from: prior?.name || '-', to: selectedBatch.name, date: new Date() });
       }
       if (dept) {
         if (mongoose.Types.ObjectId.isValid(dept)) {
@@ -971,6 +980,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       }
       await user.save();
     }
+    if (pendingToRemove) await Devotee.deleteOne({ _id: pendingToRemove });
 
     res.json({
       success: true,

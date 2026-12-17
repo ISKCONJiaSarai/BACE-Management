@@ -45940,6 +45940,12 @@ label {
                    return `<option value="${esc(ex.id)}" ${sel}>${esc(label)}</option>`;
                  }).join('')}
                </select>
+               <label class="tiny" style="display:block;margin-top:10px;font-weight:700">Batch
+                 <select class="inp" data-approve-batch="${esc(d.id)}" style="display:block;width:100%;font-size:13px">
+                   <option value="">Keep current batch / leave unassigned</option>
+                   ${DB.batches.filter(b => !['Inactive', 'Archived', 'Completed'].includes(b.status)).map(b => `<option value="${esc(b._id || b.id)}">${esc(b.name)}</option>`).join('')}
+                 </select>
+               </label>
              </div>
            </div>
            <div style="display:flex;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px">
@@ -49387,6 +49393,9 @@ label {
       const name = d ? d.name : 'Devotee';
       const linkSel = document.querySelector(`[data-link-select="${id}"]`);
       const linkToDevoteeId = linkSel ? String(linkSel.value || '').trim() : '';
+      const selectedBatch = document.querySelector(`[data-approve-batch="${id}"]`)?.value || '';
+      if (!token) { toast('Sign in again before approving.'); return; }
+      const activeToken = () => localStorage.getItem('bace_token') === token;
       try {
         toast(linkToDevoteeId ? `Linking & approving ${name}...` : `Approving ${name}...`, '⏳');
         let resData = null;
@@ -49396,42 +49405,34 @@ label {
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
             body: JSON.stringify({
               linkToDevoteeId: linkToDevoteeId || undefined,
+              batch: selectedBatch || undefined,
               exactName: d?.name || undefined
             })
           });
           resData = await res.json();
           if (!res.ok || !resData.success) throw new Error(resData.message || 'Approval failed on server');
         }
-        if (linkToDevoteeId) {
-          const target = dv(linkToDevoteeId) || DB.devotees.find(x => x.id === linkToDevoteeId || x.customId === linkToDevoteeId);
-          if (resData?.devotee) {
-            const normTarget = normalizeDevotee(resData.devotee);
-            if (target) {
-              Object.assign(target, normTarget);
-            } else {
-              DB.devotees.unshift(normTarget);
-            }
-          } else if (target) {
-            target.name = name;
-            target.status = 'Active';
-          }
-          if (d && (!target || d.id !== target.id)) {
-            DB.devotees = DB.devotees.filter(x => x.id !== d.id);
-          }
-          const u = DB.users.find(x => x.devotee === id || x.id === id);
-          if (u) {
-            u.approvalStatus = 'approved';
-            if (target || resData?.devotee) u.devotee = (target?.id || resData.devotee.customId || resData.devotee._id);
-          }
-          logAudit('Devotee Linked & Approved', `${name} linked to existing profile and approved`);
-          toast(`${name} linked to existing profile & approved!`, '✅');
-        } else {
-          if (d) d.status = 'Active';
-          const u = DB.users.find(x => x.devotee === id || x.id === id);
-          if (u) u.approvalStatus = 'approved';
-          logAudit('Devotee Approved', `${name} approved by Area Leader`);
-          toast(`${name} approved successfully! They can now log in.`, '✅');
+        if (!activeToken()) return;
+        const saved = resData.devotee;
+        if (saved) {
+          const batchId = saved.batch?._id || saved.batch?.id || saved.batch;
+          const target = (linkToDevoteeId ? dv(linkToDevoteeId) : d) || DB.devotees.find(x =>
+            x._id === saved._id || (saved.customId && (x.id === saved.customId || x.customId === saved.customId)));
+          const canonical = normalizeDevotee({...saved, dob: saved.dob ? String(saved.dob).slice(0, 10) : '',
+            id: target?.id || saved.customId || saved._id,
+            batch: batchId ? (batch(batchId)?.id || batchId) : null });
+          if (target) Object.assign(target, canonical);
+          else DB.devotees.unshift(canonical);
+          if (resData.mergedFromId && d && d.id !== canonical.id) DB.devotees = DB.devotees.filter(x => x.id !== d.id);
+          const u = DB.users.find(x => x.devotee === id || x.id === id || x.id === resData.user?._id);
+          if (u) { u.approvalStatus = 'approved'; u.devotee = canonical.id; }
+          const b = batch(canonical.batch);
+          if (b && typeof loadPreachAttendance === 'function') void loadPreachAttendance(b.id, true);
+          saveDevoteesToStorage();
         }
+        const batchName = saved?.batch ? batch(saved.batch?._id || saved.batch?.id || saved.batch)?.name : '';
+        logAudit(linkToDevoteeId ? 'Devotee Linked & Approved' : 'Devotee Approved', name + (batchName ? ' · ' + batchName : ''));
+        toast(batchName ? name + ' approved and added to ' + batchName + '.' : name + ' approved.');
         render();
       } catch (err) {
         console.error(err);
