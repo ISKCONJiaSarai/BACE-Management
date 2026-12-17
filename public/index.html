@@ -29339,7 +29339,6 @@
       return `<div class="act-menu-wrap" style="position:relative;display:inline-block">
     <button class="icon-btn sm act-menu-btn" data-act="toggle-act-menu" data-id="${a.id}" title="Programme options" style="width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;line-height:1;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);cursor:pointer">⋯</button>
     ${isOpen ? `<div class="act-dropdown-box" data-stop="1" style="position:absolute;right:0;top:34px;z-index:90;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-3);min-width:170px;padding:6px;display:flex;flex-direction:column;gap:3px;text-align:left">
-      <button class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:6px 10px;font-size:12.5px;font-weight:500" data-act="open-activity" data-id="${a.id}">${ic('eye')} View details</button>
       <button class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:6px 10px;font-size:12.5px;font-weight:500" data-act="edit-activity-details" data-id="${a.id}">${ic('edit')} Edit details</button>
       ${bId ? `<button class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:6px 10px;font-size:12.5px;font-weight:500" data-act="go-batch-attendance" data-b="${bId}">${ic('check')} Mark attendance</button>` : ''}
       <div style="height:1px;background:var(--line);margin:3px 0"></div>
@@ -29362,7 +29361,6 @@
     <td data-l="Status">${sbadge(a.status)}</td>
     <td style="text-align:right;white-space:nowrap">
       <div style="display:inline-flex;align-items:center;gap:6px">
-        <button class="btn sm" data-act="open-activity" data-id="${a.id}">Open</button>
         ${renderActMenu(a, a.batch)}
       </div>
     </td></tr>`}).join('')}</tbody></table>`;
@@ -30261,138 +30259,6 @@
    </div>
    <div class="modal-f"><button class="btn" data-act="close-scrim">Cancel</button>
      <button class="btn pri" data-act="save-assign">${ic('check')}Assign seva</button></div></div></div>`;
-    }
-    /* ---- activity detail: completion, actual performer, exceptions ---- */
-    function activityModal(id) {
-      const a = act(id); if (!a) return '';
-      const asg = assignsFor(a.id); const f = filled(a);
-      const mine = asg.find(x => x.devotee === APP.user.devotee);
-      const manager = ownsDept(a.dept) || ownsBatch(a.batch) || ['coordinator', 'admin', 'area_leader', 'preaching_manager'].includes(APP.user.role);
-
-      // Determine current active batch for suggestions (default to activity batch if set)
-      const selBatchId = APP.sideDevFilterBatch !== undefined ? APP.sideDevFilterBatch : (a.batch || '');
-      let scopeDevs = [];
-      let scopeTitle = '';
-
-      if (selBatchId) {
-        const bObj = batch(selBatchId);
-        scopeTitle = bObj ? bObj.name : 'Batch';
-        const bMems = batchMembers(selBatchId);
-        scopeDevs = bMems.filter(x => x.status !== 'Inactive' && !asg.some(s => s.devotee === x.id));
-      } else if (a.dept) {
-        scopeTitle = dept(a.dept)?.name || 'Department';
-        scopeDevs = DB.devotees.filter(x => x.status !== 'Inactive' && x.dept === a.dept && !asg.some(s => s.devotee === x.id));
-      } else {
-        scopeTitle = 'All Devotees';
-        scopeDevs = DB.devotees.filter(x => x.status !== 'Inactive' && !asg.some(s => s.devotee === x.id));
-      }
-      scopeDevs.sort((p, q) => q.attendancePct - p.attendancePct);
-
-      const isMultiDay = a.endDate && a.endDate !== a.date;
-      const whenLabel = isMultiDay
-        ? `${fmtD(a.date)} → ${fmtD(a.endDate)} (${Math.round((new Date(a.endDate) - new Date(a.date)) / (864e5)) + 1} days)`
-        : fmtD(a.date);
-
-      return `<div class="scrim"><div class="modal bace-programme-dialog" data-stop="1" role="dialog" aria-modal="true" aria-label="Programme details">
-   <div class="modal-h"><div><h2 style="font-size:18px">${typeEmoji(a.type)} ${esc(a.name)}</h2>
-     <div class="tiny">${esc(scopeName(a))} · ${whenLabel}${a.start ? ` · ${a.start}–${a.end}` : ''}</div></div>
-     <div style="display:flex;align-items:center;gap:6px;margin-left:auto">
-       ${manager ? `<button class="btn sm" data-act="edit-activity-details" data-id="${a.id}" title="Edit programme details">${ic('edit')}Edit</button>` : ''}
-       ${manager ? `<button class="btn sm danger" data-act="delete-activity" data-id="${a.id}" title="Delete programme">${ic('trash')}</button>` : ''}
-       <button class="icon-btn" data-act="close-scrim" title="Close panel">${ic('x')}</button>
-     </div>
-   </div>
-   <div class="modal-b">
-    <div class="chips" style="margin-bottom:13px">${sbadge(a.status)}${sbadge(a.priority)}${a.location ? badge(a.location, 'grey') : ''}
-      ${isMultiDay ? badge('⛺ Multi-day Camp', 'indigo') : ''}
-      ${a.recurrence !== 'One time' ? badge('🔁 ' + a.recurrence, 'sky') : ''}${a.overridden ? badge('Exception', 'amber') : ''}</div>
-    <p class="muted" style="margin-top:0">${esc(a.desc || '')}</p>
-    ${a.type !== 'Task' ? `<div class="fill-meter" style="margin:14px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px">
-      ${APP.editNeedAct === a.id ? `
-        <div style="display:inline-flex;align-items:center;gap:6px">
-          <span>Required:</span>
-          <button class="btn sm" data-act="act-need-step" data-v="-1" style="padding:2px 7px;font-size:12px">−</button>
-          <input type="number" id="act-need-input" value="${a.need}" min="0" max="99" style="width:48px;padding:3px 6px;text-align:center;font-size:13px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)" onkeydown="if(event.key==='Enter'){document.getElementById('save-need-btn').click();event.preventDefault();}">
-          <button class="btn sm" data-act="act-need-step" data-v="1" style="padding:2px 7px;font-size:12px">+</button>
-          <button class="btn sm pri" id="save-need-btn" data-act="save-act-need" data-id="${a.id}" style="padding:3px 9px;font-size:11px">Save</button>
-          <button class="btn sm" data-act="toggle-edit-need" data-id="${a.id}" style="padding:3px 7px;font-size:11px">✕</button>
-        </div>
-      ` : `
-        <span>Required <b>${a.need}</b>${manager ? `<button class="btn sm" data-act="toggle-edit-need" data-id="${a.id}" style="padding:2px 8px;font-size:11px;margin-left:6px;border-radius:6px">✏️ Edit</button>` : ''}</span>
-      `}
-      <span style="margin-left:auto">Assigned <b>${f}</b></span>
-      ${f < a.need ? `<span class="badge b-red">⚠️ ${a.need - f} MORE REQUIRED</span>` : `<span class="badge b-green">✓ FILLED</span>`}
-    </div>`: ''}
-    ${mine ? `<div class="note" style="margin-bottom:14px"><b>Your assignment:</b> ${mine.state}
-      ${['Completed', 'Completed by Another'].includes(mine.state) ? `<br>Performed by ${esc(nameOf(mine.actualPerformer || mine.devotee))} at ${esc(mine.completedAt || '—')}` : `
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button class="btn sm pri" data-act="complete-self" data-id="${mine.id}">I have done it ✓</button>
-        <button class="btn sm" data-act="complete-other" data-id="${mine.id}">Someone else did this</button>
-        ${mine.state === 'Assigned' ? `<button class="btn sm" data-act="accept-assign" data-id="${mine.id}">Accept</button>
-        <button class="btn sm danger" data-act="decline-assign" data-id="${mine.id}">Decline</button>` : ''}</div>`}</div>` : ''}
-    <h3 style="margin:16px 0 8px">Assigned devotees</h3>
-    <div class="list" style="border:1px solid var(--line);border-radius:12px">
-      ${asg.length ? asg.map(x => `<div class="li" style="display:flex;align-items:center;gap:8px">${av(nameOf(x.devotee))}
-        <span class="grow"><span class="t">${esc(nameOf(x.devotee))}</span>
-        <span class="d">${x.actualPerformer && x.actualPerformer !== x.devotee ? 'Performed by ' + esc(nameOf(x.actualPerformer)) : (x.completedAt ? 'Completed ' + esc(x.completedAt) : esc(dv(x.devotee)?.service || (dv(x.devotee)?.batch ? batch(dv(x.devotee)?.batch)?.name : '')))}</span></span>
-        ${sbadge(x.state)}${manager ? `<button class="btn sm danger" data-act="unassign" data-id="${x.id}" style="padding:3px 8px;font-size:12px">Remove</button>` : ''}</div>`).join('')
-          : '<div class="li tiny">Nobody assigned yet.</div>'}</div>
-    ${manager && a.type !== 'Task' ? `<div style="display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px">
-      <h3 style="margin:0">Suggested devotees (${esc(scopeTitle)})</h3>
-      <button class="btn sm" data-act="toggle-custom-devotee" data-a="${a.id}">+ Custom devotee</button>
-    </div>
-    <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
-      <span class="tiny muted" style="white-space:nowrap">From batch:</span>
-      <select data-act="side-filter-batch" data-a="${a.id}" style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px;background:var(--card);color:var(--ink);flex:1;min-width:0">
-        <option value="" ${!selBatchId ? 'selected' : ''}>All Batches / Community</option>
-        ${DB.batches.map(b => `<option value="${b.id}" ${selBatchId === b.id ? 'selected' : ''}>Batch: ${esc(b.name)} (${batchMembers(b.id).length} members)</option>`).join('')}
-      </select>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-      <select id="scope-devotee-sel" data-act="side-select-assign" data-a="${a.id}" style="flex:1 1 0%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:13px;background:var(--card);color:var(--ink);cursor:pointer;text-overflow:ellipsis">
-        <option value="">${scopeDevs.length ? `Select devotee (${scopeDevs.length} available)...` : 'No available devotees in this batch'}</option>
-        ${scopeDevs.map(d => `<option value="${d.id}">${esc(d.name)}${d.batch && d.batch !== selBatchId ? ` (${batch(d.batch)?.name || ''})` : ''} · ${d.attendancePct}% attendance</option>`).join('')}
-      </select>
-      <button class="btn sm pri" data-act="assign-from-sel" data-a="${a.id}" style="flex-shrink:0;padding:8px 14px;white-space:nowrap">${ic('plus')}Assign</button>
-    </div>
-    ${APP.customDevoteeAct === a.id ? `<div style="display:flex;gap:8px;margin-bottom:12px;background:var(--surface-2);padding:10px 12px;border-radius:10px;border:1px solid var(--line);align-items:center">
-      <input type="text" id="custom-devotee-input" list="side-dev-datalist" placeholder="Search / type devotee name..." style="flex:1 1 0%;min-width:0;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:13px" onkeydown="if(event.key==='Enter'){document.getElementById('assign-custom-btn').click();event.preventDefault();}">
-      <datalist id="side-dev-datalist">
-        ${DB.devotees.filter(x => x.status !== 'Inactive').map(d => `<option value="${esc(d.name)}">${esc(d.name)} (${esc(batch(d.batch)?.name || dept(d.dept)?.name || 'Community')})</option>`).join('')}
-      </datalist>
-      <button class="btn sm pri" id="assign-custom-btn" data-act="assign-custom-devotee" data-a="${a.id}" style="flex-shrink:0">${ic('check')}Assign</button>
-      <button class="btn sm" data-act="toggle-custom-devotee" data-a="${a.id}" style="flex-shrink:0">✕</button>
-    </div>`: ''}` : ''}
-    <h3 style="margin:16px 0 8px">Action items</h3>${checklistBlock(a)}
-    <h3 style="margin:16px 0 8px;display:flex;align-items:center;gap:6px"><span>🍲</span> Prasadam Menu</h3>${prasadamBlock(a)}
-    <h3 style="margin:16px 0 8px">Budget</h3>
-    ${budgetBlock(a.budget || { allocated: 0, spent: 0 })}
-    ${manager ? `<button class="btn sm" style="margin-top:8px" data-act="edit-budget" data-kind="activity" data-id="${a.id}">${ic('edit')}Update budget</button>` : ''}
-    ${a.proof ? `<h3 style="margin:16px 0 8px">Completion proof</h3><div class="note">📷 Photo uploaded by ${esc(nameOf(a.proof.by))} · retained until ${fmtD(a.proof.retainUntil)}</div>` : ''}
-    ${a.report ? `<h3 style="margin:16px 0 8px">Report</h3><div class="note">${esc(a.report)}</div>` : ''}
-    ${a.templateId && manager ? `<h3 style="margin:16px 0 8px">🔁 Recurring exception</h3>
-      <div class="list" style="border:1px solid var(--line);border-radius:12px">
-        <button class="li click" data-act="except-one" data-id="${a.id}"><span class="grow"><span class="t">Change only this occurrence</span>
-          <span class="d">Today's rota changes; the template stays as it is</span></span>${ic('arrow')}</button>
-        <button class="li click" data-act="except-future" data-id="${a.id}"><span class="grow"><span class="t">Change this and all future occurrences</span>
-          <span class="d">Updates the template from this date onward; history is retained</span></span>${ic('arrow')}</button></div>` : ''}
-   </div>
-   <div class="modal-f" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-     <div>
-       ${manager ? `<button class="btn sm danger" data-act="delete-activity" data-id="${a.id}">${ic('trash')}Delete program</button>` : ''}
-     </div>
-     <div style="display:flex;gap:8px;flex-wrap:wrap">
-       ${manager ? `
-         <button class="btn sm" data-act="edit-activity-details" data-id="${a.id}">${ic('edit')}Edit details</button>
-         <button class="btn sm" data-act="go-attendance-act" data-id="${a.id}">${ic('clock')}Mark attendance</button>
-         ${a.status === 'Completed' ? `
-           <button class="btn sm" style="background:var(--green);color:#fff;border-color:var(--green)" data-act="reopen-activity" data-id="${a.id}">${ic('check')}Completed</button>
-         `: `
-           <button class="btn sm pri" data-act="complete-activity" data-id="${a.id}">${ic('check')}Mark completed</button>
-         `}
-       `: ''}
-     </div>
-   </div></div></div>`;
     }
     function openEditActivityForm(activityId) {
       const a = act(activityId);
@@ -48946,7 +48812,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       if (m === 'devotee-stats-photo') return devoteeStatsPhotoModal();
       if (m.kind === 'devotee-photo-picker') return devoteePhotoPickerModal(m.id);
       if (typeof m === 'string') return '';
-      if (m.kind === 'activity') return activityModal(m.id);
       if (m.kind === 'contact') return contactDrawer(m.id);
       if (m.kind === 'sop') return sopModal(m.id);
       if (m.kind === 'sop-form') return sopFormModal();
@@ -49846,8 +49711,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           case 'activity': {
             const a = act(arg);
             if (a) {
-              APP.sideDevFilterBatch = a.batch || '';
-              APP.modal = { kind: 'activity', id: arg };
               if (a.type === 'Class' || a.type === 'Event') return can('preaching') ? viewClasses() : viewCalendar();
               if (a.type === 'Seva' || a.type === 'Service') return can('assign') ? viewAssign() : viewToday();
               if (a.cat === 'Meetings') return viewMeetings();
@@ -51499,30 +51362,20 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             localStorage.setItem('bace_today_panel', '0');
           }
           if (itemType === 'class') {
-            const a = act(itemId);
             APP.filters.cls = APP.filters.cls || { batch: '', type: '', when: 'Upcoming' };
             APP.filters.cls.type = 'Class';
-            APP.sideDevFilterBatch = a ? (a.batch || '') : '';
-            APP.modal = { kind: 'activity', id: itemId };
             const target = can('preaching') ? '#/classes' : '#/calendar';
-            go(target, true);
+            go(target, false);
           } else if (itemType === 'event' || itemType === 'festival') {
-            const a = act(itemId);
             APP.filters.cls = APP.filters.cls || { batch: '', type: '', when: 'Upcoming' };
             APP.filters.cls.type = 'Event';
-            APP.sideDevFilterBatch = a ? (a.batch || '') : '';
-            APP.modal = { kind: 'activity', id: itemId };
             const target = can('preaching') ? '#/classes' : '#/calendar';
-            go(target, true);
+            go(target, false);
           } else if (itemType === 'seva') {
-            const a = act(itemId);
-            APP.sideDevFilterBatch = a ? (a.batch || '') : '';
-            APP.modal = { kind: 'activity', id: itemId };
             const target = can('assign') ? '#/assign' : '#/today';
-            go(target, true);
+            go(target, false);
           } else if (itemType === 'meeting') {
-            APP.modal = { kind: 'activity', id: itemId };
-            go('#/meetings', true);
+            go('#/meetings', false);
           } else if (itemType === 'followup') {
             const fu = DB.followups.find(x => x.id === itemId);
             APP.filters.fu = APP.filters.fu || { bucket: 'All', q: '' };
@@ -51597,10 +51450,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         }
         case 'open-activity': stop(); {
           APP.openActMenuId = null;
-          const a = act(id);
-          APP.sideDevFilterBatch = a ? (a.batch || '') : '';
-          APP.modal = { kind: 'activity', id };
-          render();
           break;
         }
         case 'open-contact': stop(); APP.modal = { kind: 'contact', id }; render(); break;
@@ -52944,7 +52793,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         case 'save-item': {
           const v = collect(), a = act(APP.modal.ctx.id);
           if (v.t.trim()) a.actionItems.push({ t: v.t.trim(), done: false });
-          logAudit('Action item added', a.name); toast('Action item added'); APP.modal = { kind: 'activity', id: a.id }; render(); break
+          logAudit('Action item added', a.name); toast('Action item added'); APP.modal = ''; render(); break
         }
         case 'toggle-task': {
           const tk = act(id); tk.status = tk.status === 'Completed' ? 'Assigned' : 'Completed';
@@ -52961,7 +52810,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const v = collect(), a = act(APP.modal.ctx.id);
           Object.assign(a, { start: v.start, end: v.end, need: +v.need, location: v.location, desc: v.desc, overridden: true });
           logAudit('Exception created', `${a.name} changed for ${fmtD(a.date)} only`);
-          toast('This occurrence changed — the template is unchanged', '🔁'); APP.modal = { kind: 'activity', id: a.id }; render(); break
+          toast('This occurrence changed — the template is unchanged', '🔁'); APP.modal = ''; render(); break
         }
         case 'except-future': stop(); {
           const a = act(id);
@@ -52976,7 +52825,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const changed = DB.activities.filter(x => x.templateId === a.templateId && x.date >= a.date);
           changed.forEach(x => Object.assign(x, { start: v.start, end: v.end, need: +v.need, location: v.location }));
           logAudit('Template changed', `${a.name} changed from ${fmtD(a.date)} onward (${changed.length} occurrences)`);
-          toast(`${changed.length} future occurrences updated — history retained`, '🔁'); APP.modal = { kind: 'activity', id: a.id }; render(); break
+          toast(`${changed.length} future occurrences updated — history retained`, '🔁'); APP.modal = ''; render(); break
         }
         case 'edit-template': stop(); {
           const tpl = DB.templates.find(x => x.id === id);
@@ -54898,7 +54747,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           target.budget = { allocated: +v.allocated || 0, spent: +v.spent || 0 };
           logAudit('Budget updated', (target.name || 'Activity') + ' — ' + money(target.budget.allocated));
           if (kind === 'batch') saveBatchesToStorage();
-          toast('Budget updated', '🧾'); APP.modal = kind === 'activity' ? { kind: 'activity', id: bid } : ''; render(); break
+          toast('Budget updated', '🧾'); APP.modal = ''; render(); break
         }
         /* ---- care extras ---- */
         case 'add-meeting': stop(); openForm('Record personal meeting', [
