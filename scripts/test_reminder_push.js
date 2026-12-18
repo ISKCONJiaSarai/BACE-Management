@@ -1,5 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),crypto=require('crypto');
-const {config,validSubscription,cronAuthorized,deliver}=require('../routes/reminderPush');
+// Exercise real delivery logic with transport and database mocked, never contacting a phone.
+const pushModules={'node:crypto':crypto,'web-push':{},'../models/ReminderDevice':{},'../models':{},'../middleware/preachingAccess':{}};
+const pushModule={exports:{}};
+vm.runInNewContext(fs.readFileSync('routes/reminderPush.js','utf8'),{require:n=>pushModules[n],module:pushModule,Buffer,URL,process});
+const {config,validSubscription,cronAuthorized,deliver}=pushModule.exports;
 const valid={endpoint:'https://fcm.googleapis.com/fcm/send/sample',keys:{p256dh:Buffer.alloc(65).toString('base64url'),auth:Buffer.alloc(16).toString('base64url')}};
 test('only approved push-provider endpoints and valid key lengths are accepted',()=>{
   assert(validSubscription(valid));
@@ -22,7 +26,7 @@ test('same item reaches each opted-in active account device once; no private tex
   const n={customId:'svc_1',devoteeId:'profile1',category:'Management',title:'Special seva',body:'Do not disclose'};
   await Promise.all([deliver([n,n,{customId:'svc_2',devoteeId:'profile2',category:'Management'}],deps),deliver([n],deps)]);
   assert.equal(sent.length,1);
-  assert.equal(sent[0].body,'Open BACE to see your upcoming item.');
+  assert.equal(sent[0].body,'Open BACE to see the details.');
   assert.equal(sent[0].id,'svc_1');
 });
 test('current reminder rows align with Today’s Updates and subscribed devices never replay in-tab alerts',()=>{
@@ -64,10 +68,37 @@ test('notification feed builds a single active assignment from stored roster, re
  vm.runInNewContext(r,{require:n=>modules[n],Date:Clock,console,module:{}});
  const resp=()=>({json(v){this.body=v;},status(v){this.code=v;return this;}});
  const mine=resp(),other=resp();
- await handlers['get/']({query:{devoteeId:'other'},devotee:rows[0]},mine);
- await handlers['get/']({query:{devoteeId:'surya'},devotee:rows[1]},other);
+ await handlers['get/']({query:{devoteeId:'other'},user:{_id:'viewer1'},devotee:rows[0]},mine);
+ await handlers['get/']({query:{devoteeId:'surya'},user:{_id:'viewer2'},devotee:rows[1]},other);
  assert.equal(mine.body.notifications.length,1);
  assert.match(mine.body.notifications[0].title,/Tomorrow's Deity Dressing/);
  assert.equal(other.body.notifications.length,0);
  assert.equal(docs.size,1);
+});
+
+test('an admin announcement targets approved opted-in devices once even if a seva category is disabled',async()=>{
+ const handsets=[{_id:'phone-a',owner:'alice',subscription:valid,prefs:{seva:false}},{_id:'phone-b',owner:'bob',subscription:valid},{_id:'phone-x',owner:'pending',subscription:valid}];
+ const received=[],receipts=new Set();const deps={config:{},Device:{find:()=>({lean:async()=>handsets})},User:{find:()=>({populate:()=>({lean:async()=>[{_id:'alice',devotee:{status:'Active'}},{_id:'bob',devotee:null}]})})},
+ Receipt:{create:async ({_id})=>{if(receipts.has(_id))throw Object.assign(Error(),{code:11000});receipts.add(_id);}},
+ send:async(_,data)=>received.push(JSON.parse(data))};
+ const notice={customId:'notice1',devoteeId:'all',sourceType:'announcement',category:'Management'};
+ await Promise.all([deliver([notice],deps),deliver([notice],deps)]);
+ assert.equal(received.length,2);
+ assert.ok(received.every(n=>n.title==='BACE update'&&n.id==='notice1'));
+ assert.equal(new Set(received.map(n=>n.tag)).size,2);
+});
+test('the three-dot menus keep one setting and render only one icon per title',()=>{
+ const h=fs.readFileSync('public/index.html','utf8');
+ const from=h.indexOf('    function notificationMenu()'),to=h.indexOf('    function viewNotifications()',from);
+ const ctx={ic:()=>'',deviceAlertButton:()=>'<button>Turn on notifications</button>'};
+ vm.runInNewContext(h.slice(from,to),ctx);
+ assert.match(ctx.notificationMenu(),/<details.*data-notif-actions/);
+ assert.match(ctx.notificationMenu(),/<summary.*Notification actions/);
+ assert.equal(ctx.notificationTitle({title:'📖 Today’s class',em:'📖'}),'Today’s class');
+ assert.equal(ctx.notificationTitle({title:'📖 Today’s class',em:'🔔'}),'Today’s class');
+ assert.doesNotMatch(h,/Disable phone alerts|Enable phone alerts|Weekly Batch Sessions/);
+ const r=fs.readFileSync('routes/notificationRoutes.js','utf8');
+ assert.doesNotMatch(r,/Weekly Batch Classes/);
+ assert.match(r,/dismissedBy:\{\$ne:viewer\}/);
+ assert.match(r,/await reminders\.deliver\(\[notification\]\)/);
 });

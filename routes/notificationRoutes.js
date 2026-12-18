@@ -12,7 +12,6 @@ const {
   Devotee,
   DepartmentRoster,
   Activity,
-  Batch,
   Followup
 } = require('../models');
 
@@ -36,11 +35,6 @@ function getISTDateString(offsetDays = 0) {
 function getDayKey(dateStr) {
   const d = new Date(dateStr + 'T12:00:00Z');
   return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] || 'Mon';
-}
-
-function getFullDayName(dateStr) {
-  const d = new Date(dateStr + 'T12:00:00Z');
-  return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()] || 'Monday';
 }
 
 function fmtShortDate(dateStr) {
@@ -153,7 +147,7 @@ async function syncDevoteeServiceNotifications() {
 
   const SharedProgramme = mongoose.models.SharedProgramme;
 
-  const [devotees, rosters, sharedProgrammes, activities, batches, followups, outings, camps] = await Promise.all([
+  const [devotees, rosters, sharedProgrammes, activities, followups, outings, camps] = await Promise.all([
     Devotee.find({ status: { $nin: ['inactive','Inactive','Pending Approval','pending'] } }).select('+initiatedName +nameAliases').lean(),
     DepartmentRoster.find({ deptKey: { $in: ['deity', 'cleaning'] } }).lean(),
     SharedProgramme ? SharedProgramme.find({ archived: false }).lean() : Promise.resolve([]),
@@ -163,7 +157,6 @@ async function syncDevoteeServiceNotifications() {
         $lte: new Date(tomorrowStr + 'T23:59:59.999Z')
       }
     }).lean(),
-    Batch.find({ status: 'Active' }).lean(),
     Followup.find({ status: 'Pending', due: { $in: [todayStr, tomorrowStr] } }).lean(),
     Outing.find({ status: { $ne: 'Completed' }, date: { $in: [todayStr, tomorrowStr] } }).lean(),
     Camp.find({ status: { $ne: 'Completed' } }).lean()
@@ -213,7 +206,6 @@ async function syncDevoteeServiceNotifications() {
     const { dateStr, isToday, label, shortDate } = dateInfo;
     const prefix = isToday ? "Today's" : "Tomorrow's";
     const whenText = isToday ? `today (${shortDate})` : `tomorrow (${shortDate})`;
-    const fullDay = getFullDayName(dateStr);
 
     // 1. Deity & Cleaning Department Rosters
     for (const [deptKey, roster, deptLabel, em, link] of [
@@ -268,18 +260,15 @@ async function syncDevoteeServiceNotifications() {
     }
 
     // 3. SharedProgrammes (Seva, Service, Class, Event, Task, Responsibility)
-    const coveredBatchIdsForDate = new Set();
     for (const sp of sharedProgrammes) {
       const r = sp.record || {};
       if (r.kind === 'template') continue;
       if (r.status === 'Cancelled' || r.status === 'Completed') continue;
       if (r.schedule?.noClass) {
-        if (sp.batch && r.date===dateStr) coveredBatchIdsForDate.add(sp.batch);
         continue;
       }
       const inRange = r.date === dateStr || (r.date && r.endDate && r.date <= dateStr && r.endDate >= dateStr);
       if (!inRange) continue;
-      if (sp.batch) coveredBatchIdsForDate.add(sp.batch);
 
       const assignments = Array.isArray(sp.assignments) ? sp.assignments : [];
       for (const dev of devotees) {
@@ -324,35 +313,6 @@ async function syncDevoteeServiceNotifications() {
             em,
             category: actType === 'Class' || actType === 'Event' ? 'Preaching' : 'Management',
             link: `#/activity/${act.customId || act._id}`
-          });
-        }
-      }
-    }
-
-    // 5. Weekly Batch Classes (if not already overridden by SharedProgramme)
-    for (const b of batches) {
-      if (b.day !== fullDay) continue;
-      const bIds = [b._id?.toString(), b.customId].filter(Boolean);
-      if (bIds.some(id => coveredBatchIdsForDate.has(id))) continue;
-
-      const stewards = [
-        b.coordinator,
-        b.secretary,
-        b.incharge,
-        ...(Array.isArray(b.facilitators) ? b.facilitators : []),
-        ...(Array.isArray(b.volunteers) ? b.volunteers : [])
-      ].filter(Boolean);
-
-      if (!stewards.length) continue;
-      for (const dev of devotees) {
-        if (stewards.some(st => belongs(st, dev))) {
-          const timeStr = b.time ? ` (${b.time})` : '';
-          queueNotif(dev, dateInfo, `batch_${b.customId || b._id}`, {
-            title: `📖 ${prefix} Batch Session: ${b.name}${timeStr}`,
-            body: `Your batch "${b.name}" meets ${whenText}${b.time ? ' at ' + b.time : ''}.`,
-            em: '📖',
-            category: 'Preaching',
-            link: `#/batch/${b.customId || b._id}`
           });
         }
       }
@@ -488,7 +448,7 @@ function recipient(req,broadcast=false) {
 function byNotificationId(value) {
   return {$or:[{customId:value},...(/^[0-9a-f]{24}$/i.test(value)?[{_id:value}]:[])]};
 }
-let syncRunning;
+let syncRunning, syncedAt=0;
 function syncOnce() {
   if(!syncRunning) syncRunning=syncRealSystemNotifications().finally(()=>{syncRunning=null;});
   return syncRunning;
@@ -499,25 +459,24 @@ reminders.register(router,syncOnce);
 // @desc    Get all real notifications (optionally filtered by devoteeId, category, unread)
 router.get('/', ...requireApproved, async (req, res) => {
   try {
-    await syncOnce();
+    if(Date.now()-syncedAt>60000){await syncOnce();syncedAt=Date.now();}
 
+    const viewer=String(req.user._id);
     const query = {
-      dismissed: { $ne: true }, obsolete: {$ne:true}, customId:{$not:/^dev_pending_/}, ...recipient(req,true)
+      dismissed: { $ne: true }, dismissedBy:{$ne:viewer}, obsolete: {$ne:true}, sourceType:{$ne:'batch'}, customId:{$not:/^(dev_pending_|svc_.*_\d{4}-\d{2}-\d{2}_batch_)/}, ...recipient(req,true)
     };
 
     if (req.query.category && req.query.category !== 'All') {
       query.category = req.query.category;
     }
-    if (req.query.unread === 'true') {
-      query.read = false;
-    }
     const notifs = await Notification.find(query).sort({ createdAt: -1, date: -1 }).lean();
 
     // Normalize id field for frontend compatibility
-    const formatted = notifs.map(n => ({
+    const formatted = notifs.map(({readBy,dismissedBy,...n}) => ({
       ...n,
+      read: !!n.read || !!readBy?.includes(viewer),
       id: n.customId || n._id.toString()
-    }));
+    })).filter(n=>req.query.unread!=='true'||!n.read);
 
     const unreadCount = formatted.filter(n => !n.read).length;
 
@@ -548,6 +507,7 @@ router.post('/', ...requireApproved,requireAdminOrAreaLeader, async (req, res) =
     const notification = await Notification.create({
       customId: generatedId,
       devoteeId: devoteeId || 'all',
+      sourceType:'announcement',
       title,
       body,
       em: em || '🔔',
@@ -557,6 +517,7 @@ router.post('/', ...requireApproved,requireAdminOrAreaLeader, async (req, res) =
       date: new Date().toISOString()
     });
 
+    try { await reminders.deliver([notification]); } catch(e) { console.warn('BACE notification push unavailable:', e.name); }
     res.status(201).json({
       success: true,
       notification: {
@@ -573,28 +534,39 @@ router.post('/', ...requireApproved,requireAdminOrAreaLeader, async (req, res) =
 // Read/dismiss personal reminders without mutating another recipient's inbox.
 router.post('/mark-all-read',...requireApproved,async(req,res,next)=>{
   try {
-    const result=await Notification.updateMany({...recipient(req),dismissed:{$ne:true}},{$set:{read:true}});
+    const personal=await Notification.updateMany({...recipient(req),dismissed:{$ne:true}},{$set:{read:true}});
+    const broadcast=await Notification.updateMany({devoteeId:'all',dismissed:{$ne:true}},{$addToSet:{readBy:String(req.user._id)}});
+    const result={modifiedCount:personal.modifiedCount+broadcast.modifiedCount};
     res.json({success:true,modifiedCount:result.modifiedCount});
   }catch(e){next(e);}
 });
 async function markOne(req,res,next) {
   try {
-    const n=await Notification.findOneAndUpdate({...recipient(req),...byNotificationId(req.params.id)},{$set:{read:true}},{new:true}).lean();
-    if(!n)return res.sendStatus(404);
-    res.json({success:true,notification:{...n,id:n.customId||String(n._id)}});
+    const target=byNotificationId(req.params.id);
+    const n=await Notification.findOneAndUpdate({...recipient(req),...target},{$set:{read:true}},{new:true}).lean();
+    const updated=n||await Notification.findOneAndUpdate({devoteeId:'all',...target},{$addToSet:{readBy:String(req.user._id)}},{new:true}).lean();
+    if(!updated)return res.sendStatus(404);
+    res.json({success:true});
   }catch(e){next(e);}
 }
 router.patch('/:id/read',...requireApproved,markOne);
 router.put('/:id/read',...requireApproved,markOne);
 router.delete('/:id',...requireApproved,async(req,res,next)=>{
   try {
-    const result=await Notification.updateMany({...recipient(req),...byNotificationId(req.params.id)},{$set:{read:true,dismissed:true}});
+    const target=byNotificationId(req.params.id);
+    const viewer=String(req.user._id);
+    const personal=await Notification.updateMany({...recipient(req),...target},{$set:{read:true,dismissed:true}});
+    const broadcast=await Notification.updateMany({devoteeId:'all',...target},{$addToSet:{dismissedBy:viewer,readBy:viewer}});
+    const result={modifiedCount:personal.modifiedCount+broadcast.modifiedCount};
     res.json({success:true,deletedCount:result.modifiedCount});
   }catch(e){next(e);}
 });
 router.post('/clear-read',...requireApproved,async(req,res,next)=>{
   try {
-    const result=await Notification.updateMany({...recipient(req),read:true,dismissed:{$ne:true}},{$set:{dismissed:true}});
+    const viewer=String(req.user._id);
+    const personal=await Notification.updateMany({...recipient(req),read:true,dismissed:{$ne:true}},{$set:{dismissed:true}});
+    const broadcast=await Notification.updateMany({devoteeId:'all',readBy:viewer},{$addToSet:{dismissedBy:viewer}});
+    const result={modifiedCount:personal.modifiedCount+broadcast.modifiedCount};
     res.json({success:true,modifiedCount:result.modifiedCount});
   }catch(e){next(e);}
 });

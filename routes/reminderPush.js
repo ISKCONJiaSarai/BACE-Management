@@ -25,8 +25,8 @@ function validSubscription(input) {
   return key(input.keys?.p256dh,65) && key(input.keys?.auth,16);
 }
 function permitted(n,prefs) {
-  return !(n.category==='Management'&&prefs?.seva===false) &&
-    !(n.sourceType==='fu'&&prefs?.followups===false);
+  return n.sourceType==='announcement' || (!(n.category==='Management'&&prefs?.seva===false) &&
+    !(n.sourceType==='fu'&&prefs?.followups===false));
 }
 function cronAuthorized(header,secret=process.env.CRON_SECRET) {
   return !!secret && typeof header==='string' && crypto.timingSafeEqual(
@@ -39,7 +39,7 @@ async function deliver(candidates, deps={}) {
   const send=deps.send||webPush.sendNotification;
   const byDevotee=new Map();
   for(const n of candidates) {
-    if(!n.devoteeId || n.devoteeId==='all' || n.read || n.dismissed) continue;
+    if(!n.devoteeId || (n.devoteeId==='all' && n.sourceType!=='announcement') || n.read || n.dismissed) continue;
     if(!byDevotee.has(n.devoteeId)) byDevotee.set(n.devoteeId,new Map());
     byDevotee.get(n.devoteeId).set(n.customId,n);
   }
@@ -51,10 +51,9 @@ async function deliver(candidates, deps={}) {
   const pending=[];
   for(const device of list) {
     const dev=owners.get(id(device.owner));
-    if(!dev || String(dev.status).toLowerCase()==='inactive' || !validSubscription(device.subscription)) continue;
-    const matches=byDevotee.get(dev.customId)||byDevotee.get(id(dev));
-    if(!matches)continue;
-    for(const n of matches.values()) if(permitted(n,device.prefs))pending.push([device,n]);
+    if(!owners.has(id(device.owner)) || String(dev?.status).toLowerCase()==='inactive' || !validSubscription(device.subscription)) continue;
+    const matches=[...byDevotee.get('all')?.values()||[],...byDevotee.get(dev?.customId)?.values()||byDevotee.get(id(dev))?.values()||[]];
+    for(const n of matches) if(permitted(n,device.prefs))pending.push([device,n]);
   }
   let delivered=0;
   const sendOne=async ([device,n])=>{
@@ -62,7 +61,7 @@ async function deliver(candidates, deps={}) {
     try {await receipts.create({_id:key,expiresAt:new Date(Date.now()+7*864e5)});}
     catch(e){if(e.code===11000)return;throw e;}
     try {
-      await send(device.subscription,JSON.stringify({title:'BACE reminder',body:'Open BACE to see your upcoming item.',id:n.customId,tag:'bace_'+key.slice(0,24),link:'#/notifications'}),{vapidDetails:cfg,TTL:3600,topic:key.slice(0,30),timeout:5000});
+      await send(device.subscription,JSON.stringify({title:n.sourceType==='announcement'?'BACE update':'BACE reminder',body:'Open BACE to see the details.',id:n.customId,tag:'bace_'+key.slice(0,24),link:'#/notifications'}),{vapidDetails:cfg,TTL:3600,topic:key.slice(0,30),timeout:5000});
       delivered++;
     } catch(e) {
       if(e.statusCode===404||e.statusCode===410) await devices.deleteOne({_id:device._id,owner:device.owner});
@@ -79,7 +78,7 @@ function register(router, sync) {
   router.put('/device',...requireApproved,async(req,res,next)=>{
     try {
       if(!config()) return res.sendStatus(503);
-      if(!req.devotee || !validSubscription(req.body?.subscription)) return res.sendStatus(400);
+      if(!validSubscription(req.body?.subscription)) return res.sendStatus(400);
       const {endpoint,keys}=req.body.subscription;
       const _id=hash(endpoint), existing=await Device.findById(_id,'owner').lean();
       if(existing && id(existing.owner)!==id(req.user))return res.sendStatus(409);

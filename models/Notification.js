@@ -34,6 +34,8 @@ const NotificationSchema = new mongoose.Schema({
   },
   serviceDate: { type: String, index: true },
   sourceType: String,
+  readBy: {type:[String],default:undefined},
+  dismissedBy: {type:[String],default:undefined},
   obsolete: { type: Boolean, default:false },
   read: {
     type: Boolean,

@@ -29,7 +29,8 @@ self.addEventListener('push', (event) => {
     }
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(Promise.all([self.registration.showNotification(title, options),
+    self.clients.matchAll({type:'window',includeUncontrolled:true}).then(tabs=>tabs.forEach(tab=>tab.postMessage({type:'BACE_NOTIF_REFRESH'})))]));
 });
 
 self.addEventListener('notificationclick', (event) => {

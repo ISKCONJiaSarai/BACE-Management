@@ -25224,16 +25224,13 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       }
 
       // 3. Activities & Assignments (Seva, Service, Class, Event, Task, Responsibility)
-      const coveredBatches = new Set();
       (DB.activities || []).forEach(a => {
         if (!a || ['Cancelled','Completed','Completed by Another','Missed','Excused'].includes(a.status)) return;
         if (a.schedule?.noClass) {
-          if (a.batch && a.date === dateStr) coveredBatches.add(a.batch);
           return;
         }
         const inRange = a.date === dateStr || (a.date && a.endDate && a.date <= dateStr && a.endDate >= dateStr);
         if (!inRange) return;
-        if (a.batch) coveredBatches.add(a.batch);
 
         const myAsg = (DB.assignments || []).find(asg =>
           asg.activity === a.id &&
@@ -25259,31 +25256,6 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
           status: myAsg?.state || a.status || 'Scheduled',
           assignmentId: myAsg?.id || ''
         });
-      });
-
-      // 4. Weekly Batch Sessions
-      const fullDay = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(dateStr + 'T12:00:00').getDay()];
-      (DB.batches || []).forEach(b => {
-        if (!b || b.status !== 'Active' || b.day !== fullDay || coveredBatches.has(b.id)) return;
-        const stewards = [
-          b.coordinator, b.secretary, b.incharge,
-          ...(Array.isArray(b.facilitators) ? b.facilitators : []),
-          ...(Array.isArray(b.volunteers) ? b.volunteers : [])
-        ].filter(Boolean);
-        if (stewards.some(st => isDevoteeServiceMatch(st, devObj))) {
-          pushItem(`batch_${b.id}`, {
-            id: b.id,
-            type: 'batch',
-            badge: 'Batch Class',
-            em: '📖',
-            color: 'var(--indigo)',
-            name: b.name,
-            time: b.time || '',
-            location: 'Batch Session',
-            link: '#/batch/' + b.id,
-            status: 'Scheduled'
-          });
-        }
       });
 
       // 5. Follow-ups due on dateStr
@@ -25715,6 +25687,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
           window._baceSwReg = reg;
         }).catch(err => console.warn('SW registration notice:', err.message));
         navigator.serviceWorker.addEventListener('message', event => {
+          if(event.data?.type==='BACE_NOTIF_REFRESH')void loadNotificationsFromBackend(true);
           if (event.data && event.data.type === 'BACE_NOTIF_CLICK') {
             if (event.data.id && typeof markNotificationRead === 'function') markNotificationRead(event.data.id);
             if (event.data.link && event.data.link.startsWith('#') && typeof go === 'function') go(event.data.link);
@@ -45777,13 +45750,10 @@ label {
        🔔 NOTIFICATIONS
        ========================================================================= */
     function closeNotificationActions(restoreFocus=false) {
-      if(!APP.notifMenuOpen)return;
-      APP.notifMenuOpen=false;
-      const menu=document.querySelector('[data-notif-actions]');
-      menu?.querySelector('[data-notif-popup]')?.remove();
-      const trigger=menu?.querySelector('[data-act="toggle-notif-menu"]');
-      trigger?.setAttribute('aria-expanded','false');
-      if(restoreFocus)trigger?.focus();
+      for (const menu of document.querySelectorAll('[data-notif-actions][open]')) {
+        menu.open=false;
+        if(restoreFocus)menu.querySelector('summary')?.focus();
+      }
     }
     document.addEventListener('pointerdown',event=>{
       if(!event.target.closest('[data-notif-actions]'))closeNotificationActions();
@@ -45791,28 +45761,39 @@ label {
     document.addEventListener('keydown',event=>{
       if(event.key==='Escape')closeNotificationActions(true);
     });
+    document.addEventListener('toggle',event=>{
+      if(event.target.matches?.('[data-notif-actions]')&&!event.target.open&&APP.notificationRenderPending){APP.notificationRenderPending=false;render();}
+    },true);
+    function notificationMenu() {
+      return `<details data-notif-actions style="position:relative;flex-shrink:0;z-index:91">
+        <summary class="icon-btn sm" aria-label="Notification actions" title="Notification actions" style="list-style:none;width:34px;height:34px;display:grid;place-items:center;cursor:pointer">⋯</summary>
+        <div data-notif-popup style="position:absolute;inset-inline-end:0;top:38px;z-index:90;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-3);min-width:174px;padding:5px;display:grid;gap:2px;text-align:left">
+          ${deviceAlertButton()}
+          <button type="button" class="btn sm ghost" data-act="mark-all-read">${ic('check')} Mark all read</button>
+          <button type="button" class="btn sm ghost" data-act="clear-read-notifs">${ic('trash')} Clear read</button>
+          <button type="button" class="btn sm ghost" data-act="refresh-notifs">${ic('repeat')} Refresh</button>
+        </div></details>`;
+    }
+    function notificationTitle(n) {
+      let title=String(n.title||'');
+      const icon=String(n.em||'').trim();
+      if(icon&&title.trimStart().startsWith(icon))return title.trimStart().slice(icon.length).trimStart();
+      return title.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u,'');
+    }
     function viewNotifications() {
       const rows = DB.notifications || [];
       return `<div class="page-head bace-notif-head" style="margin-bottom:14px">
         <div style="min-width:0"><div class="eyebrow">🔔 Alerts</div><h1 style="margin:0">Notifications</h1></div>
-        <div class="actions" data-notif-actions style="position:relative;flex-shrink:0">
-          ${deviceAlertButton()}
-          <button type="button" class="icon-btn sm" aria-label="Notification actions" aria-expanded="${!!APP.notifMenuOpen}" data-act="toggle-notif-menu" title="Notification actions" style="width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;line-height:1;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);cursor:pointer">⋯</button>
-          ${APP.notifMenuOpen ? `<div data-notif-popup data-stop="1" style="position:absolute;left:0;top:34px;z-index:90;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-3);min-width:148px;padding:5px;display:flex;flex-direction:column;gap:2px;text-align:left">
-            <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="mark-all-read">${ic('check')} Mark all read</button>
-            <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="clear-read-notifs">${ic('trash')} Clear read</button>
-            <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="refresh-notifs">${ic('repeat')} Sync</button>
-          </div>` : ''}
-        </div>
+        ${notificationMenu()}
       </div>
       <div class="card">
         ${rows.length ? `<div class="list">${rows.map(n => {
           const cat = n.category || n.cat || 'General';
           return `<div class="li" style="display:flex;align-items:center;gap:8px;padding:9px 12px;${n.read ? '' : 'background:rgba(245,158,11,0.06);border-left:3px solid var(--accent)'}">
-            <span class="av m" style="background:var(--surface-2);color:var(--ink);border-radius:9px;font-size:15px;width:30px;height:30px;flex-shrink:0">${n.em || '🔔'}</span>
+            <span class="av m" style="background:var(--surface-2);color:var(--ink);border-radius:9px;font-size:15px;width:30px;height:30px;flex-shrink:0">${esc(n.em || '🔔')}</span>
             <div class="grow click who bace-notif-copy" data-act="click-notif" data-id="${esc(n.id)}" data-link="${esc(n.link || '')}" style="min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span class="badge b-grey" style="font-size:9.5px;padding:1px 6px;flex-shrink:0;text-transform:uppercase;letter-spacing:.03em">${esc(cat)}</span>
-              <div class="bace-notif-text"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}</div>
+              <div class="bace-notif-text"><b>${esc(notificationTitle(n))}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}</div>
             </div>
             <span class="tiny" style="color:var(--ink-3);white-space:nowrap;font-size:10.5px;flex-shrink:0">${relD(n.date)}</span>
             <div style="display:flex;gap:3px;align-items:center;flex-shrink:0" onclick="event.stopPropagation();">
@@ -46209,7 +46190,7 @@ label {
               ${n.imageUrl ? `<img src="${esc(n.imageUrl)}" alt="Poster" style="width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex-shrink:0">` : `<div style="width:42px;height:42px;border-radius:10px;background:var(--saffron-soft);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">📌</div>`}
               <div class="grow" style="min-width:0">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  <b style="font-size:14px;color:var(--ink)">${esc(n.title)}</b>
+                  <b style="font-size:14px;color:var(--ink)">${esc(notificationTitle(n))}</b>
                   ${badge(n.badge || 'Notice', n.active !== false ? 'saffron' : 'grey')}
                   ${badge(n.active !== false ? 'Active' : 'Paused', n.active !== false ? 'green' : 'grey')}
                 </div>
@@ -47762,7 +47743,7 @@ label {
             <div class="noticeboard-item">
               ${n.imageUrl ? `<img src="${esc(n.imageUrl)}" alt="${esc(n.title)}" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">` : ''}
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-                <div style="font-size:14.5px;font-weight:700;color:var(--ink);line-height:1.3">${esc(n.title)}</div>
+                <div style="font-size:14.5px;font-weight:700;color:var(--ink);line-height:1.3">${esc(notificationTitle(n))}</div>
                 ${badge(n.badge || 'Notice', 'saffron')}
               </div>
               ${n.summary ? `<div style="font-size:12.5px;color:var(--ink-2);line-height:1.45">${esc(n.summary)}</div>` : ''}
@@ -47848,15 +47829,6 @@ label {
       } catch {}
     }
 
-    function getDismissedLocalNotifsSet() {
-      try {
-        const arr = JSON.parse(localStorage.getItem('bace_dismissed_local_notifs') || '[]');
-        return new Set(Array.isArray(arr) ? arr : []);
-      } catch {
-        return new Set();
-      }
-    }
-
     async function showSystemNotification(title, options) {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       try {
@@ -47883,7 +47855,7 @@ label {
       const shown = getShownDeviceNotifsSet();
       const prefs = DB.notifPrefs || {};
       const unread = notifs.filter(n => {
-        if (!n || n.read || !n.id || shown.has(n.id) || n.serviceDate) return false;
+        if (!devicePushActive() || !n || n.read || !n.id || shown.has(n.id) || n.serviceDate || n.sourceType==='announcement') return false;
         const cat = n.category || n.cat || 'General';
         if (cat === 'Management' && prefs['Seva & assignments'] === false) return false;
         if (cat === 'Preaching' && prefs['Follow-ups'] === false && (n.title || '').includes('Follow-up')) return false;
@@ -47908,10 +47880,10 @@ label {
     const devicePushKey=()=> 'bace_push_active:'+devicePushAccount();
     const devicePushActive=()=>!!devicePushAccount()&&('Notification' in window)&&Notification.permission==='granted'&&localStorage.getItem(devicePushKey())==='1';
     function deviceAlertButton() {
-      if(!APP.user?.devotee||APP.user.approvalStatus!=='approved')return '';
+      if(APP.user?.approvalStatus!=='approved')return '';
       const active=devicePushActive();
       const action=active?'disable-device-notifs':'enable-device-notifs';
-      return '<button type="button" class="btn sm" data-act="'+action+'">'+(active?'Disable phone alerts':'Enable phone alerts')+'</button>';
+      return '<button type="button" class="btn sm ghost" data-act="'+action+'">'+(active?'Turn off notifications':'Turn on notifications')+'</button>';
     }
     async function disableDevicePush(token=localStorage.getItem('bace_token')) {
       const key=devicePushKey();
@@ -47957,53 +47929,11 @@ label {
         }
         if(!reply.ok){await sub.unsubscribe();throw Error('Subscription could not be saved');}
         localStorage.setItem(key,'1');
-        toast('Phone alerts enabled for this device.');
+        toast('Notifications are on for this device.');
         render();
       }catch(e){toast('Phone alerts could not be enabled on this device.');}
     }
 
-    function buildLocalDevoteeServiceNotifications() {
-      const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
-      if (!myDev || typeof getDevoteeServicesForDate !== 'function') return [];
-      const todayStr = baceReminderDate();
-      const tomorrowStr = baceReminderDate(1);
-      const dismissed = getDismissedLocalNotifsSet();
-      const primaryDevId = String(myDev.customId || myDev.id || APP.user.devotee);
-      const out = [];
-      [
-        { dateStr: todayStr, isToday: true, prefix: "Today's", whenText: `today (${fmtD(todayStr)})` },
-        { dateStr: tomorrowStr, isToday: false, prefix: "Tomorrow's", whenText: `tomorrow (${fmtD(tomorrowStr)})` }
-      ].forEach(dInfo => {
-        const svcs = getDevoteeServicesForDate(myDev, dInfo.dateStr);
-        svcs.forEach(s => {
-          const safeSource = String(s.sourceKey || `${s.type}_${s.id}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
-          const safeDev = primaryDevId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
-          const customId = `svc_${safeDev}_${dInfo.dateStr}_${safeSource}`;
-          if (dismissed.has(customId)) return;
-          const timeStr = s.time ? ` (${s.time})` : '';
-          out.push({
-            id: customId,
-            customId,
-            devoteeId: primaryDevId, serviceDate:dInfo.dateStr,
-            title: `${s.em} ${dInfo.prefix} ${s.badge}: ${s.name}${timeStr}`,
-            body: `You are scheduled for ${s.name} (${s.badge}) ${dInfo.whenText}${s.time ? ' at ' + s.time : ''}${s.location ? ' · ' + s.location : ''}.`,
-            em: s.em || '🔔',
-            category: (s.type === 'class' || s.type === 'event' || s.type === 'batch') ? 'Preaching' : s.type === 'outing' ? 'Community' : s.type === 'camp' ? 'Care' : 'Management',
-            cat: (s.type === 'class' || s.type === 'event' || s.type === 'batch') ? 'Preaching' : s.type === 'outing' ? 'Community' : s.type === 'camp' ? 'Care' : 'Management',
-            link: s.link || '#/today',
-            read: false,
-            date: new Date().toISOString()
-          });
-        });
-      });
-      return out;
-    }
-
-    function notificationHeaders(json=false,token=localStorage.getItem('bace_token')) {
-      return {...(json?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})};
-    }
-
-    let notificationLoad=null;
     async function loadNotificationsFromBackend(force = false) {
       const token=localStorage.getItem('bace_token');
       if(!token||!APP.user?.profileCompleted||APP.user.approvalStatus!=='approved')return;
@@ -48011,7 +47941,7 @@ label {
       notificationLoad=token;
       const url='/api/notifications';
       try {
-        const res = await fetch(url,{headers:notificationHeaders(false,token)});
+        const res = await fetch(url,{headers:notificationHeaders(false,token),cache:'no-store',signal:AbortSignal.timeout(12000)});
         if(token!==localStorage.getItem('bace_token'))return;
         if (res.ok) {
           const data = await res.json();
@@ -48023,14 +47953,13 @@ label {
               cat: n.category || n.cat || 'General',
               category: n.category || n.cat || 'General'
             }));
-            const dismissed=getDismissedLocalNotifsSet();
-            const previous=new Map((DB.notifications||[]).map(n=>[n.id,n]));
-            DB.notifications=serverList.filter(n=>!dismissed.has(n.id)).map(n=>({...n,read:n.read||!!previous.get(n.id)?.read}));
+            const changed=JSON.stringify(DB.notifications||[])!==JSON.stringify(serverList);
+            DB.notifications=serverList;
             updateNotificationBadge();
             void dispatchDeviceNotifications(DB.notifications);
-            if (APP.todayPanelOpen || APP.mobileTodayOpen) render();
-            if (APP.modal === 'notif' || APP.route === '#/notifications' || APP.route === 'notifications') {
-              render();
+            if(changed && (APP.todayPanelOpen||APP.mobileTodayOpen||APP.modal==='notif'||APP.route==='#/notifications'||APP.route==='notifications')) {
+              if(document.querySelector('[data-notif-actions][open]'))APP.notificationRenderPending=true;
+              else render();
             }
             return;
           }
@@ -48040,14 +47969,7 @@ label {
       }
       finally { if(notificationLoad===token)notificationLoad=null; }
       if(token!==localStorage.getItem('bace_token'))return;
-      // Offline/fallback: still populate local devotee service notifications for today & tomorrow
-      const existingIds = new Set((DB.notifications || []).map(n => n.id));
-      const localExtras = buildLocalDevoteeServiceNotifications().filter(n => !existingIds.has(n.id));
-      if (localExtras.length) {
-        DB.notifications = [...localExtras, ...(DB.notifications || [])];
-        updateNotificationBadge();
-        void dispatchDeviceNotifications(DB.notifications);
-      }
+
     }
 
     function updateNotificationBadge() {
@@ -48096,11 +48018,6 @@ label {
 
     async function deleteNotification(notifId) {
       if (!notifId) return;
-      try {
-        const dSet = getDismissedLocalNotifsSet();
-        dSet.add(notifId);
-        localStorage.setItem('bace_dismissed_local_notifs', JSON.stringify([...dSet].slice(-250)));
-      } catch {}
       DB.notifications = (DB.notifications || []).filter(x => x.id !== notifId && x.customId !== notifId && x._id !== notifId);
       updateNotificationBadge();
       toast('Notification removed', '🗑');
@@ -48134,32 +48051,14 @@ label {
       }
     }
 
-    async function createNotification(notifData) {
-      const newNotif = {
-        id: notifData.id || notifData.customId || ('notif_' + Date.now().toString(36)),
-        em: notifData.em || '🔔',
-        title: notifData.title || 'Notification',
-        body: notifData.body || '',
-        category: notifData.category || notifData.cat || 'General',
-        cat: notifData.category || notifData.cat || 'General',
-        date: notifData.date || new Date().toISOString(),
-        read: false,
-        link: notifData.link || ''
-      };
-      DB.notifications = DB.notifications || [];
-      DB.notifications.unshift(newNotif);
-      render();
-      try {
-        await fetch('/api/notifications', {
-          method: 'POST',
-          headers:notificationHeaders(true),
-          body: JSON.stringify(newNotif)
-        });
-      } catch (err) {
-        console.warn('Notice: Failed to save notification to MongoDB:', err.message);
-      }
+    async function createNotification(data) {
+      const token=localStorage.getItem('bace_token');
+      const res=await fetch('/api/notifications',{method:'POST',headers:notificationHeaders(true,token),body:JSON.stringify(data)});
+      if(!res.ok)throw Error('Could not publish the notification. Try again.');
+      const payload=await res.json();
+      if(!payload.success)throw Error('Could not publish the notification. Try again.');
+      if(token===localStorage.getItem('bace_token'))void loadNotificationsFromBackend(true);
     }
-
     function notifDrawer() {
       const tab = APP.notifTab || 'all';
       const allNotifs = DB.notifications || [];
@@ -48183,8 +48082,7 @@ label {
         <button class="notif-filter-btn ${tab === 'all' ? 'on' : ''}" data-act="notif-tab" data-tab="all">All (${allNotifs.length})</button>
         <button class="notif-filter-btn ${tab === 'unread' ? 'on' : ''}" data-act="notif-tab" data-tab="unread">Unread (${unreadCount})</button>
         <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
-          ${deviceAlertButton()}
-          <button class="btn sm link" data-act="refresh-notifs" title="Sync with MongoDB" style="font-size:11px;padding:3px 6px;color:var(--ink-3)">🔄 Sync</button>
+          ${notificationMenu()}
         </div>
       </div>
       <div class="modal-b" style="padding:0">
@@ -48192,10 +48090,10 @@ label {
           <div class="notif-list">
             ${filtered.map(n => `
               <div class="notif-item ${n.read ? 'read' : 'unread'}" data-act="click-notif" data-id="${esc(n.id)}" data-link="${esc(n.link || '')}">
-                <div class="notif-icon-box">${n.em || '🔔'}</div>
+                <div class="notif-icon-box">${esc(n.em || '🔔')}</div>
                 <div class="notif-content">
                   <div class="notif-title-row">
-                    <span class="notif-title">${esc(n.title)}</span>
+                    <span class="notif-title">${esc(notificationTitle(n))}</span>
                     <span class="tiny" style="color:var(--ink-3);white-space:nowrap">${relD(n.date)}</span>
                   </div>
                   <div class="notif-body">${esc(n.body)}</div>
@@ -48532,7 +48430,7 @@ label {
     }
 
     function permissionsPromptModal() {
-      const notifSupported = 'Notification' in window;
+      const notifSupported = 'Notification' in window && 'PushManager' in window && !!navigator.serviceWorker;
       const notifPerm = notifSupported ? Notification.permission : 'unsupported';
       const micSupported = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
       const micPerm = APP._micPerm || (micSupported ? 'prompt' : 'unsupported');
@@ -48545,8 +48443,8 @@ label {
           <div class="list" style="border:1px solid var(--line);border-radius:12px">
             <div class="li" style="display:flex;align-items:center;gap:10px">
               <span style="font-size:20px">🔔</span>
-              <span class="grow"><span class="t">Notifications</span><span class="d">Alerts for services, assignments &amp; updates</span></span>
-              ${notifPerm === 'granted' ? `<span class="badge b-green">✓ Allowed</span>` : notifPerm === 'denied' ? `<span class="badge b-grey">Blocked</span>` : notifSupported ? `<button class="btn sm pri" data-act="perm-req-notif">Allow</button>` : `<span class="badge b-grey">N/A</span>`}
+              <span class="grow"><span class="t">Notifications</span><span class="d">Show updates and reminders on this device</span></span>
+              ${devicePushActive() ? `<span class="badge b-green">✓ On</span>` : notifPerm === 'denied' ? `<span class="badge b-grey">Blocked</span>` : notifSupported ? `<button class="btn sm pri" data-act="perm-req-notif">Allow</button>` : `<span class="badge b-grey">N/A</span>`}
             </div>
             <div class="li" style="display:flex;align-items:center;gap:10px">
               <span style="font-size:20px">🎙️</span>
@@ -49525,7 +49423,7 @@ label {
       // Apply theme
       document.documentElement.setAttribute('data-theme', APP.theme);
       try {
-        if (!localStorage.getItem('bace_permissions_prompted') && !APP.modal && new URLSearchParams(location.search).get('baceCompanion') !== '1') {
+        if (!localStorage.getItem((matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'bace_webapp_permissions_prompted' : 'bace_permissions_prompted') && !APP.modal && new URLSearchParams(location.search).get('baceCompanion') !== '1') {
           APP.modal = 'permissions-prompt';
           if (navigator.permissions && navigator.permissions.query && !APP._micPermChecked) {
             APP._micPermChecked = true;
@@ -50563,7 +50461,7 @@ label {
         case 'page': APP.page[t.dataset.t] = +t.dataset.p; render(); break;
         case 'fab': APP.fabOpen = !APP.fabOpen; render(); break;
         case 'close-fab': APP.fabOpen = false; render(); break;
-        case 'notifications': APP.modal = 'notif'; render(); break;
+        case 'notifications': APP.modal = 'notif'; render(); void loadNotificationsFromBackend(true); break;
         case 'close-scrim': {
           // Popups must NEVER close when clicking outside the popup box.
           // Must only close when explicitly clicking the top-right cross button or an action button.
@@ -50574,7 +50472,7 @@ label {
           }
           if (!isExplicitBtn) break;
           if (APP.modal === 'permissions-prompt') {
-            try { localStorage.setItem('bace_permissions_prompted', '1'); } catch (e) {}
+            try { localStorage.setItem((matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'bace_webapp_permissions_prompted' : 'bace_permissions_prompted', '1'); } catch (e) {}
           }
           if (typeof APP !== 'undefined' && APP.accountsState) {
             APP.accountsState.activeModal = null;
@@ -55094,14 +54992,14 @@ label {
           const cat = document.getElementById('admNotifCat')?.value || 'General';
           const link = (document.getElementById('admNotifLink')?.value || '').trim();
           if (!title || !msg) { toast('Title and message are required', '⚠️'); break; }
-          void createNotification({title,body:msg,category:cat,link:link||'#/notifications'});
-          toast('Notification broadcast to MongoDB', '🔔');
-          render();
+          t.disabled=true;
+          void createNotification({title,body:msg,category:cat,link:link||'#/notifications'})
+            .then(()=>{toast('Notification published.');render();})
+            .catch(err=>{t.disabled=false;toast(err.message);});
           break;
         }
         /* ---- notifications & permissions ---- */
-        case 'toggle-notif-menu': stop(); APP.notifMenuOpen = !APP.notifMenuOpen; render(); break;
-        case 'dismiss-perm-prompt': stop(); try { localStorage.setItem('bace_permissions_prompted', '1'); } catch (e) {} APP.modal = ''; render(); break;
+        case 'dismiss-perm-prompt': stop(); try { localStorage.setItem((matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'bace_webapp_permissions_prompted' : 'bace_permissions_prompted', '1'); } catch (e) {} APP.modal = ''; render(); break;
         case 'perm-req-notif': stop(); enableDeviceNotifications(); break;
         case 'perm-req-mic': stop(); (async () => {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -55120,7 +55018,7 @@ label {
           render();
         })(); break;
         case 'perm-allow-all': stop(); (async () => {
-          if ('Notification' in window && Notification.permission === 'default') {
+          if ('Notification' in window && 'PushManager' in window && !devicePushActive()) {
             await enableDeviceNotifications();
           }
           if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && APP._micPerm !== 'granted') {
@@ -55132,17 +55030,17 @@ label {
               APP._micPerm = 'denied';
             }
           }
-          try { localStorage.setItem('bace_permissions_prompted', '1'); } catch (e) {}
+          try { localStorage.setItem((matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'bace_webapp_permissions_prompted' : 'bace_permissions_prompted', '1'); } catch (e) {}
           APP.modal = '';
           render();
         })(); break;
-        case 'enable-device-notifs': stop(); enableDeviceNotifications(); break;
-        case 'disable-device-notifs': stop(); void disableDevicePush().then(()=>{toast('Phone alerts disabled for this device.');render();}); break;
+        case 'enable-device-notifs': stop(); closeNotificationActions(); enableDeviceNotifications(); break;
+        case 'disable-device-notifs': stop(); closeNotificationActions(); void disableDevicePush().then(()=>{toast('Notifications are off for this device.');render();}); break;
         case 'mark-read': stop(); markNotificationRead(id || t.dataset.id); break;
-        case 'mark-all-read': APP.notifMenuOpen = false; markAllNotificationsRead(); APP.modal = ''; break;
+        case 'mark-all-read': stop(); closeNotificationActions(); void markAllNotificationsRead(); break;
         case 'delete-notif': stop(); deleteNotification(id || t.dataset.id); break;
-        case 'clear-read-notifs': APP.notifMenuOpen = false; clearReadNotifications(); break;
-        case 'refresh-notifs': APP.notifMenuOpen = false; loadNotificationsFromBackend(true); toast('Notifications synced with MongoDB', '🔄'); break;
+        case 'clear-read-notifs': stop(); closeNotificationActions(); void clearReadNotifications(); break;
+        case 'refresh-notifs': stop(); closeNotificationActions(); void loadNotificationsFromBackend(true); break;
         case 'notif-tab': APP.notifTab = t.dataset.tab; render(); break;
         case 'go-notifications': APP.modal = ''; go('#/notifications'); break;
         case 'click-notif': {
@@ -56076,7 +55974,8 @@ label {
     }, 60000);
     setInterval(() => { if (!document.hidden && (!APP.modal || APP.scheduleModalActive?.()) && programmeScreen()) void loadSharedProgrammes(); }, 60000);
     setInterval(() => { if(!document.hidden && APP.user && !APP.modal && (APP.route||'').split('?')[0]==='#/devotees' && !document.activeElement?.matches('input,select,textarea'))void syncDevoteesFromServer(); },60000);
-    setInterval(() => { if (!document.hidden) loadNotificationsFromBackend(false); }, 180000);
+    setInterval(() => { if (!document.hidden) loadNotificationsFromBackend(false); }, 15000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void loadNotificationsFromBackend(true);});
 
     setInterval(()=>{if(APP.user&&!document.hidden&&(batchScreen()||baceRoute()==='#/devotees'))void loadBatchesFromBackend();},20000);
     setInterval(()=>{if(APP.user&&!document.hidden&&!APP.modal&&/^#\/(mgmt|dept|depts|att|attendance|morning)\b/.test(baceRoute()))refreshBaceRoute();},60000);
