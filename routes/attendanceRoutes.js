@@ -181,13 +181,18 @@ router.post('/morning-sync', async (req, res) => {
     const allDevs = await Devotee.find({
       appointment: { $nin: ['BACE Administrator', 'System Administrator'] },
       name: { $ne: 'ISKCON BACE Admin' }
-    });
+    }).select('+initiatedName +nameAliases');
 
     const devMap = new Map();
+    const names = new Map();
+    const cleanName = value => String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
     allDevs.forEach(d => {
       devMap.set(String(d._id), d);
       if (d.customId) devMap.set(String(d.customId), d);
-      if (d.name) devMap.set(d.name.trim().toLowerCase(), d);
+      for (const name of [d.name,d.initiatedName,...(d.nameAliases||[])]) {
+        const key=cleanName(name);
+        if(key) names.set(key, names.has(key) && names.get(key)!==d ? null : d);
+      }
     });
 
     // 2. Persist the raw biometric log into Attendance collection so reload is instant and records accumulate
@@ -241,7 +246,9 @@ router.post('/morning-sync', async (req, res) => {
         // Match devotee in MongoDB by id or first name
         let matchedDev = (r.devoteeId && devMap.get(String(r.devoteeId))) || null;
         if (!matchedDev && r.name) {
-          matchedDev = devMap.get(r.name.trim().toLowerCase());
+          const key=cleanName(r.name);
+          if (names.has(key) && !names.get(key)) return;
+          matchedDev = names.get(key);
         }
         if (!matchedDev) {
           matchedDev = allDevs.find(d => matchDevoteeFirstName(r.name, d.name));

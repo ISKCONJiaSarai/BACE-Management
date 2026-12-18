@@ -11,6 +11,7 @@ const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 
 async function resolveDevoteeRelations(data) {
   const clean = { ...data };
+  delete clean.nameAliases;
   if (clean.initiatedName !== undefined && (typeof clean.initiatedName !== 'string' || clean.initiatedName.trim().length > 120)) {
     throw new Error('Enter an initiated name of up to 120 characters.');
   }
@@ -206,7 +207,7 @@ router.get('/', (req,res,next)=>{
     }
 
     const query = Devotee.find(filter);
-    if (req.user) query.select('+initiatedName');
+    if (req.user) query.select('+initiatedName +nameAliases');
     const devotees = await query
       .populate('dept', 'name icon')
       .populate('batch', 'name level')

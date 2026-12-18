@@ -25133,7 +25133,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const ca = typeof cleanDevName === 'function' ? cleanDevName(targetStr) : targetStr.toLowerCase();
       const cb = typeof cleanDevName === 'function' ? cleanDevName(devObj.name) : String(devObj.name || '').toLowerCase();
       if (!ca || !cb) return false;
-      if (ca === cb) return true;
+      if (ca === cb || [devObj.initiatedName,...(devObj.nameAliases||[])].some(n=>n && typeof cleanDevName==='function' && cleanDevName(n)===ca)) return true;
       const wordsA = ca.split(/\s+/).filter(Boolean);
       const wordsB = cb.split(/\s+/).filter(Boolean);
       if (!wordsA.length || !wordsB.length) return false;
@@ -30580,8 +30580,8 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       }
       const normIn = normalizeDevoteeNameForMatch(rawName);
       if (normIn) {
-        const exact = list.find(d => normalizeDevoteeNameForMatch(d.name) === normIn);
-        if (exact) return exact;
+        const matches = list.filter(d => [d.name,d.initiatedName,...(d.nameAliases||[])].some(n=>normalizeDevoteeNameForMatch(n)===normIn));
+        if (matches.length === 1) return matches[0];
       }
       return null;
     }
@@ -44358,7 +44358,7 @@ label {
 
     function saveDevoteesToStorage() {
       try {
-        const list = (DB.devotees || []).map(({initiatedName, _approvalMatches, ...d}) => ({
+        const list = (DB.devotees || []).map(({initiatedName, nameAliases, _approvalMatches, ...d}) => ({
           ...d,
           id: d.id, _id: d._id, customId: d.customId, name: d.name, email: d.email, phone: d.phone,
           batch: d.batch, level: d.level, facilitator: d.facilitator,
@@ -47638,6 +47638,7 @@ label {
               if (targetId && !localDev.customId) { localDev.customId = targetId; changed = true; }
               if (serverDev.name) localDev.name = serverDev.name;
               if (serverDev.initiatedName !== undefined && localDev.initiatedName !== serverDev.initiatedName) { localDev.initiatedName = serverDev.initiatedName; changed = true; }
+              if(JSON.stringify(localDev.nameAliases||[])!==JSON.stringify(serverDev.nameAliases||[])){localDev.nameAliases=serverDev.nameAliases||[];changed=true;}
               if (serverDev.gender) localDev.gender = serverDev.gender;
               if (serverDev.phone !== undefined && localDev.phone !== serverDev.phone) { localDev.phone = serverDev.phone; changed = true; }
               if (serverDev.email !== undefined && localDev.email !== serverDev.email) { localDev.email = serverDev.email; changed = true; }

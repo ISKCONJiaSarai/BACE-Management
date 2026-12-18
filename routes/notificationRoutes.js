@@ -154,7 +154,7 @@ async function syncDevoteeServiceNotifications() {
   const SharedProgramme = mongoose.models.SharedProgramme;
 
   const [devotees, rosters, sharedProgrammes, activities, batches, followups, outings, camps] = await Promise.all([
-    Devotee.find({ status: { $nin: ['inactive','Inactive','Pending Approval','pending'] } }).select('+initiatedName').lean(),
+    Devotee.find({ status: { $nin: ['inactive','Inactive','Pending Approval','pending'] } }).select('+initiatedName +nameAliases').lean(),
     DepartmentRoster.find({ deptKey: { $in: ['deity', 'cleaning'] } }).lean(),
     SharedProgramme ? SharedProgramme.find({ archived: false }).lean() : Promise.resolve([]),
     Activity.find({
@@ -178,7 +178,7 @@ async function syncDevoteeServiceNotifications() {
     const normName=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').trim().replace(/^(?:hg|hh)\s+/,'').replace(/\s+(?:pr|prabhu|prabhuji|ji|mataji|das|dasa)\s*$/,'').replace(/\s+/g,' ');
     const norm=normName(key);
     if(!norm)return null;
-    const exact=devotees.filter(d=>norm===normName(d.name)||norm===normName(d.initiatedName));
+    const exact=devotees.filter(d=>[d.name,d.initiatedName,...(d.nameAliases||[])].some(name=>norm===normName(name)));
     if(exact.length)return exact.length===1?exact[0]:null;
     const fuzzy=devotees.filter(d=>isDevoteeMatch(key,d));
     return fuzzy.length===1?fuzzy[0]:null;
