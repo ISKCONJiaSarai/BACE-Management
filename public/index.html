@@ -22428,6 +22428,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[data-time-picker]),.bace-class-time{cursor:pointer}input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"])::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}.bace-class-grow{display:block;min-height:0!important;field-sizing:content;white-space:pre-wrap}</style>
 <style>.view .bace-report-team{padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.view .bace-report-team h2{font-size:14px;margin:0 0 7px}.view .bace-report-team dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0}.view .bace-report-team dt{font-weight:700;font-size:11px;color:var(--ink-2)}.view .bace-report-team dd{margin:0;overflow-wrap:anywhere;font-size:12px}</style>
+<style>.bace-dress-people{display:grid;gap:3px;min-width:0;flex:1}.bace-dress-person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center;text-align:right}.bace-dress-person b{font-size:12.5px;line-height:1.22;min-width:0;overflow-wrap:anywhere}.bace-dress-actions{display:flex;align-items:center;gap:4px}.bace-dress-mark{display:grid;place-items:center;border:1px solid currentColor;border-radius:7px;width:28px;height:28px;padding:0;cursor:pointer;background:var(--surface)}.bace-dress-mark.is-done{color:#177a54}.bace-dress-mark.is-missed{color:#c13c48}.bace-dress-mark.is-muted{color:var(--ink-3);opacity:.46;filter:grayscale(1)}.bace-dress-mark[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}.bace-dress-label{font-size:10px;color:var(--ink-3)}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
 <link rel="stylesheet" href="/preaching-hub.css?v=bace-mobile-upload-1218">
 <script src="/preaching-reports.js"></script>
@@ -37014,7 +37015,7 @@ label {
           ctx.fillStyle = devName === 'Unassigned' ? '#94A3B8' : '#0F172A';
           const saved=getDailyExtraSlot(roster,item.date,'dress:'+item.id);
           const done=sevaSlotOutcomes(saved);
-          const label=done.length?done.map(o=>o.orig+' · '+(o.status==='done'?'Done':o.status==='missed'?(o.sub?'Covered':'Missed'):(item.date>iso(TODAY)?'Scheduled':'Pending'))).join(' / '):devName;
+          const label=done.length?done.map(o=>o.orig+' · '+(o.status==='done'?'Done':o.status==='missed'?(o.sub?'Covered by '+o.sub:'Missed'):(item.date>iso(TODAY)?'Scheduled':'Pending'))).join(' / '):devName;
           const dLines = wrapCanvasLines(ctx,label,innerW-240,2);
           if (dLines.length > 1) {
             ctx.fillText(dLines[0], pad + innerW - 24, curY + rowH / 2 - 12);
@@ -37496,22 +37497,40 @@ label {
       return [slot1, slot2];
     }
 
-    function datedSevaPersonUpdate(slot,person,status){
+    function datedSevaPersonUpdate(slot,person,status,cover=""){
       if(!['done','missed'].includes(status))return null;
       const rows=sevaSlotOutcomes(slot);if(!rows.some(o=>o.orig===person))return null;
-      const devOutcomes=rows.map(o=>o.orig===person?{...o,status,sub:''}:o);
+      const sub=status==='missed'?String(cover||'').trim():'';
+      const devOutcomes=rows.map(o=>o.orig===person?{...o,status,sub}:o);
       const allDone=devOutcomes.every(o=>o.status==='done'),allMissed=devOutcomes.every(o=>o.status==='missed');
       return {...slot,devOutcomes,status:allDone?'done':allMissed?'missed':'partial',isDailyOverride:true,markedExplicitly:true};
     }
     function dressingOutcomeControls(item, canEdit, today){
       const id='dress:'+item.id,slot=getDailyExtraSlot(APP.deityRoster,item.date,id);
       const rows=sevaSlotOutcomes(slot);if(!rows.length)return '';
-      return '<div style="display:grid;gap:7px;min-width:0">'+rows.map(o=>{
+      const glyph=(done)=>'<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+(done?'<path d="m4 10 4 4 8-8"/>':'<path d="m5 5 10 10m0-10L5 15"/>')+'</svg>';
+      return '<div class="bace-dress-people">'+rows.map(o=>{
         const label=o.status==='done'?'Done':o.status==='missed'?'Missed':item.date>today?'Scheduled':'Pending';
-        const status='<span class="tiny" style="font-weight:700;color:var(--ink-2)">'+label+(o.sub?' · covered by '+esc(o.sub):'')+'</span>';
-        const opts=canEdit&&item.date<=today?['done','missed'].map(mark=>'<button type="button" class="btn sm" aria-label="Mark dressing '+mark+' for '+esc(o.orig)+'" aria-pressed="'+(o.status===mark)+'" data-act="mark-dated-seva" data-dept="deity" data-dt="'+esc(item.date)+'" data-s="'+esc(id)+'" data-person="'+esc(o.orig)+'" data-status="'+mark+'">'+(mark==='done'?'Done':'Missed')+'</button>').join(''):'';
-        return '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;overflow-wrap:anywhere"><b>'+esc(o.orig)+'</b>'+status+opts+'</div>';
+        const detail=label+(o.sub?' · Covered by '+o.sub:'');
+        const opts=canEdit&&item.date<=today?['done','missed'].map(mark=>{
+          const action=mark==='done'?'mark-dated-seva':'dressing-open-cover';
+          const muted=o.status!=='pending'&&o.status!==mark;
+          return '<button type="button" class="bace-dress-mark is-'+mark+(muted?' is-muted':'')+'" aria-label="Mark '+esc(o.orig)+' '+mark+'" aria-pressed="'+(o.status===mark)+'" data-act="'+action+'" data-dept="deity" data-dt="'+esc(item.date)+'" data-s="'+esc(id)+'" data-person="'+esc(o.orig)+'" data-status="'+mark+'">'+glyph(mark==='done')+'</button>';
+        }).join(''):'';
+        return '<div class="bace-dress-person"><b title="'+esc(detail)+'">'+esc(o.orig)+'</b>'+(opts?'<span class="bace-dress-actions">'+opts+'</span>':'<small class="bace-dress-label">'+esc(label)+'</small>')+'</div>';
       }).join('')+'</div>';
+    }
+    function openDressingCover({dt,id,person}){
+      if(!canEditRoster('deity')||dt>iso(TODAY)||!id.startsWith('dress:'))return;
+      const report=getDailyExtraSlot(APP.deityRoster,dt,id),outcome=sevaSlotOutcomes(report).find(o=>o.orig===person);if(!outcome)return;
+      APP.dressingCover={dt,id,person};
+      const names=[...new Set(currentDirectoryRows().filter(d=>!isHiddenFromDirectory(d)&&canViewInDirectory(d)).map(d=>d.name).filter(n=>n&&n!==person))].sort((a,b)=>a.localeCompare(b));
+      APP.modal='custom';APP.customModalHtml='<div class="modal" data-stop="1" style="width:min(94%,360px)"><div class="modal-h"><h3>Who covered?</h3><button type="button" class="icon-btn" data-act="close-scrim" aria-label="Cancel">'+ic('x')+'</button></div><div class="modal-b"><p class="tiny">Deity Dressing · '+esc(person)+' · '+esc(fmtD(dt))+'</p><label for="bace-dress-cover-name">Devotee name</label><input id="bace-dress-cover-name" type="text" maxlength="120" autocomplete="off" list="bace-dress-cover-options" value="'+esc(outcome.sub)+'" style="width:100%"><datalist id="bace-dress-cover-options">'+names.map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist></div><div class="modal-f" style="display:flex;justify-content:flex-end;gap:7px"><button type="button" class="btn sm" data-act="dressing-save-cover" data-none="1">No one</button><button type="button" class="btn pri sm" data-act="dressing-save-cover">Save</button></div></div>';
+      render();requestAnimationFrame(()=>document.getElementById('bace-dress-cover-name')?.focus());
+      if(!names.length&&typeof syncDevoteesFromServer==='function')void syncDevoteesFromServer().then(()=>{
+        const el=document.getElementById('bace-dress-cover-options');if(!el||APP.dressingCover?.id!==id)return;
+        for(const n of [...new Set(currentDirectoryRows().filter(d=>!isHiddenFromDirectory(d)&&canViewInDirectory(d)).map(d=>d.name).filter(n=>n&&n!==person))].sort())el.appendChild(new Option(n,n));
+      }).catch(()=>{});
     }
     function renderDeityDressingScheduleCard() {
       initDepartmentRosters();
@@ -53502,6 +53521,22 @@ label {
           render();
           break;
         }
+        case 'dressing-open-cover': stop(); {
+          openDressingCover({dt:t.dataset.dt,id:t.dataset.s,person:t.dataset.person});
+          break;
+        }
+        case 'dressing-save-cover': stop(); {
+          const pending=APP.dressingCover;if(!pending||!canEditRoster('deity')||pending.dt>iso(TODAY))break;
+          const input=document.getElementById('bace-dress-cover-name'),cover=t.dataset.none?'':String(input?.value||'').trim();
+          if(!t.dataset.none&&!cover){toast('Enter a name or select No one.');break;}
+          if(cover&&canonicalDevoteeKey(cover)===canonicalDevoteeKey(pending.person)){toast('Select a different devotee, or mark the original devotee done.');break;}
+          const roster=APP.deityRoster,slot=getDailyExtraSlot(roster,pending.dt,pending.id);
+          const next=datedSevaPersonUpdate(slot,pending.person,'missed',cover);
+          if(!next){toast('This dressing assignment has changed. Reopen it and try again.');break;}
+          (roster.slots[pending.dt] ||= {})[pending.id]=next;
+          APP.dressingCover=null;APP.modal='';APP.customModalHtml='';
+          saveStoredRoster('deity',roster);render();break;
+        }
         case 'mark-dated-seva': stop(); {
           const { dept, dt, s: id, status } = t.dataset;
           if (!canEditRoster(dept) || dt > iso(TODAY) || !['done','missed'].includes(status)) break;
@@ -53510,6 +53545,7 @@ label {
           const slot = getDailyExtraSlot(roster, dt, id);
           if (!slot || !slot.devotees.trim()) { toast('Assign a devotee in the weekly chart first.'); break; }
           if(!isDatedExtra(id)||!['deity','cleaning'].includes(dept))break;
+          if(t.dataset.person&&id.startsWith('dress:')&&status==='missed'){openDressingCover({dt,id,person:t.dataset.person});break;}
           const next=t.dataset.person?datedSevaPersonUpdate(slot,t.dataset.person,status):{...slot,status,isDailyOverride:true,markedExplicitly:true};
           if(!next)break;
           if(!t.dataset.person)delete next.devOutcomes;
