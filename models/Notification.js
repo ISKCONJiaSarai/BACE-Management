@@ -32,6 +32,9 @@ const NotificationSchema = new mongoose.Schema({
     enum: ['Management', 'Preaching', 'Care', 'Messages', 'Community', 'General'],
     default: 'General'
   },
+  serviceDate: { type: String, index: true },
+  sourceType: String,
+  obsolete: { type: Boolean, default:false },
   read: {
     type: Boolean,
     default: false,

@@ -1,6 +1,10 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
+const reminders=require('./reminderPush');
+const Cleaning=require('../public/cleaning-roster');
+const {requireApproved}=require('../middleware/preachingAccess');
+const {requireAdminOrAreaLeader}=require('../middleware/auth');
 const {
   Notification,
   Camp,
@@ -150,7 +154,7 @@ async function syncDevoteeServiceNotifications() {
   const SharedProgramme = mongoose.models.SharedProgramme;
 
   const [devotees, rosters, sharedProgrammes, activities, batches, followups, outings, camps] = await Promise.all([
-    Devotee.find({ status: { $ne: 'inactive' } }).lean(),
+    Devotee.find({ status: { $nin: ['inactive','Inactive','Pending Approval','pending'] } }).select('+initiatedName').lean(),
     DepartmentRoster.find({ deptKey: { $in: ['deity', 'cleaning'] } }).lean(),
     SharedProgramme ? SharedProgramme.find({ archived: false }).lean() : Promise.resolve([]),
     Activity.find({
@@ -165,7 +169,21 @@ async function syncDevoteeServiceNotifications() {
     Camp.find({ status: { $ne: 'Completed' } }).lean()
   ]);
 
-  if (!devotees.length) return;
+  if (!devotees.length) return [];
+  const resolve = ref => {
+    if(!ref)return null;
+    const key=String(ref?._id||ref).trim();
+    const ids=devotees.filter(d=>key===String(d._id)||key===d.customId);
+    if(ids.length===1)return ids[0];
+    const norm=cleanDevName(key);
+    if(!norm)return null;
+    const exact=devotees.filter(d=>norm===cleanDevName(d.name)||norm===cleanDevName(d.initiatedName));
+    if(exact.length)return exact.length===1?exact[0]:null;
+    const fuzzy=devotees.filter(d=>isDevoteeMatch(key,d));
+    return fuzzy.length===1?fuzzy[0]:null;
+  };
+  const refs=new Map();
+  const belongs=(ref,dev)=>{const k=String(ref?._id||ref||'').trim();if(!refs.has(k))refs.set(k,resolve(k));return refs.get(k)===dev;};
 
   const deityRoster = rosters.find(r => r.deptKey === 'deity');
   const cleaningRoster = rosters.find(r => r.deptKey === 'cleaning');
@@ -178,6 +196,8 @@ async function syncDevoteeServiceNotifications() {
     candidates.push({
       customId,
       devoteeId: primaryDevId,
+      serviceDate:dateInfo.dateStr,
+      sourceType:sourceKey.split("_")[0],
       title,
       body,
       em: em || '🔔',
@@ -200,14 +220,16 @@ async function syncDevoteeServiceNotifications() {
       ['cleaning', cleaningRoster, 'Cleaning Seva', '🧹', '#/dept/dp8']
     ]) {
       if (!roster || !Array.isArray(roster.services)) continue;
-      for (const svc of roster.services) {
-        const slot = getEffectiveRosterSlot(roster, dateStr, svc.id);
+      const services=deptKey==='cleaning'?[...Cleaning.services,...Cleaning.sundayDaily]:roster.services;
+      for (const svc of services) {
+        const slot=deptKey==='cleaning'?Cleaning.dailySlot(roster,dateStr,svc.id,todayStr):getEffectiveRosterSlot(roster,dateStr,svc.id);
+        if(!slot) continue;
         if (slot.status === 'done' || slot.status === 'missed') continue;
         const names = extractActiveSlotNames(slot.devotees);
         if (!names.length) continue;
 
         for (const dev of devotees) {
-          if (names.some(nm => isDevoteeMatch(nm, dev))) {
+          if (names.some(nm => belongs(nm, dev))) {
             const timeStr = slot.time ? ` (${slot.time})` : '';
             queueNotif(dev, dateInfo, `${deptKey}_${svc.id}`, {
               title: `${em} ${prefix} ${deptLabel}: ${svc.name}${timeStr}`,
@@ -225,10 +247,13 @@ async function syncDevoteeServiceNotifications() {
     if (deityRoster && Array.isArray(deityRoster.dressingSchedule)) {
       for (const entry of deityRoster.dressingSchedule) {
         if (!entry || entry.date !== dateStr) continue;
-        const names = extractActiveSlotNames(entry.devotees);
+        const daily = deityRoster.slots?.[dateStr]?.['dress:'+entry.id];
+        const outcomes = Array.isArray(daily?.devOutcomes) ? daily.devOutcomes : [];
+        const names = extractActiveSlotNames(daily?.devotees ?? entry.dailyDevotees ?? entry.devotees);
+        if (['done','missed'].includes(daily?.status||entry.status)) continue;
         if (!names.length) continue;
         for (const dev of devotees) {
-          if (names.some(nm => isDevoteeMatch(nm, dev))) {
+          if (names.some(nm => belongs(nm, dev) && !outcomes.some(x=>belongs(x.orig,dev)&&["done","missed"].includes(x.status)))) {
             queueNotif(dev, dateInfo, `dressing_${entry.id || dateStr}`, {
               title: `🌺 ${prefix} Deity Dressing Seva`,
               body: `You are scheduled for Deity Dressing Seva ${whenText}.`,
@@ -248,7 +273,7 @@ async function syncDevoteeServiceNotifications() {
       if (r.kind === 'template') continue;
       if (r.status === 'Cancelled' || r.status === 'Completed') continue;
       if (r.schedule?.noClass) {
-        if (sp.batch) coveredBatchIdsForDate.add(sp.batch);
+        if (sp.batch && r.date===dateStr) coveredBatchIdsForDate.add(sp.batch);
         continue;
       }
       const inRange = r.date === dateStr || (r.date && r.endDate && r.date <= dateStr && r.endDate >= dateStr);
@@ -258,10 +283,10 @@ async function syncDevoteeServiceNotifications() {
       const assignments = Array.isArray(sp.assignments) ? sp.assignments : [];
       for (const dev of devotees) {
         const myAsg = assignments.find(a =>
-          isDevoteeMatch(a.devotee, dev) &&
+          belongs(a.devotee, dev) &&
           !['Declined', 'Cancelled', 'Excused', 'Completed by Another', 'Completed'].includes(a.state)
         );
-        const isResponsible = r.responsible && isDevoteeMatch(r.responsible, dev);
+        const isResponsible = r.responsible && belongs(r.responsible, dev);
         if (!myAsg && !isResponsible) continue;
 
         const actType = r.type || 'Service';
@@ -269,7 +294,7 @@ async function syncDevoteeServiceNotifications() {
         const em = actType === 'Class' ? '📖' : actType === 'Event' ? '✨' : actType === 'Task' ? '✅' : actType === 'Responsibility' ? '🛡️' : '🛕';
         const cat = (actType === 'Class' || actType === 'Event' || sp.batch) ? 'Preaching' : 'Management';
 
-        queueNotif(dev, dateInfo, `prog_${sp._id}`, {
+        queueNotif(dev, dateInfo, `act_${r.id || r.customId || sp._id}`, {
           title: `${em} ${prefix} ${actType}: ${r.name}${timeStr}`,
           body: `You have ${actType.toLowerCase()} "${r.name}" ${whenText}${r.start ? ' at ' + r.start : ''}${r.location ? ' · ' + r.location : ''}.`,
           em,
@@ -288,7 +313,7 @@ async function syncDevoteeServiceNotifications() {
       if (!assignedIds.length) continue;
 
       for (const dev of devotees) {
-        if (assignedIds.some(id => isDevoteeMatch(id, dev))) {
+        if (assignedIds.some(id => belongs(id, dev))) {
           const actType = act.type || 'Service';
           const timeStr = act.start ? ` (${act.start})` : '';
           const em = actType === 'Class' ? '📖' : actType === 'Event' ? '✨' : '🛕';
@@ -319,7 +344,7 @@ async function syncDevoteeServiceNotifications() {
 
       if (!stewards.length) continue;
       for (const dev of devotees) {
-        if (stewards.some(st => isDevoteeMatch(st, dev))) {
+        if (stewards.some(st => belongs(st, dev))) {
           const timeStr = b.time ? ` (${b.time})` : '';
           queueNotif(dev, dateInfo, `batch_${b.customId || b._id}`, {
             title: `📖 ${prefix} Batch Session: ${b.name}${timeStr}`,
@@ -336,7 +361,7 @@ async function syncDevoteeServiceNotifications() {
     for (const fu of followups) {
       if (fu.due !== dateStr || !fu.assigned) continue;
       for (const dev of devotees) {
-        if (isDevoteeMatch(fu.assigned, dev)) {
+        if (belongs(fu.assigned, dev)) {
           const subj = fu.subjectName || fu.subject || 'Devotee';
           queueNotif(dev, dateInfo, `fu_${fu.customId || fu._id}`, {
             title: `⏰ ${prefix} Follow-up: ${subj}`,
@@ -354,7 +379,7 @@ async function syncDevoteeServiceNotifications() {
       if (out.date !== dateStr) continue;
       const people = [out.coordinator, ...(Array.isArray(out.attendees) ? out.attendees : [])].filter(Boolean);
       for (const dev of devotees) {
-        if (people.some(p => isDevoteeMatch(p, dev))) {
+        if (people.some(p => belongs(p, dev))) {
           queueNotif(dev, dateInfo, `outing_dev_${out.customId || out._id}`, {
             title: `🚌 ${prefix} Outing: ${out.name}`,
             body: `You are part of "${out.name}" at ${out.location || 'venue'} ${whenText}.`,
@@ -371,7 +396,7 @@ async function syncDevoteeServiceNotifications() {
       const inRange = camp.startDate === dateStr || (camp.startDate && camp.endDate && camp.startDate <= dateStr && camp.endDate >= dateStr);
       if (!inRange || !camp.lead) continue;
       for (const dev of devotees) {
-        if (isDevoteeMatch(camp.lead, dev)) {
+        if (belongs(camp.lead, dev)) {
           queueNotif(dev, dateInfo, `camp_dev_${camp.customId || camp._id}`, {
             title: `⛺ ${prefix} Camp Seva: ${camp.name}`,
             body: `You are leading "${camp.name}"${camp.loc ? ' at ' + camp.loc : ''} ${whenText}.`,
@@ -384,23 +409,19 @@ async function syncDevoteeServiceNotifications() {
     }
   }
 
-  if (!candidates.length) return;
-
-  const candidateIds = candidates.map(c => c.customId);
-  const existingDocs = await Notification.find({ customId: { $in: candidateIds } }, { customId: 1 }).lean();
-  const existingSet = new Set(existingDocs.map(d => d.customId));
-  const toInsert = candidates.filter(c => !existingSet.has(c.customId));
-
-  if (toInsert.length) {
-    try {
-      await Notification.insertMany(toInsert, { ordered: false });
-    } catch (err) {
-      // Ignore duplicate key errors (E11000) under concurrent requests
-      if (err && err.code !== 11000 && !String(err.message).includes('E11000')) {
-        console.warn('Notice inserting service notifications:', err.message);
-      }
-    }
+  const unique = [...new Map(candidates.map(n=>[n.customId,n])).values()];
+  const candidateIds = unique.map(c=>c.customId);
+  await Notification.updateMany({serviceDate:{$in:[todayStr,tomorrowStr]},customId:{$nin:candidateIds},obsolete:{$ne:true}},{$set:{obsolete:true}});
+  if(!unique.length)return [];
+  try {
+    await Notification.bulkWrite(unique.map(n=>{
+      const {customId,date,read,...content}=n;
+      return {updateOne:{filter:{customId},update:{$set:{...content,obsolete:false},$setOnInsert:{date,read}},upsert:true,timestamps:false}};
+    }),{ordered:false});
+  } catch(err) {
+    if(err.code!==11000)throw err;
   }
+  return Notification.find({customId:{$in:candidateIds},read:{$ne:true},dismissed:{$ne:true},obsolete:{$ne:true}}).lean();
 }
 
 /**
@@ -429,26 +450,6 @@ async function syncRealSystemNotifications() {
       }
     }
 
-    // 2. Check for real pending devotee registrations awaiting leader approval
-    const pendingDevotees = await Devotee.find({ status: 'pending' }).lean();
-    for (const dev of pendingDevotees) {
-      const notifId = 'dev_pending_' + (dev.customId || dev._id.toString());
-      const exists = await Notification.findOne({ customId: notifId });
-      if (!exists) {
-        await Notification.create({
-          customId: notifId,
-          devoteeId: 'all',
-          title: `Devotee Approval: ${dev.name}`,
-          body: `New devotee registration received for ${dev.name} (${dev.phone || 'No phone'}). Please review and approve access.`,
-          em: '👤',
-          category: 'Management',
-          link: '#/devotees',
-          read: false,
-          date: new Date().toISOString()
-        });
-      }
-    }
-
     // 3. Check for any upcoming non-completed outings
     const activeOutings = await Outing.find({ status: { $nin: ['Completed', 'completed'] } }).lean();
     for (const outing of activeOutings) {
@@ -470,45 +471,37 @@ async function syncRealSystemNotifications() {
     }
 
     // 4. Sync personal service/duty notifications for today & tomorrow
-    await syncDevoteeServiceNotifications();
+    return await syncDevoteeServiceNotifications();
   } catch (err) {
     console.error('Error synchronizing real notifications:', err.message);
+    return [];
   }
 }
 
-async function resolveDevoteeIdAliases(rawDevoteeId) {
-  if (!rawDevoteeId) return [];
-  const rawList = String(rawDevoteeId).split(',').map(s => s.trim()).filter(Boolean);
-  const aliases = new Set(rawList);
-  try {
-    const orConds = [];
-    for (const id of rawList) {
-      orConds.push({ customId: id });
-      if (/^[0-9a-fA-F]{24}$/.test(id)) {
-        orConds.push({ _id: id });
-      }
-    }
-    if (orConds.length) {
-      const devs = await Devotee.find({ $or: orConds }, { _id: 1, customId: 1 }).lean();
-      for (const d of devs) {
-        if (d._id) aliases.add(d._id.toString());
-        if (d.customId) aliases.add(d.customId);
-      }
-    }
-  } catch (err) {
-    console.warn('Notice resolving devotee aliases:', err.message);
-  }
-  return [...aliases];
+function ownIds(req) {
+  return [req.devotee?._id,req.devotee?.customId].filter(Boolean).map(String);
 }
+function recipient(req,broadcast=false) {
+  return {devoteeId:{$in:[...(broadcast?['all']:[]),...ownIds(req)]}};
+}
+function byNotificationId(value) {
+  return {$or:[{customId:value},...(/^[0-9a-f]{24}$/i.test(value)?[{_id:value}]:[])]};
+}
+let syncRunning;
+function syncOnce() {
+  if(!syncRunning) syncRunning=syncRealSystemNotifications().finally(()=>{syncRunning=null;});
+  return syncRunning;
+}
+reminders.register(router,syncOnce);
 
 // @route   GET /api/notifications
 // @desc    Get all real notifications (optionally filtered by devoteeId, category, unread)
-router.get('/', async (req, res) => {
+router.get('/', ...requireApproved, async (req, res) => {
   try {
-    await syncRealSystemNotifications();
+    await syncOnce();
 
     const query = {
-      dismissed: { $ne: true }
+      dismissed: { $ne: true }, obsolete: {$ne:true}, customId:{$not:/^dev_pending_/}, ...recipient(req,true)
     };
 
     if (req.query.category && req.query.category !== 'All') {
@@ -517,14 +510,6 @@ router.get('/', async (req, res) => {
     if (req.query.unread === 'true') {
       query.read = false;
     }
-    if (req.query.devoteeId) {
-      const aliases = await resolveDevoteeIdAliases(req.query.devoteeId);
-      query.$or = [
-        { devoteeId: 'all' },
-        { devoteeId: { $in: aliases } }
-      ];
-    }
-
     const notifs = await Notification.find(query).sort({ createdAt: -1, date: -1 }).lean();
 
     // Normalize id field for frontend compatibility
@@ -549,11 +534,11 @@ router.get('/', async (req, res) => {
 
 // @route   POST /api/notifications
 // @desc    Create a new real notification
-router.post('/', async (req, res) => {
+router.post('/', ...requireApproved,requireAdminOrAreaLeader, async (req, res) => {
   try {
     const { title, body, em, category, link, devoteeId, customId } = req.body;
 
-    if (!title || !body) {
+    if (!title || !body || (customId && /^svc_/i.test(customId))) {
       return res.status(400).json({ success: false, message: 'Title and body are required' });
     }
 
@@ -584,128 +569,32 @@ router.post('/', async (req, res) => {
   }
 });
 
-// @route   POST /api/notifications/mark-all-read
-// @desc    Mark all notifications as read
-router.post('/mark-all-read', async (req, res) => {
+// Read/dismiss personal reminders without mutating another recipient's inbox.
+router.post('/mark-all-read',...requireApproved,async(req,res,next)=>{
   try {
-    const filter = { dismissed: { $ne: true } };
-    if (req.body.devoteeId) {
-      const aliases = await resolveDevoteeIdAliases(req.body.devoteeId);
-      filter.$or = [
-        { devoteeId: 'all' },
-        { devoteeId: { $in: aliases } }
-      ];
-    }
-    const result = await Notification.updateMany(filter, { $set: { read: true } });
-    res.json({ success: true, message: 'All notifications marked as read', modifiedCount: result.modifiedCount });
-  } catch (err) {
-    console.error('Error marking all notifications read:', err.message);
-    res.status(500).json({ success: false, message: 'Server error updating notifications' });
-  }
+    const result=await Notification.updateMany({...recipient(req),dismissed:{$ne:true}},{$set:{read:true}});
+    res.json({success:true,modifiedCount:result.modifiedCount});
+  }catch(e){next(e);}
 });
-
-// @route   PATCH /api/notifications/:id/read
-// @desc    Mark a single notification as read
-router.patch('/:id/read', async (req, res) => {
+async function markOne(req,res,next) {
   try {
-    const target = req.params.id;
-    let notif = await Notification.findOne({ customId: target });
-    if (!notif && target.match(/^[0-9a-fA-F]{24}$/)) {
-      notif = await Notification.findById(target);
-    }
-    if (!notif) {
-      return res.status(404).json({ success: false, message: 'Notification not found' });
-    }
-
-    notif.read = true;
-    await notif.save();
-
-    res.json({
-      success: true,
-      notification: {
-        ...notif.toObject(),
-        id: notif.customId || notif._id.toString()
-      }
-    });
-  } catch (err) {
-    console.error('Error marking notification as read:', err.message);
-    res.status(500).json({ success: false, message: 'Server error updating notification' });
-  }
-});
-
-// Also support PUT /api/notifications/:id/read
-router.put('/:id/read', async (req, res) => {
+    const n=await Notification.findOneAndUpdate({...recipient(req),...byNotificationId(req.params.id)},{$set:{read:true}},{new:true}).lean();
+    if(!n)return res.sendStatus(404);
+    res.json({success:true,notification:{...n,id:n.customId||String(n._id)}});
+  }catch(e){next(e);}
+}
+router.patch('/:id/read',...requireApproved,markOne);
+router.put('/:id/read',...requireApproved,markOne);
+router.delete('/:id',...requireApproved,async(req,res,next)=>{
   try {
-    const target = req.params.id;
-    let notif = await Notification.findOne({ customId: target });
-    if (!notif && target.match(/^[0-9a-fA-F]{24}$/)) {
-      notif = await Notification.findById(target);
-    }
-    if (!notif) {
-      return res.status(404).json({ success: false, message: 'Notification not found' });
-    }
-
-    notif.read = true;
-    await notif.save();
-
-    res.json({
-      success: true,
-      notification: {
-        ...notif.toObject(),
-        id: notif.customId || notif._id.toString()
-      }
-    });
-  } catch (err) {
-    console.error('Error marking notification as read:', err.message);
-    res.status(500).json({ success: false, message: 'Server error updating notification' });
-  }
+    const result=await Notification.updateMany({...recipient(req),...byNotificationId(req.params.id)},{$set:{read:true,dismissed:true}});
+    res.json({success:true,deletedCount:result.modifiedCount});
+  }catch(e){next(e);}
 });
-
-// @route   DELETE /api/notifications/:id
-// @desc    Delete a notification permanently (marks as dismissed so sync won't recreate it)
-router.delete('/:id', async (req, res) => {
+router.post('/clear-read',...requireApproved,async(req,res,next)=>{
   try {
-    const target = req.params.id;
-    const query = {
-      $or: [
-        { customId: target }
-      ]
-    };
-    if (target.match(/^[0-9a-fA-F]{24}$/)) {
-      query.$or.push({ _id: target });
-    }
-
-    const updated = await Notification.updateMany(query, { $set: { dismissed: true, read: true } });
-
-    res.json({
-      success: true,
-      message: 'Notification deleted successfully',
-      deletedCount: updated.modifiedCount
-    });
-  } catch (err) {
-    console.error('Error deleting notification:', err.message);
-    res.status(500).json({ success: false, message: 'Server error deleting notification' });
-  }
+    const result=await Notification.updateMany({...recipient(req),read:true,dismissed:{$ne:true}},{$set:{dismissed:true}});
+    res.json({success:true,modifiedCount:result.modifiedCount});
+  }catch(e){next(e);}
 });
-
-// @route   POST /api/notifications/clear-read
-// @desc    Clear all read notifications permanently
-router.post('/clear-read', async (req, res) => {
-  try {
-    const filter = { read: true, dismissed: { $ne: true } };
-    if (req.body.devoteeId) {
-      const aliases = await resolveDevoteeIdAliases(req.body.devoteeId);
-      filter.$or = [
-        { devoteeId: 'all' },
-        { devoteeId: { $in: aliases } }
-      ];
-    }
-    const result = await Notification.updateMany(filter, { $set: { dismissed: true } });
-    res.json({ success: true, message: 'Read notifications cleared', deletedCount: result.modifiedCount });
-  } catch (err) {
-    console.error('Error clearing read notifications:', err.message);
-    res.status(500).json({ success: false, message: 'Server error clearing notifications' });
-  }
-});
-
-module.exports = router;
+module.exports=router;

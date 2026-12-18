@@ -25158,7 +25158,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const pushItem = (key, item) => {
         if (seenKeys.has(key)) return;
         seenKeys.add(key);
-        items.push(item);
+        items.push({...item,sourceKey:key});
       };
       const extractActiveNames = rawDevs => {
         const raw = String(rawDevs || '').trim();
@@ -25177,8 +25177,9 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         { key: 'cleaning', roster: APP.cleaningRoster, label: 'Cleaning Seva', em: '🧹', color: 'var(--teal)', type: 'cleaning-roster', loc: 'BACE Ashram', link: '#/dept/dp8' }
       ].forEach(cfg => {
         if (!cfg.roster || !Array.isArray(cfg.roster.services)) return;
-        cfg.roster.services.forEach(s => {
-          const slot = typeof getRosterSlot === 'function' ? getRosterSlot(cfg.roster, dateStr, s.id) : (cfg.roster.slots?.[dateStr]?.[s.id]);
+        const services=cfg.key==='cleaning'?[...BaceCleaningRoster.services,...BaceCleaningRoster.sundayDaily]:cfg.roster.services;
+        services.forEach(s => {
+          const slot = cfg.key==='cleaning'?BaceCleaningRoster.dailySlot(cfg.roster,dateStr,s.id,iso(TODAY)):typeof getRosterSlot === 'function' ? getRosterSlot(cfg.roster, dateStr, s.id) : (cfg.roster.slots?.[dateStr]?.[s.id]);
           if (!slot || slot.status === 'done' || slot.status === 'missed') return;
           const names = extractActiveNames(slot.devotees);
           if (names.some(nm => isDevoteeServiceMatch(nm, devObj))) {
@@ -25202,8 +25203,10 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       if (APP.deityRoster && Array.isArray(APP.deityRoster.dressingSchedule)) {
         APP.deityRoster.dressingSchedule.forEach(entry => {
           if (!entry || entry.date !== dateStr) return;
-          const names = extractActiveNames(entry.devotees);
-          if (names.some(nm => isDevoteeServiceMatch(nm, devObj))) {
+          const daily=APP.deityRoster.slots?.[dateStr]?.['dress:'+entry.id];
+          if(['done','missed'].includes(daily?.status||entry.status))return;
+          const names = extractActiveNames(daily?.devotees ?? entry.dailyDevotees ?? entry.devotees);
+          if (names.some(nm => isDevoteeServiceMatch(nm, devObj) && !daily?.devOutcomes?.some(o=>isDevoteeServiceMatch(o.orig,devObj)&&['done','missed'].includes(o.status)))) {
             pushItem(`dressing_${entry.id || dateStr}`, {
               id: entry.id || dateStr,
               type: 'dressing-roster',
@@ -25223,7 +25226,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       // 3. Activities & Assignments (Seva, Service, Class, Event, Task, Responsibility)
       const coveredBatches = new Set();
       (DB.activities || []).forEach(a => {
-        if (!a || a.status === 'Cancelled') return;
+        if (!a || ['Cancelled','Completed','Completed by Another','Missed','Excused'].includes(a.status)) return;
         if (a.schedule?.noClass) {
           if (a.batch && a.date === dateStr) coveredBatches.add(a.batch);
           return;
@@ -25307,7 +25310,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         if (!o || o.status === 'Completed' || o.date !== dateStr) return;
         const people = [o.coordinator, ...(Array.isArray(o.attendees) ? o.attendees : [])].filter(Boolean);
         if (people.some(p => isDevoteeServiceMatch(p, devObj))) {
-          pushItem(`outing_${o.id}`, {
+          pushItem(`outing_dev_${o.id}`, {
             id: o.id,
             type: 'outing',
             badge: 'Outing',
@@ -25327,7 +25330,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         if (!c || c.status === 'Completed' || !c.lead) return;
         const inRange = c.startDate === dateStr || (c.startDate && c.endDate && c.startDate <= dateStr && c.endDate >= dateStr);
         if (inRange && isDevoteeServiceMatch(c.lead, devObj)) {
-          pushItem(`camp_${c.id}`, {
+          pushItem(`camp_dev_${c.id}`, {
             id: c.id,
             type: 'camp',
             badge: 'Camp Lead',
@@ -25345,11 +25348,17 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       return items;
     }
 
+    function baceReminderDate(offset=0) {
+      return new Date(Date.now()+19800000+offset*86400000).toISOString().slice(0,10);
+    }
+
     function todaySevaSection(personal, shared, renderShared, limit) {
       const ownIds = new Set(personal.filter(item => item.type === 'seva').map(item => String(item.id)));
+      const seen=new Set();
+      personal=personal.filter(item=>{const k=item.sourceKey||item.type+':'+item.id;if(seen.has(k))return false;seen.add(k);return true;});
       const other = shared.filter(item => !ownIds.has(String(item.id)));
       const rows = personal.slice(0, limit).map(it => `
-        <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}" role="button" tabindex="0">
+        <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}" data-link="${esc(it.link||'')}" role="button" tabindex="0">
           <span class="tp-dot" style="background:${it.color};color:${it.color}"></span>
           <div class="tp-text">
             <span class="tp-title">${it.em} ${esc(it.name)}</span>
@@ -25360,14 +25369,31 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       return `<div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${personal.length + other.length}</span></div>${rows}${other.length || !rows ? renderShared(other, 'var(--saffron)', 'seva') : ''}</div>`;
     }
 
+    function todayPersonalReminders(date,myDev) {
+      const local=myDev?getDevoteeServicesForDate(myDev,date):[];
+      const sourceKeys=new Set(local.map(it=>String(it.sourceKey||'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,48)));
+      const personalIds=new Set(local.map(n=>n.id));
+      const result=local.filter(n=>!['followup','class','event'].includes(n.type));
+      const sharedIds=new Set((DB.activities||[]).filter(a=>a.date===date).map(a=>String(a.id)));
+      for (const n of DB.notifications||[]) {
+        if(n.serviceDate!==date || n.devoteeId==='all'||n.sourceType==='fu')continue;
+        const key=n.id?.split('_'+date+'_')[1] || '';
+        if(sourceKeys.has(key))continue;
+        const related=n.link?.split('/').pop();
+        if(sharedIds.has(related)||personalIds.has(related))continue;
+        result.push({id:n.id,type:'reminder',name:n.title,badge:n.category||'Reminder',link:n.link,color:'var(--indigo)',em:''});
+      }
+      return result;
+    }
+
     /* ========== GLOBAL TODAY PANEL ========== */
     function globalTodayPanel() {
-      const t = iso(TODAY);
+      const t = baceReminderDate();
       const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const dayName = dayNames[TODAY.getDay()];
+      const dayName = dayNames[new Date(t+'T12:00:00Z').getUTCDay()];
       const dateFormatted = fmtLong(t);
       const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
-      const myServicesToday = myDev ? getDevoteeServicesForDate(myDev, t) : [];
+      const myServicesToday = todayPersonalReminders(t,myDev);
       const svc = DB.activities.filter(a => a.date === t && ['Seva', 'Service', 'Task', 'Responsibility'].includes(a.type));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
@@ -25504,12 +25530,12 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     }
     function mobileTodayDrawer() {
       if (!APP.mobileTodayOpen) return '';
-      const t = iso(TODAY);
+      const t = baceReminderDate();
       const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const dayName = dayNames[TODAY.getDay()];
+      const dayName = dayNames[new Date(t+'T12:00:00Z').getUTCDay()];
       const dateFormatted = fmtLong(t);
       const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
-      const myServicesToday = myDev ? getDevoteeServicesForDate(myDev, t) : [];
+      const myServicesToday = todayPersonalReminders(t,myDev);
       const svc = DB.activities.filter(a => a.date === t && ['Seva', 'Service', 'Task', 'Responsibility'].includes(a.type));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
@@ -27128,7 +27154,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     function viewToday() {
       const t = iso(TODAY), s = STATS();
       const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
-      const myServicesToday = myDev ? getDevoteeServicesForDate(myDev, t) : [];
+      const myServicesToday = todayPersonalReminders(t,myDev);
       const svc = DB.activities.filter(a => a.date === t && ['Seva', 'Service', 'Task', 'Responsibility'].includes(a.type));
       const cls = DB.activities.filter(a => a.date === t && a.type === 'Class');
       const evs = DB.activities.filter(a => a.date === t && a.type === 'Event');
@@ -45766,11 +45792,11 @@ label {
       if(event.key==='Escape')closeNotificationActions(true);
     });
     function viewNotifications() {
-      loadNotificationsFromBackend();
       const rows = DB.notifications || [];
       return `<div class="page-head bace-notif-head" style="margin-bottom:14px">
         <div style="min-width:0"><div class="eyebrow">🔔 Alerts</div><h1 style="margin:0">Notifications</h1></div>
         <div class="actions" data-notif-actions style="position:relative;flex-shrink:0">
+          ${deviceAlertButton()}
           <button type="button" class="icon-btn sm" aria-label="Notification actions" aria-expanded="${!!APP.notifMenuOpen}" data-act="toggle-notif-menu" title="Notification actions" style="width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;line-height:1;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);cursor:pointer">⋯</button>
           ${APP.notifMenuOpen ? `<div data-notif-popup data-stop="1" style="position:absolute;left:0;top:34px;z-index:90;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh-3);min-width:148px;padding:5px;display:flex;flex-direction:column;gap:2px;text-align:left">
             <button type="button" class="btn sm ghost" style="width:100%;justify-content:flex-start;padding:5px 8px;font-size:11.5px;font-weight:500" data-act="mark-all-read">${ic('check')} Mark all read</button>
@@ -47856,7 +47882,7 @@ label {
       const shown = getShownDeviceNotifsSet();
       const prefs = DB.notifPrefs || {};
       const unread = notifs.filter(n => {
-        if (!n || n.read || !n.id || shown.has(n.id)) return false;
+        if (!n || n.read || !n.id || shown.has(n.id) || (devicePushActive()&&n.serviceDate)) return false;
         const cat = n.category || n.cat || 'General';
         if (cat === 'Management' && prefs['Seva & assignments'] === false) return false;
         if (cat === 'Preaching' && prefs['Follow-ups'] === false && (n.title || '').includes('Follow-up')) return false;
@@ -47877,41 +47903,69 @@ label {
       saveShownDeviceNotifsSet(shown);
     }
 
+    const devicePushAccount=()=>String(APP.user?.email||APP.user?.devotee||'');
+    const devicePushKey=()=> 'bace_push_active:'+devicePushAccount();
+    const devicePushActive=()=>!!devicePushAccount()&&('Notification' in window)&&Notification.permission==='granted'&&localStorage.getItem(devicePushKey())==='1';
+    function deviceAlertButton() {
+      if(!APP.user?.devotee||APP.user.approvalStatus!=='approved')return '';
+      const active=devicePushActive();
+      const action=active?'disable-device-notifs':'enable-device-notifs';
+      return '<button type="button" class="btn sm" data-act="'+action+'">'+(active?'Disable phone alerts':'Enable phone alerts')+'</button>';
+    }
+    async function disableDevicePush(token=localStorage.getItem('bace_token')) {
+      const key=devicePushKey();
+      localStorage.removeItem(key);
+      const reg=window._baceSwReg||await navigator.serviceWorker?.getRegistration();
+      const sub=await reg?.pushManager?.getSubscription();
+      if(!sub)return;
+      // Browser-side unsubscribe also stops delivery if sign-out is offline.
+      await Promise.allSettled([
+        sub.unsubscribe(),
+        fetch('/api/notifications/device',{method:'DELETE',headers:notificationHeaders(true,token),body:JSON.stringify({endpoint:sub.endpoint}),keepalive:true})
+      ]);
+    }
     async function enableDeviceNotifications() {
-      if (!('Notification' in window)) {
-        toast('This browser does not support system notifications', '⚠️');
+      if (!('Notification' in window) || !('PushManager' in window) || !navigator.serviceWorker) {
+        toast('On iPhone, add BACE to your Home Screen, open it there and enable phone alerts.');
         return;
       }
+      const token=localStorage.getItem('bace_token');
+      const key=devicePushKey();
+      if (!token || !devicePushAccount())return;
       try {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted') {
-          if ('serviceWorker' in navigator && !window._baceSwReg) {
-            window._baceSwReg = await navigator.serviceWorker.register('/sw.js');
-          }
-          toast('Android & device notifications enabled!', '🔔');
-          await showSystemNotification('ISKCON BACE Notifications Active', {
-            body: 'You will now receive alerts for your Today & Tomorrow services.',
-            icon: '/icon-192.png',
-            badge: '/icon-192.png',
-            tag: 'bace_notif_enabled',
-            data: { link: '#/notifications' }
-          });
-          await dispatchDeviceNotifications(DB.notifications || []);
-        } else if (perm === 'denied') {
-          toast('Notifications blocked. Please allow them in browser site settings.', '⚠️');
+        const perm=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+        if(perm!=='granted'){toast('Allow BACE notifications in your phone settings first.');return;}
+        const config=await fetch('/api/notifications/device/config',{headers:notificationHeaders(false,token)});
+        if(!config.ok){toast('Phone alerts could not be set up. Please sign in again and retry.');return;}
+        const {publicKey}=await config.json();
+        if(!publicKey){toast('Background alerts are not configured yet. Reminders still appear in BACE.');return;}
+        const reg=window._baceSwReg||await navigator.serviceWorker.ready;
+        if(token!==localStorage.getItem('bace_token'))return;
+        let sub=await reg.pushManager.getSubscription();
+        if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
+        const save=()=>fetch('/api/notifications/device',{method:'PUT',headers:notificationHeaders(true,token),body:JSON.stringify({subscription:sub.toJSON(),prefs:{seva:DB.notifPrefs?.['Seva & assignments'],followups:DB.notifPrefs?.['Follow-ups']}})});
+        let reply=await save();
+        if(reply.status===409&&token===localStorage.getItem('bace_token')) {
+          await sub.unsubscribe();
+          sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
+          reply=await save();
         }
+        if(token!==localStorage.getItem('bace_token')){
+          await sub.unsubscribe();
+          return;
+        }
+        if(!reply.ok){await sub.unsubscribe();throw Error('Subscription could not be saved');}
+        localStorage.setItem(key,'1');
+        toast('Phone alerts enabled for this device.');
         render();
-      } catch (err) {
-        toast('Could not enable notifications: ' + err.message, '⚠️');
-      }
+      }catch(e){toast('Phone alerts could not be enabled on this device.');}
     }
 
     function buildLocalDevoteeServiceNotifications() {
       const myDev = APP.user?.devotee ? dv(APP.user.devotee) : null;
       if (!myDev || typeof getDevoteeServicesForDate !== 'function') return [];
-      const todayStr = iso(TODAY);
-      const tomDate = new Date(TODAY.getTime() + 86400000);
-      const tomorrowStr = iso(tomDate);
+      const todayStr = baceReminderDate();
+      const tomorrowStr = baceReminderDate(1);
       const dismissed = getDismissedLocalNotifsSet();
       const primaryDevId = String(myDev.customId || myDev.id || APP.user.devotee);
       const out = [];
@@ -47921,7 +47975,7 @@ label {
       ].forEach(dInfo => {
         const svcs = getDevoteeServicesForDate(myDev, dInfo.dateStr);
         svcs.forEach(s => {
-          const safeSource = String(`${s.type}_${s.id}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+          const safeSource = String(s.sourceKey || `${s.type}_${s.id}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
           const safeDev = primaryDevId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
           const customId = `svc_${safeDev}_${dInfo.dateStr}_${safeSource}`;
           if (dismissed.has(customId)) return;
@@ -47929,7 +47983,7 @@ label {
           out.push({
             id: customId,
             customId,
-            devoteeId: primaryDevId,
+            devoteeId: primaryDevId, serviceDate:dInfo.dateStr,
             title: `${s.em} ${dInfo.prefix} ${s.badge}: ${s.name}${timeStr}`,
             body: `You are scheduled for ${s.name} (${s.badge}) ${dInfo.whenText}${s.time ? ' at ' + s.time : ''}${s.location ? ' · ' + s.location : ''}.`,
             em: s.em || '🔔',
@@ -47944,13 +47998,23 @@ label {
       return out;
     }
 
+    function notificationHeaders(json=false,token=localStorage.getItem('bace_token')) {
+      return {...(json?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})};
+    }
+
+    let notificationLoad=null;
     async function loadNotificationsFromBackend(force = false) {
-      const devParam = getMyDevoteeQueryParam();
-      const url = devParam ? ('/api/notifications?devoteeId=' + encodeURIComponent(devParam)) : '/api/notifications';
+      const token=localStorage.getItem('bace_token');
+      if(!token||!APP.user?.profileCompleted||APP.user.approvalStatus!=='approved')return;
+      if(notificationLoad===token)return;
+      notificationLoad=token;
+      const url='/api/notifications';
       try {
-        const res = await fetch(url);
+        const res = await fetch(url,{headers:notificationHeaders(false,token)});
+        if(token!==localStorage.getItem('bace_token'))return;
         if (res.ok) {
           const data = await res.json();
+          if(token!==localStorage.getItem('bace_token'))return;
           if (data.success && Array.isArray(data.notifications)) {
             const serverList = data.notifications.map(n => ({
               ...n,
@@ -47958,11 +48022,12 @@ label {
               cat: n.category || n.cat || 'General',
               category: n.category || n.cat || 'General'
             }));
-            const existingIds = new Set(serverList.map(n => n.id));
-            const localExtras = buildLocalDevoteeServiceNotifications().filter(n => !existingIds.has(n.id));
-            DB.notifications = [...localExtras, ...serverList];
+            const dismissed=getDismissedLocalNotifsSet();
+            const previous=new Map((DB.notifications||[]).map(n=>[n.id,n]));
+            DB.notifications=serverList.filter(n=>!dismissed.has(n.id)).map(n=>({...n,read:n.read||!!previous.get(n.id)?.read}));
             updateNotificationBadge();
             void dispatchDeviceNotifications(DB.notifications);
+            if (APP.todayPanelOpen || APP.mobileTodayOpen) render();
             if (APP.modal === 'notif' || APP.route === '#/notifications' || APP.route === 'notifications') {
               render();
             }
@@ -47972,6 +48037,8 @@ label {
       } catch (err) {
         console.warn('Notice: /api/notifications unreachable:', err.message);
       }
+      finally { if(notificationLoad===token)notificationLoad=null; }
+      if(token!==localStorage.getItem('bace_token'))return;
       // Offline/fallback: still populate local devotee service notifications for today & tomorrow
       const existingIds = new Set((DB.notifications || []).map(n => n.id));
       const localExtras = buildLocalDevoteeServiceNotifications().filter(n => !existingIds.has(n.id));
@@ -48004,7 +48071,7 @@ label {
       render();
       try {
         await fetch('/api/notifications/' + encodeURIComponent(notifId) + '/read', {
-          method: 'PATCH'
+          method: 'PATCH', headers:notificationHeaders()
         });
       } catch (err) {
         console.warn('Error marking notification read in MongoDB:', err.message);
@@ -48019,8 +48086,7 @@ label {
       try {
         await fetch('/api/notifications/mark-all-read', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ devoteeId: getMyDevoteeQueryParam() || undefined })
+          headers:notificationHeaders(true)
         });
       } catch (err) {
         console.warn('Error marking all read in MongoDB:', err.message);
@@ -48040,7 +48106,7 @@ label {
       render();
       try {
         await fetch('/api/notifications/' + encodeURIComponent(notifId), {
-          method: 'DELETE'
+          method: 'DELETE', headers:notificationHeaders()
         });
       } catch (err) {
         console.warn('Error deleting notification from MongoDB:', err.message);
@@ -48060,8 +48126,7 @@ label {
       try {
         await fetch('/api/notifications/clear-read', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ devoteeId: getMyDevoteeQueryParam() || undefined })
+          headers:notificationHeaders(true)
         });
       } catch (err) {
         console.warn('Error clearing read notifications in MongoDB:', err.message);
@@ -48086,7 +48151,7 @@ label {
       try {
         await fetch('/api/notifications', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers:notificationHeaders(true),
           body: JSON.stringify(newNotif)
         });
       } catch (err) {
@@ -48117,7 +48182,7 @@ label {
         <button class="notif-filter-btn ${tab === 'all' ? 'on' : ''}" data-act="notif-tab" data-tab="all">All (${allNotifs.length})</button>
         <button class="notif-filter-btn ${tab === 'unread' ? 'on' : ''}" data-act="notif-tab" data-tab="unread">Unread (${unreadCount})</button>
         <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
-          ${('Notification' in window && Notification.permission === 'default') ? `<button class="btn sm pri" data-act="enable-device-notifs" style="font-size:11px;padding:3px 8px">📲 Enable Android Alerts</button>` : ''}
+          ${deviceAlertButton()}
           <button class="btn sm link" data-act="refresh-notifs" title="Sync with MongoDB" style="font-size:11px;padding:3px 6px;color:var(--ink-3)">🔄 Sync</button>
         </div>
       </div>
@@ -50320,7 +50385,7 @@ label {
         }
         case 'account': APP.modal = 'account'; render(); break;
         case 'switch-user': APP.modal = 'account'; render(); break;
-        case 'logout': DB.followups=[]; followupToken=null; sharedSops = []; sharedSopToken = null; sopSyncState = 'idle'; DB.sops = []; localStorage.removeItem('bace_token'); localStorage.removeItem('bace_user'); APP.user = null; APP.modal = ''; render(); toast('Signed out successfully', '👋'); break;
+        case 'logout': void disableDevicePush().catch(()=>{}); DB.notifications=[]; DB.followups=[]; followupToken=null; sharedSops = []; sharedSopToken = null; sopSyncState = 'idle'; DB.sops = []; localStorage.removeItem('bace_token'); localStorage.removeItem('bace_user'); APP.user = null; APP.modal = ''; render(); toast('Signed out successfully', '👋'); break;
         case 'check-approval-status': checkApprovalStatus(); break;
         case 'edit-pending-profile': APP._editingPendingProfile = true; render(); break;
         case 'cancel-edit-pending': APP._editingPendingProfile = false; render(); break;
@@ -51104,6 +51169,8 @@ label {
             go('#/batch/' + itemId, false);
           } else if (itemType === 'outing' || itemType === 'camp') {
             go('#/camps', false);
+          } else if (itemType === 'reminder') {
+            if(t.dataset.link?.startsWith('#/'))go(t.dataset.link,false);
           } else if (itemType === 'announcement') {
             go('#/messages', false);
           }
@@ -55026,7 +55093,7 @@ label {
           const cat = document.getElementById('admNotifCat')?.value || 'General';
           const link = (document.getElementById('admNotifLink')?.value || '').trim();
           if (!title || !msg) { toast('Title and message are required', '⚠️'); break; }
-          addRealNotification(title, msg, cat, link || '#/notifications');
+          void createNotification({title,body:msg,category:cat,link:link||'#/notifications'});
           toast('Notification broadcast to MongoDB', '🔔');
           render();
           break;
@@ -55069,6 +55136,7 @@ label {
           render();
         })(); break;
         case 'enable-device-notifs': stop(); enableDeviceNotifications(); break;
+        case 'disable-device-notifs': stop(); void disableDevicePush().then(()=>{toast('Phone alerts disabled for this device.');render();}); break;
         case 'mark-read': stop(); markNotificationRead(id || t.dataset.id); break;
         case 'mark-all-read': APP.notifMenuOpen = false; markAllNotificationsRead(); APP.modal = ''; break;
         case 'delete-notif': stop(); deleteNotification(id || t.dataset.id); break;
