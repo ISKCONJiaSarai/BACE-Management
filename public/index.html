@@ -23415,7 +23415,7 @@
           Object.entries(sMap).forEach(([sId, slot]) => {
             const rawDevs = (slot.devotees || '').trim();
             if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
-            const sObj = (APP.deityRoster.services || []).find(x => x.id === sId) || { name: 'Deity Seva', time: slot.time || '04:30 AM' };
+            const sObj = datedRosterServices(APP.deityRoster,[dateStr]).find(x => x.id === sId) || { name: 'Deity Seva', time: slot.time || '04:30 AM' };
 
             if (Array.isArray(slot.devOutcomes) && slot.devOutcomes.length) {
               slot.devOutcomes.forEach(o => {
@@ -36042,7 +36042,8 @@ label {
       const totalMissed = stats.reduce((acc, d) => acc + d.missed, 0);
       const totalSubs = stats.reduce((acc, d) => acc + d.substitutions, 0);
       const activeCount = stats.filter(d => d.assigned > 0 || d.completed > 0 || d.substitutions > 0).length;
-      const overallRate = totalAssigned > 0 ? Math.round((totalCompleted / totalAssigned) * 100) : 0;
+      const markedAssigned=totalAssigned-stats.reduce((n,d)=>n+(d.pending||0),0);
+      const overallRate = markedAssigned > 0 ? Math.round((totalCompleted / markedAssigned) * 100) : 0;
 
       const printDoc = `${getStandardReportHTMLHeader({
         pageTitle: `ISKCON_Jia_Sarai_${deptKey}_Devotee_Seva_Report_${repPeriod}_${iso(TODAY)}`,
@@ -36105,7 +36106,7 @@ label {
       </thead>
       <tbody>
         ${stats.map((d, i) => {
-        const statusBadge = d.rate > 100
+        const statusBadge = !d.totalEngaged ? '<span class="pill pill-grey">Pending</span>' : d.rate > 100
           ? '<span class="pill pill-green">🏆 ' + d.rate + '% Overachiever</span>'
           : (d.rate === 100 && d.missed === 0
             ? '<span class="pill pill-green">🌟 100% Perfect</span>'
@@ -36120,7 +36121,7 @@ label {
         return `<tr>
             <td style="text-align:center;font-weight:600;color:#64748b">${i + 1}</td>
             <td><b>${esc(d.name)}</b></td>
-            <td style="text-align:center;font-weight:600">${d.assigned}</td>
+            <td style="text-align:center;font-weight:600">${d.assigned}${d.pending?" ("+d.pending+" pending)":""}</td>
             <td style="text-align:center;font-weight:700;color:#15803d">${Math.max(0,d.completed-d.substitutions)}</td>
             <td style="text-align:center;color:${d.missed > 0 ? '#dc2626' : '#94a3b8'};font-weight:${d.missed > 0 ? '700' : 'normal'}">${d.missed}</td>
             <td style="text-align:center">${d.substitutions > 0 ? d.substitutions : '—'}</td>
@@ -36131,7 +36132,7 @@ label {
     </table>
   </div>
 
-  <p>Recorded Deity Dressing and Sunday toilet cleaning are included in the totals. Reliability = (own duties done + duties covered) / (assigned duties + duties covered).</p>
+  <p>Recorded Deity Dressing and Sunday toilet cleaning are included in the totals. Reliability = (own duties done + duties covered) / (assigned duties marked done or missed + duties covered).</p>
   ${getStandardReportHTMLFooter('Official Temple Seva Record · ISKCON BACE Jia Sarai')}
 `;
 
@@ -36155,6 +36156,33 @@ label {
       return wk.length ? wk : [todayIso];
     }
 
+    function sevaSlotOutcomes(slot){
+      if(!hasAllottedSeva(slot))return [];
+      const name=String(slot.devotees).trim(),valid=n=>!!n&&!/^(?:no one|unassigned|[-—])$/i.test(n);
+      const row=(orig,status,sub='')=>({orig:String(orig||'').trim(),status,sub:String(sub||'').trim()});
+      let rows;
+      if(slot.devOutcomes?.length)rows=slot.devOutcomes.map(o=>row(o.orig,o.status==='done'?'done':o.status==='missed'?'missed':'pending',o.sub));
+      else if(name.includes(String.fromCodePoint(10060))){const [a,b]=name.split(String.fromCodePoint(10060));rows=[row(a,'missed',b)];}
+      else rows=name.split(/[&,]/).map(n=>row(n,['done','missed'].includes(slot.status)?slot.status:'pending'));
+      return rows.filter(r=>valid(r.orig)).map(r=>({...r,sub:r.status==='missed'&&valid(r.sub)?r.sub:''}));
+    }
+    function departmentServiceStats(roster,dates,deptKey){
+      const by=new Map();
+      const row=s=>{const id=s.id.startsWith('dress:')?'dress':s.id;if(!by.has(id))by.set(id,{name:s.name,assigned:0,completed:0,missed:0,pending:0,substitutions:0,pct:null});return by.get(id);};
+      for(const s of roster.services||[])if(!isDeitySingingService(deptKey,s))row(s);
+      if(deptKey==='deity')row({id:'dress:all',name:'Deity Dressing'});
+      else if(deptKey==='cleaning')for(const s of BaceCleaningRoster.sundayDaily)row(s);
+      for(const date of dates)for(const s of datedRosterServices(roster,[date])){
+        if(isDeitySingingService(deptKey,s))continue;
+        const r=row(s);for(const o of sevaSlotOutcomes(getRosterSlot(roster,date,s.id))){
+          if(o.status==='pending'&&!isDatedExtra(s.id))continue;
+          r.assigned++;if(o.status==='pending')r.pending++;else if(o.status==='done'||o.sub){r.completed++;if(o.sub)r.substitutions++;}else r.missed++;
+        }
+      }
+      for(const r of by.values()){const marked=r.completed+r.missed;r.pct=marked?Math.round(100*r.completed/marked):null;}
+      return [...by.values()];
+    }
+    function sevaStatsLabel(r){return r.assigned?(r.completed+r.missed?r.completed+'/'+(r.completed+r.missed)+' done':'Not marked')+(r.pending?' / '+r.pending+' pending':''):'No allotted duties';}
     function getDepartmentDevoteeStats(deptKey, period = 'weekly') {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
@@ -36187,72 +36215,23 @@ label {
         datedRosterServices(roster, [dateStr]).forEach(service => {
           if (isDeity && isDeitySingingService('deity', service)) return;
           const slot = getRosterSlot(roster, dateStr, service.id);
-          const rawDevs = (slot.devotees || '').trim();
-          if (!rawDevs || rawDevs === '—' || rawDevs === 'Unassigned') return;
-          const hasCross = rawDevs.includes('❌');
-          const hasOutcomes = Array.isArray(slot.devOutcomes) && slot.devOutcomes.length > 0;
-          const isMarked = slot.status === 'done' || slot.status === 'missed' || slot.status === 'partial' || hasCross || hasOutcomes;
-          if (!isMarked) return; // Pending slots are never included in stats/reports/PDFs
-
-          if (hasOutcomes) {
-            slot.devOutcomes.forEach(o => {
-              const orig = (o.orig || '').trim();
-              const sub = (o.sub || '').trim();
-              const origEntry = ensureDev(orig);
-              if (origEntry) {
-                origEntry.assigned++;
-                if (o.status === 'done') {
-                  origEntry.completed++;
-                  origEntry.servicesList.push({ date: dateStr, service: service.name, result: 'done' });
-                } else {
-                  origEntry.missed++;
-                  origEntry.servicesList.push({ date: dateStr, service: service.name, result: 'missed' });
-                }
-              }
-              const subEntry = ensureDev(sub);
-              if (subEntry) {
-                subEntry.completed++;
-                subEntry.substitutions++;
-                subEntry.servicesList.push({ date: dateStr, service: service.name, result: 'substituted' });
-              }
-            });
-          } else if (rawDevs.includes('❌')) {
-            const parts = rawDevs.split('❌');
-            const orig = parts[0].trim();
-            const sub = (parts[1] || '').trim();
-
-            const origEntry = ensureDev(orig);
-            if (origEntry) {
-              origEntry.assigned++;
-              origEntry.missed++;
-              origEntry.servicesList.push({ date: dateStr, service: service.name, result: 'missed' });
-            }
-            const subEntry = ensureDev(sub);
-            if (subEntry) {
-              subEntry.completed++;
-              subEntry.substitutions++;
-              subEntry.servicesList.push({ date: dateStr, service: service.name, result: 'substituted' });
-            }
-          } else {
-            const names = rawDevs.split(/[&,]/).map(n => n.trim()).filter(Boolean);
-            const isDone = slot.status === 'done';
-            const isMissed = slot.status === 'missed';
-
-            names.forEach(name => {
-              const entry = ensureDev(name);
-              if (!entry) return;
-              entry.assigned++;
-              if (isDone) entry.completed++;
-              else if (isMissed) entry.missed++;
-              entry.servicesList.push({ date: dateStr, service: service.name, result: isDone ? 'done' : (isMissed ? 'missed' : 'pending') });
-            });
+          for(const outcome of sevaSlotOutcomes(slot)){
+            if(outcome.status==='pending'&&!isDatedExtra(service.id))continue;
+            const assignee=ensureDev(outcome.orig);
+            assignee.assigned++;
+            if(outcome.status==='done')assignee.completed++;
+            if(outcome.status==='missed')assignee.missed++;
+            if(outcome.status==='pending')assignee.pending=(assignee.pending||0)+1;
+            assignee.servicesList.push({date:dateStr,service:service.name,result:outcome.status});
+            if(outcome.sub){const backup=ensureDev(outcome.sub);backup.completed++;backup.substitutions++;
+              backup.servicesList.push({date:dateStr,service:service.name,result:'substituted'});}
           }
         });
       });
 
       let list = Object.values(devoteeMap).filter(d => (d.assigned > 0 || d.completed > 0 || d.substitutions > 0));
       list.forEach(d => {
-        const totalEngaged = d.assigned + d.substitutions;
+        const totalEngaged = d.assigned + d.substitutions - (d.pending||0);
         d.totalEngaged = totalEngaged;
         d.rate = totalEngaged > 0 ? Math.min(100, Math.round((d.completed / totalEngaged) * 100)) : 0;
       });
@@ -37139,22 +37118,11 @@ label {
         totalMissed += d.missed;
         totalSubs += d.substitutions;
       });
-      const repRate = totalAssigned > 0 ? Math.round((totalDone / totalAssigned) * 100) : 0;
+      const markedAssigned=totalAssigned-devoteeStats.reduce((n,d)=>n+(d.pending||0),0);
+      const repRate = markedAssigned > 0 ? Math.round((totalDone / markedAssigned) * 100) : 0;
 
       const repDays = getRosterPeriodDates(reportPeriod);
-      const serviceStats = datedRosterServices(roster, repDays).filter(s => !isDeitySingingService(deptKey,s)).map(s => {
-        let sAssigned = 0, sCompleted = 0;
-        repDays.forEach(d => {
-          const sl = getRosterSlot(roster, d, s.id);
-          const hasCross = sl.devotees && sl.devotees.includes('❌');
-          if (sl.devotees && sl.devotees !== '—' && (sl.status === 'done' || sl.status === 'missed' || hasCross)) {
-            sAssigned++;
-            if (sl.status === 'done' || hasCross) sCompleted++;
-          }
-        });
-        const pctVal = sAssigned > 0 ? Math.round((sCompleted / sAssigned) * 100) : 0;
-        return { name: s.name, assigned: sAssigned, completed: sCompleted, pct: pctVal };
-      });
+      const serviceStats=departmentServiceStats(roster,repDays,deptKey);
 
       const topDevotees = devoteeStats.slice(0, 8);
 
@@ -37301,7 +37269,7 @@ label {
 
         ctx.font = '600 13px "Inter", -apple-system, sans-serif';
         ctx.fillStyle = '#64748B';
-        const subText = `${d.completed}/${d.totalEngaged || (d.assigned + d.substitutions)} sevas${d.substitutions ? ` · +${d.substitutions} sub` : ''}`;
+        const subText = `${d.completed}/${d.totalEngaged ?? (d.assigned + d.substitutions)} sevas${d.substitutions ? ` · +${d.substitutions} sub` : ''}`;
         ctx.fillText(subText, pad + 90, rowY + 26);
 
         const badgeW = 78;
@@ -37316,7 +37284,7 @@ label {
         ctx.textBaseline = 'middle';
         ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
         ctx.fillStyle = d.rate >= 95 ? '#15803D' : (d.rate >= 80 ? '#1D4ED8' : '#B45309');
-        ctx.fillText(d.rate + '%', badgeX + badgeW / 2, badgeY + badgeH / 2);
+        ctx.fillText(d.totalEngaged?d.rate+'%':'Pending', badgeX + badgeW / 2, badgeY + badgeH / 2);
 
         rowY += devRowH;
       });
@@ -37359,12 +37327,12 @@ label {
         ctx.textAlign = 'right';
         ctx.font = '600 14px "Inter", -apple-system, sans-serif';
         ctx.fillStyle = '#64748B';
-        const numText = s.completed + '/' + s.assigned + ' done  ';
+        const numText = sevaStatsLabel(s);
         ctx.fillText(numText, pad + contentW - 20 - 48, rowY);
 
         ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
         ctx.fillStyle = s.assigned === 0 ? '#94A3B8' : (s.pct >= 90 ? '#16A34A' : '#EA580C');
-        ctx.fillText(s.pct + '%', pad + contentW - 20, rowY);
+        ctx.fillText(s.pct==null?'':s.pct+'%', pad + contentW - 20, rowY);
 
         const barY = rowY + 23;
         const barW = contentW - 40;
@@ -37464,7 +37432,8 @@ label {
         totalMissed += d.missed;
         totalSubs += d.substitutions;
       });
-      const repRate = totalAssigned > 0 ? Math.round((totalDone / totalAssigned) * 100) : 100;
+      const markedAssigned=totalAssigned-stats.reduce((n,d)=>n+(d.pending||0),0);
+      const repRate = markedAssigned > 0 ? Math.round((totalDone / markedAssigned) * 100) : 0;
 
       let msg = `*Hare Krishna! 🙏*\n*ISKCON Jia Sarai — ${deptTitle} Seva Report*\n📊 *Period:* ${periodLabel}\n📅 *Date:* ${fmtD(iso(TODAY))}\n\n`;
       msg += `*SUMMARY METRICS:*\n`;
@@ -37683,8 +37652,8 @@ label {
       // Compute metrics for KPIs & charts (exclude Mangal/Narasimha singing sub-items)
       const services = roster.services;
       const currentDailyServices = allottedDailyServices(roster, [todayStr, tomorrowStr]);
-      const scoredServices = datedRosterServices(roster,[todayStr]).filter(s => !isDeitySingingService(deptKey,s));
-      const tomorrowServices = datedRosterServices(roster,[tomorrowStr]).filter(s => !isDeitySingingService(deptKey,s));
+      const scoredServices = allottedDailyServices(roster,[todayStr]).filter(s => !isDeitySingingService(deptKey,s));
+      const tomorrowServices = allottedDailyServices(roster,[tomorrowStr]).filter(s => !isDeitySingingService(deptKey,s));
       let doneCount = 0, missedCount = 0, pendingCount = 0;
       scoredServices.forEach(s => {
         const sl = getRosterSlot(roster, todayStr, s.id);
@@ -38162,7 +38131,8 @@ label {
             totalMissed += d.missed;
             totalSubs += d.substitutions;
           });
-          const repRate = totalAssigned > 0 ? Math.round((totalDone / totalAssigned) * 100) : 0;
+          const markedAssigned=totalAssigned-devoteeStats.reduce((n,d)=>n+(d.pending||0),0);
+          const repRate = markedAssigned > 0 ? Math.round((totalDone / markedAssigned) * 100) : 0;
 
           return `<div class="roster-stats-3col">
           ${stat('Performed', `${totalDone}/${totalAssigned}`, `${repRate}% success`, { em: '✅', tint: true })}
@@ -38173,39 +38143,6 @@ label {
 
       <!-- Charts Row -->
       <div class="grid g2" style="margin-bottom:16px">
-        <!-- Service Coverage Reliability Chart -->
-        <div class="card pad">
-          <div class="card-h" style="padding:0 0 12px;border-bottom:1px solid var(--line-2)">
-            <h3>📊 Service Completion Reliability</h3>
-            <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'This Week' : 'This Month'}</span>
-          </div>
-          <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-            ${datedRosterServices(roster, getRosterPeriodDates(reportPeriod)).filter(s => !isDeitySingingService(deptKey,s)).map(s => {
-          const repDays = getRosterPeriodDates(reportPeriod);
-          let sAssigned = 0, sCompleted = 0;
-          repDays.forEach(d => {
-            const sl = getRosterSlot(roster, d, s.id);
-            const hasCross = sl.devotees && sl.devotees.includes('❌');
-            if (sl.devotees && sl.devotees !== '—' && (sl.status === 'done' || sl.status === 'missed' || hasCross)) {
-              sAssigned++;
-              if (sl.status === 'done' || hasCross) sCompleted++;
-            }
-          });
-          const pctVal = sAssigned > 0 ? Math.round((sCompleted / sAssigned) * 100) : 0;
-          const pctColor = sAssigned === 0 ? 'var(--ink-3)' : (pctVal >= 90 ? 'var(--green)' : 'var(--saffron)');
-          return `<div>
-                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
-                  <span style="font-weight:600">${esc(s.name)}</span>
-                  <span class="tiny" style="color:var(--ink-2)">${sCompleted}/${sAssigned} done <b style="color:${pctColor};margin-left:6px">${pctVal}%</b></span>
-                </div>
-                <div style="width:100%;height:8px;background:var(--paper-2);border-radius:4px;overflow:hidden">
-                  <div style="width:${pctVal}%;height:100%;background:${pctColor};border-radius:4px"></div>
-                </div>
-              </div>`;
-        }).join('')}
-          </div>
-        </div>
-
         <!-- Top Dedicated Volunteers Leaderboard -->
         <div class="card pad">
           <div class="card-h" style="padding:0 0 12px;border-bottom:1px solid var(--line-2)">
@@ -38220,15 +38157,38 @@ label {
                 <div style="flex:1">
                   <div style="font-weight:600;font-size:13px">${esc(d.name)}</div>
                   <div class="tiny" style="color:var(--ink-3)">
-                    ${d.completed}/${d.totalEngaged || (d.assigned + d.substitutions)} sevas
+                    ${d.completed}/${d.totalEngaged ?? (d.assigned + d.substitutions)} sevas
                     ${d.substitutions ? ` · <span style="color:var(--pri)">+${d.substitutions} sub</span>` : ''}
                   </div>
                 </div>
-                <span class="badge ${d.rate >= 95 ? 'b-green' : (d.rate >= 80 ? 'b-blue' : 'b-amber')}" style="font-size:13px;font-weight:800;padding:4px 10px">${d.rate}%</span>
+                <span class="badge ${d.rate >= 95 ? 'b-green' : (d.rate >= 80 ? 'b-blue' : 'b-amber')}" style="font-size:13px;font-weight:800;padding:4px 10px">${d.totalEngaged?d.rate+"%":"Pending"}</span>
               </div>
             `).join('')}
           </div>
         </div>
+        <!-- Service Coverage Reliability Chart -->
+        <div class="card pad">
+          <div class="card-h" style="padding:0 0 12px;border-bottom:1px solid var(--line-2)">
+            <h3>📊 Service Completion Reliability</h3>
+            <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'This Week' : 'This Month'}</span>
+          </div>
+          <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+            ${departmentServiceStats(roster,getRosterPeriodDates(reportPeriod),deptKey).map(s => {
+          const pctVal = s.pct??0;
+          const pctColor = s.pct == null ? 'var(--ink-3)' : (pctVal >= 90 ? 'var(--green)' : 'var(--saffron)');
+          return `<div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+                  <span style="font-weight:600">${esc(s.name)}</span>
+                  <span class="tiny" style="color:var(--ink-2)">${esc(sevaStatsLabel(s))} <b style="color:${pctColor};margin-left:6px">${s.pct==null?"":pctVal+"%"}</b></span>
+                </div>
+                <div style="width:100%;height:8px;background:var(--paper-2);border-radius:4px;overflow:hidden">
+                  <div style="width:${pctVal}%;height:100%;background:${pctColor};border-radius:4px"></div>
+                </div>
+              </div>`;
+        }).join('')}
+          </div>
+        </div>
+
       </div>
 
       </div>
