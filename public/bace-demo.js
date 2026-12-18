@@ -3,49 +3,67 @@
   const get = () => window.baceDemoContext?.() || null;
   const home = '#/';
   function buildSteps(ctx, detailed=true) {
-    const steps = [
-      {title:'Welcome to BACE', copy:'Start here to see community updates. This short tour shows the tools you can use.', target:'.app-header .brand, .app-header'},
-      {title:'Your seva today', copy:'Open Today\u2019s Updates to see your assigned seva and timely notices.', target:'.mobile-today-btn, .today-panel-tab', route:home},
-      {title:'Classes and programmes', copy:'Tap a date to see its classes, events and other programmes.', target:'.view [data-act="cal-jump-day"], .view .page-head', route:'#/calendar'},
-      {title:'Find a devotee', copy:'Use the directory search to find a devotee. Tap their name to open the profile you can view.', target:'.view .devotee-page-head, .botnav [data-r="#/devotees"]', route:'#/devotees'}
+    const step=(route,title,copy,target,extra={})=>({route,title,copy,target,...extra});
+    const nav=(section,title,copy,selector,next)=>step(home,title,copy,selector,{section,next,entry:true});
+    const cal='#/calendar',dev='#/devotees',preach='#/preaching',mgmt='#/mgmt',admin='#/admin';
+    const steps=[
+      step(home,'Welcome to BACE','Start on Home. The bottom bar takes you to the main sections.','.app-header .brand'),
+      step(home,'Your seva today','Tap Today’s Updates to see your assigned seva and notices.','.mobile-today-btn, .today-panel-tab'),
+      nav(cal,'Find Calendar','Calendar is in the bottom bar on your phone, or the top menu on a computer.','.botnav [data-r="#/calendar"], .header-nav a[href="#/calendar"]','Open Calendar'),
+      step(cal,'Choose a calendar view','Week shows the schedule at a glance. Month shows all dates; Day shows one day.','[data-act="cal-view"][data-v="week"]',{calView:'week'}),
+      step(cal,'Choose a date','In Week view, tap the day and date at the top of that day’s column to open its schedule.','.view .cal-week-head[data-act="cal-jump-day"]',{calView:'week',next:'Show day schedule'}),
+      step(cal,'Read the day’s schedule','The Day view lists programme times and details. Use Today to return to the current date.','.cal-day-summary',{calView:'day',next:'Next: Devotees'}),
+      nav(dev,'Find Devotees','Open Devotees from the bottom bar or top menu.','.botnav [data-r="#/devotees"], .header-nav a[href="#/devotees"]','Open Devotees'),
+      step(dev,'Search for a devotee','Type part of a name in Search devotees. Open a matching name to see the profile.','.dev-search-input, .devotee-page-head',{directory:true}),
+      step(home,'Ask BACE AI','Tap the purple button to ask about seva, classes or other records you can view.','.bace-ai-fab')
     ];
-    if(!detailed){
-      steps.push({title:'Continue with your role',copy:'Open Menu, then Demo for a step-by-step walkthrough of the tools available to you.',route:home,target:'.header-mobile-menu, .header-controls [data-act="account"]'});
-      return steps;
-    }
-    steps.splice(3,0,{title:'Switch calendar view',copy:'Choose Week to scan the schedule, Month to pick a date, or Day for details.',route:'#/calendar',target:'[data-act="cal-view"]'});
-    steps.splice(5,0,{title:'Search the directory',copy:'Type a few letters of the name. Tap the matching devotee to open their profile.',route:'#/devotees',target:'.dev-search-input, .devotee-page-head'});
-    if(!ctx.batch)steps.push({title:'Getting around Dept. Hub',copy:'Open a department card to see its services and schedule.',route:'#/mgmt',target:'.dept-tile-card, .view .page-head'});
-    const preaching = ['facilitator','preaching_coord','preaching_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
-    const management = ['dept_head','internal_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
-    if (preaching) {
-      steps.push({title:'Your preaching batches',copy:ctx.batch?'Open this batch to see its schedule and student tools.':'Expand a level to find the active batches.',target:ctx.batch?'.bace-hub-batch[href="#/batch/'+encodeURIComponent(ctx.batch)+'"], .bace-hub-toggle':'.bace-hub-toggle',route:'#/preaching',open:!!ctx.batch});
+    if(!detailed){steps.push(step(home,'Replay the demo','Open Menu and choose Demo for the full walkthrough for your role.','.header-mobile-menu, .header-controls [data-act="account"]'));return steps;}
+    const preaching=['facilitator','preaching_coord','preaching_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
+    const management=['dept_head','internal_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
+    if(preaching){
+      steps.push(
+        nav(preach,'Find Preaching','Use Preaching in the bottom bar. On a computer, look for Teaching in the top menu.','.botnav [data-r="#/preaching"], .header-nav a[href="#/preaching"]','Open Preaching'),
+        step(preach,'Find the batch level','Expand a level to see its active batches.','.bace-hub-toggle',{hub:'closed',next:'Expand level'})
+      );
       if(ctx.batch){
         const route='#/batch/'+encodeURIComponent(ctx.batch);
+        const row='.bace-hub-batch[href="'+route+'"]';
+        const care=(title,copy,target,extra={})=>step(route,title,copy,target,{tab:'attendance',classTab:'mark',...extra});
         steps.push(
-          {title:'Class & Care',copy:'Tap Class & Care beside Overview to open the student tools.',route,tab:'attendance',target:'[data-k="batchView"][data-v="attendance"]'},
-          {title:'Open Attendance',copy:'Start in Attendance to see the class register.',route,target:'[data-k="batchAttView"][data-v="mark"]'},
-          {title:'Choose a session',copy:'Select the class date before marking anyone. This selector appears when a class is available.',route,target:'.bace-strip-session, .bace-no-class, .bace-att-subtabs'},
-          {title:'Mark the class',copy:'Swipe a student left for Present or right for Absent. Tap to mark Excused.',route,target:'.preach-att-row:not([hidden]), .bace-swipe-guide, .bace-att-subtabs'},
-          {title:'Save attendance',copy:'Review the list, then tap Save Attendance. Unmarked students are saved as Absent.',route,target:'[data-act="preach-att-save"], .bace-att-subtabs'},
-          {title:'Record a call',copy:'Tap the dots next to a student. Open Note response, choose the reply, and save the comment.',route,target:'[data-act="toggle-member-inline-acts"], .bace-att-subtabs'},
-          {title:'Student Progress',copy:'Open Student Progress to review attendance, japa, hearing and reading.',route,target:'[data-k="batchAttView"][data-v="progress"]'},
-          {title:'Follow-up',copy:'Open Follow-up to see the students you need to contact and the next action.',route,target:'[data-k="batchAttView"][data-v="followup"]'}
+          step(preach,'Your preaching batches','Select this batch card to open the batch.',row,{hub:'open',next:'Open batch'}),
+          step(route,'Start in Overview','Overview shows the batch’s class schedule and attendance trend.','[data-k="batchView"][data-v="overview"]',{tab:'overview'}),
+          step(route,'Class & Care','Class & Care is beside Overview. Open it to see Attendance and the student tools.','[data-k="batchView"][data-v="attendance"]',{tab:'overview',next:'Open Class & Care'}),
+          care('Open Attendance','Use the Attendance tab to open the class register.','[data-k="batchAttView"][data-v="mark"]'),
+          care('Choose a session','Choose a class date in the session box. If it says No class, there is no session to mark yet.','.bace-strip-session, .bace-no-class, .bace-att-subtabs'),
+          care('Mark the class','Swipe left for Present, swipe right for Absent, or tap the student for Excused.','.preach-att-row:not([hidden]), .bace-swipe-guide, .bace-att-subtabs'),
+          care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"], .bace-att-subtabs'),
+          care('Record a call','Tap the dots beside a student. Choose Note response, record the reply, and tap Save.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs')
         );
-        if(ctx.role!=='facilitator'){
-          steps.push(
-            {title:'Calling Report',copy:'After choosing a session, tap the gold report icon to review calling responses and notes.',route,target:'[data-act="open-calling-report-pdf"], .bace-att-subtabs'},
-            {title:'Set the report dates',copy:'In Overview, choose the start and end dates for the attendance you want to review.',route,tab:'overview',target:'.bace-ov-dates'},
-            {title:'Batch reports',copy:'Tap Batch PDF beside the batch name to export the report.',route,target:'[data-act="export-preach-batch-pdf"]'}
-          );
-        }
+        if(ctx.role!=='facilitator')steps.push(care('Calling Report','With the session selected, use the gold report icon next to the attendance filters.','[data-act="open-calling-report-pdf"], .bace-att-subtabs'));
+        steps.push(
+          care('Find Student Progress','Student Progress is beside Attendance. Open it to see attendance, japa, hearing and reading.','[data-k="batchAttView"][data-v="progress"]',{next:'Open Student Progress'}),
+          care('Review Student Progress','Find the student, then review the progress shown for them.','[data-k="batchAttView"][data-v="progress"]',{classTab:'progress'}),
+          care('Find Follow-up','Follow-up is beside Student Progress. Open it to see the next action for each student.','[data-k="batchAttView"][data-v="followup"]',{classTab:'progress',next:'Open Follow-up'}),
+          care('Review Follow-up','Use this list to review who needs a follow-up.','[data-k="batchAttView"][data-v="followup"]',{classTab:'followup'})
+        );
+        if(ctx.role!=='facilitator')steps.push(
+          care('Return to Overview','Tap Overview beside Class & Care to prepare a batch report.','[data-k="batchView"][data-v="overview"]',{classTab:'followup',next:'Open Overview'}),
+          step(route,'Set the report dates','Choose the start and end dates for the attendance you want.','.bace-ov-dates',{tab:'overview'}),
+          step(route,'Batch reports','Tap Batch PDF beside the batch name to export the report.','[data-act="export-preach-batch-pdf"]',{tab:'overview'})
+        );
       }
     }
-    if(management)steps.push({title:'Your department',copy:'Open your department in Dept. Hub. Use the weekly rota to plan and the daily chart to record what actually happened.',route:'#/mgmt',target:ctx.department?'.dept-tile-card[data-id="'+CSS.escape(ctx.department)+'"], .dept-tile-card':'.dept-tile-card'});
-    if(management&&ctx.department)steps.push({title:'Review daily seva',copy:'Use the daily chart for actual completion. Change recurring assignments in the weekly chart only.',route:'#/dept/'+encodeURIComponent(ctx.department),target:'.view [data-act="roster-view-mode"][data-m="single-day"], .view .page-head'});
-    if(ctx.administration)steps.push({title:'Administration',copy:ctx.role==='preaching_manager'?'In Batches, tap Edit to update the class schedule or assign the coordinator, in-charge, facilitators and volunteers.':ctx.role==='internal_manager'?'Open Departments to update Management department settings.':'Use the settings tabs available to you to manage your departments or batches.',route:'#/admin',target:'.view [data-act="edit-batch"], .view [data-act="edit-dept"], .view .tabs'});
-    steps.push({title:'Ask BACE AI',copy:'Tap the floating button to ask about seva, programmes or records you can access.',route:home,target:'.bace-ai-fab'});
-    steps.push({title:'Replay anytime',copy:'Open the menu and choose Demo. On a computer, you can also find Demo under your account.',route:home,target:'.header-mobile-menu, .header-controls [data-act="account"]'});
+    steps.push(
+      nav(mgmt,'Find Dept. Hub','Use Dept. Hub at the bottom, or Management in the top menu.','.botnav [data-r="#/mgmt"], .header-nav a[href="#/mgmt"]','Open Dept. Hub'),
+      step(mgmt,management?'Your department':'Choose a department','Open a department card to see its services and schedule.',ctx.department?'.dept-tile-card[data-id="'+CSS.escape(ctx.department)+'"], .dept-tile-card':'.dept-tile-card',{next:management&&ctx.departmentRoute?'Open department':undefined})
+    );
+    if(management&&ctx.departmentRoute)steps.push(step(ctx.departmentRoute,'Review daily seva','Daily shows what happened on a date. Use Week to see the recurring roster when that view is available.','[data-act="roster-view-mode"][data-m="single-day"], .view .page-head'));
+    if(ctx.administration)steps.push(
+      step(home,'Find the menu','Open the menu at the top right. On desktop, open your account.','.header-mobile-menu, .header-controls [data-act="account"]',{next:'Show menu'}),
+      step(home,'Find Administration','Choose Administration in the menu to open your settings.','#mobileNavDropdown [data-r="#/admin"], .modal [data-r="#/admin"]',{showMenu:true,next:'Open Administration'}),
+      step(admin,'Administration',ctx.role==='preaching_manager'?'Open Batches and tap Edit to update the schedule or assign the team.':ctx.role==='internal_manager'?'Open Departments and tap Edit beside the department.':'Choose the settings tab for the department or batch you manage.','.view .tabs')
+    );
+    steps.push(step(home,'Replay anytime','Open Menu and choose Demo. Use Page demo for help with the page you are on.','.header-mobile-menu, .header-controls [data-act="account"]'));
     return steps;
   }
   if(typeof module==='object'&&module.exports){module.exports={buildSteps};return;}
@@ -91,7 +109,7 @@
   function place(){
     if(!state||!ui.dlg.open)return;
     const step=state.steps[state.step], ctx=get(), matched=(!step.route||step.route===ctx?.route);
-    if(matched&&step.open)ctx?.openBatch?.();
+    if(matched&&step.hub)ctx?.setHub?.(step.hub);
     const target=matched&&step.target.split(',').map(sel=>[...document.querySelectorAll(sel)].find(visible)).find(Boolean);
     const viewport=window.visualViewport;
     const winW=viewport?.width||innerWidth,winH=viewport?.height||innerHeight,edge=12;
@@ -147,9 +165,10 @@
     ui.title.textContent=step.title;ui.copy.textContent=step.copy;
     ui.count.textContent='BACE Demo \u00b7 '+(index+1)+' of '+state.steps.length;
     ui.back.hidden=index===0;
-    ui.next.textContent=index+1===state.steps.length?'Done':'Next';
+    ui.next.textContent=index+1===state.steps.length?'Done':step.next||'Next';
     ui.title.focus({preventScroll:true});
-    if(step.route&&(before.route!==step.route||step.tab))before.navigate(step.route,step.tab);
+    if(step.route&&(before.route!==step.route||step.tab||step.calView||step.directory||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory});
+    if(step.showMenu)before.showMenu?.();
     enqueuePlace();
     for(const ms of [110,320,700])setTimeout(enqueuePlace,ms);
   }
@@ -160,7 +179,7 @@
     ui.dlg.close();
     const ctx=get();
     if(restore&&ctx?.token===previous.ctx.token){
-      if(ctx.route!==previous.origin||ctx.batchTab!==previous.ctx.batchTab||ctx.classTab!==previous.ctx.classTab)ctx.navigate(previous.origin,previous.ctx.batchTab,previous.ctx.classTab);
+      if(ctx.route!==previous.origin||ctx.batchTab!==previous.ctx.batchTab||ctx.classTab!==previous.ctx.classTab||ctx.demoMenu||ctx.calView!==previous.ctx.calView)ctx.navigate(previous.origin,previous.ctx.batchTab,previous.ctx.classTab,{calView:previous.ctx.calView});
       const focus = previous.trigger?.isConnected?previous.trigger:document.querySelector('.header-mobile-menu, .header-controls [data-act="account"]');
       focus?.focus({preventScroll:true});
     }
@@ -175,7 +194,9 @@
     if(!ui)ui=createUI();
     try{ui.dlg.showModal();}catch{return;}
     const all=buildSteps(ctx,!!detailed);
-    const page=typeof detailed==='string'?all.filter(s=>s.route===detailed||(detailed.startsWith('#/batch/')&&s.route?.startsWith('#/batch/'))):[];
+    const page=typeof detailed==='string'?all.filter(s=>!s.entry&&(
+      s.route===detailed||(detailed.startsWith('#/batch/')&&(s.route?.startsWith('#/batch/')))
+    )):[];
     if(page.length&&detailed.startsWith('#/batch/'))for(const step of page)step.route=detailed;
     state={ctx,steps:page.length?page:all,step:0,target:null,origin:ctx.route,trigger:document.activeElement};
     remember(ctx);

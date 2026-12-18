@@ -22431,7 +22431,7 @@
 <link rel="stylesheet" href="/preaching-hub.css?v=bace-mobile-upload-1218">
 <script src="/preaching-reports.js"></script>
 <link rel="stylesheet" href="/bace-demo.css?v=20261218b">
-<script defer src="/bace-demo.js?v=20261218b"></script>
+<script defer src="/bace-demo.js?v=20261218c"></script>
 </head>
 
 <body>
@@ -49948,7 +49948,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           .replace(/class="drawer"/g, 'class="drawer no-anim"');
       }
 
-      const showPageDemo=approvedBaceSession()&&/^#\/(?:calendar|devotees|mgmt|preaching|batch\/[^/]+|dept\/[^/]+|admin)$/.test(APP.route);
+      const showPageDemo=approvedBaceSession()&&/^#\/(?:calendar|devotees|mgmt|preaching|batch\/[^/]+|dept\/[^/]+|attendance|admin)$/.test(APP.route);
       app.innerHTML = `${appHeader()}
     <div class="${layoutClass}">
       <div class="main">
@@ -58259,10 +58259,19 @@ installGlobalInputClearButtons();
         account:String(APP.user.id), token:localStorage.getItem('bace_token'), role:APP.user.role,
         route:APP.route, blocked:!!(APP._booting||APP.modal||APP.mobileNavOpen||APP.mobileTodayOpen||document.getElementById('app')?.inert||document.querySelector('#bace-ai-panel:not([hidden])')),
         administration:canOpenAdminConsole(), batch:batches[0]?.id||null, department:owned?.id||null,
-        batchTab:APP.tab.batchView, classTab:APP.tab.batchAttView,
-        openBatch:()=>{const level=Number(batches[0]?.level);if(level&&APP.route==='#/preaching'&&baceHubOpenLevel!==level)setBaceHubLevel(level);},
-        navigate:(next,batchTab,classTab) => {
+        batchTab:APP.tab.batchView, classTab:APP.tab.batchAttView,calView:APP.filters.calView||'week',
+        departmentRoute:owned ? (owned.module==='morning'?'#/attendance':'#/dept/'+encodeURIComponent(owned.id)) : null,
+        demoMenu:APP.mobileNavOpen||APP.modal==='account',
+        setHub:(mode)=>{const level=mode==='open'?Number(batches[0]?.level)||1:0;if(APP.route==='#/preaching'&&baceHubOpenLevel!==level)setBaceHubLevel(level);},
+        showMenu:()=>{
+          const trigger=document.querySelector('.header-mobile-menu');
+          if(trigger?.getClientRects().length)openMobileNav();
+          else {APP.modal='account';render();}
+        },
+        navigate:(next,batchTab,classTab,options={}) => {
           if(batchTab){APP.tab.batchView=batchTab;APP.tab.batchAttView=classTab||'mark';}
+          if(options.calView)APP.filters.calView=options.calView;
+          if(options.directory)APP.tab.devoteeView='list';
           go(next);
         }
       };

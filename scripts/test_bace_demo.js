@@ -5,10 +5,10 @@ const {buildSteps}=require('../public/bace-demo');
 test('roles see guidance and actions for their actual permissions',()=>{
  const titles=(role,args={})=>buildSteps({role,...args}).map(x=>x.title);
  assert(!titles('devotee').includes('Administration'));
- assert(buildSteps({role:'preaching_coord',batch:'b1'},false).some(x=>x.title==='Continue with your role'));
+ assert(buildSteps({role:'preaching_coord',batch:'b1'},false).some(x=>x.title==='Replay the demo'));
  const track=buildSteps({role:'preaching_coord',batch:'b1'});
  assert.match(track.find(x=>x.title==='Your preaching batches').target,/bace-hub-batch/);assert.match(track.find(x=>x.title==='Class & Care').target,/batchView/);
- for(const name of ['Choose a session','Save attendance','Student Progress','Calling Report'])assert(track.some(x=>x.title===name));
+ for(const name of ['Choose a session','Save attendance','Find Student Progress','Calling Report'])assert(track.some(x=>x.title===name));
  assert(!titles('devotee').includes('Batch reports'));
  assert(titles('facilitator',{batch:'b1'}).includes('Class & Care'));
  assert(!titles('facilitator',{batch:'b1'}).includes('Batch reports'));
@@ -52,7 +52,7 @@ function browser(store,server){
   ctx=account?{account,token:account,role:'devotee',route:'#/calendar',navigate:(route)=>{ctx.route=route;sb.window.BaceDemo.update();},...extra}:null;
   sb.window.BaceDemo.update();
  };
- return {as,flush,api,dialog:()=>dialog,route:()=>ctx?.route,replay:()=>sb.window.BaceDemo.replay(),
+ return {as,flush,api,dialog:()=>dialog,route:()=>ctx?.route,replay:page=>sb.window.BaceDemo.replay(page),
   click:key=>dialog.click({target:{closest:()=>({dataset:{tour:key}})}})};
 }
 test('auto-show runs once per account, shares state across devices, and manual replay still works',async()=>{
@@ -97,4 +97,25 @@ test('the real site menu and approved-render path wire in the demo',()=>{
   if(m[1].trim()&&m[1].includes('window.baceDemoContext =')){new vm.Script(m[1]);compiled++;}
  }
  assert.equal(compiled,1);
+});
+
+test('first-time tour shows the Calendar button before it enters Calendar',async()=>{
+ const b=browser(new Map(),new Map());b.as('one',{route:'#/'});await b.flush();
+ const title=()=>b.dialog().querySelector('h2').textContent;
+ b.click('next');await b.flush();assert.equal(title(),'Your seva today');
+ b.click('next');await b.flush();assert.equal(title(),'Find Calendar');assert.equal(b.route(),'#/');
+ assert.equal(b.dialog().querySelector('[data-tour="next"]').textContent,'Open Calendar');
+ b.click('next');await b.flush();assert.equal(title(),'Choose a calendar view');assert.equal(b.route(),'#/calendar');
+ b.click('next');await b.flush();assert.equal(title(),'Choose a date');
+ b.click('next');await b.flush();assert.equal(title(),'Read the day’s schedule');
+ b.click('back');await b.flush();assert.equal(title(),'Choose a date');
+});
+test('detailed tour introduces each section before its controls',()=>{
+ for(const role of ['devotee','facilitator','preaching_coord','preaching_manager','internal_manager','dept_head','coordinator','admin']){
+  const steps=buildSteps({role,batch:'example',administration:['admin','coordinator','preaching_manager','internal_manager'].includes(role)});
+  const seq=(...titles)=>titles.map(t=>steps.findIndex(s=>s.title===t)).every((n,i,all)=>n>=0&&(!i||n>all[i-1]));
+  assert(seq('Find Calendar','Choose a calendar view','Choose a date','Read the day’s schedule','Find Devotees','Search for a devotee'));
+  if(steps.some(s=>s.title==='Class & Care'))assert(seq('Find Preaching','Find the batch level','Your preaching batches','Class & Care','Open Attendance','Choose a session','Mark the class','Save attendance','Find Student Progress','Review Student Progress','Find Follow-up','Review Follow-up'));
+  if(steps.some(s=>s.title==='Administration'))assert(seq('Find the menu','Find Administration','Administration'));
+ }
 });
