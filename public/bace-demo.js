@@ -19,12 +19,26 @@
       step(home,'Ask BACE AI','Tap the purple button to ask about seva, classes or other records you can view.','.bace-ai-fab')
     ];
     if(!detailed){steps.push(step(home,'Replay the demo','Open Menu and choose Demo for the full walkthrough for your role.','.header-mobile-menu, .header-controls [data-act="account"]'));return steps;}
+    steps.push(
+      step(home,'Search across BACE','To look for a page, devotee or programme, tap the magnifying glass in the header.','.bace-header-search, .header-controls .searchbox'),
+      step(home,'Use voice in BACE AI','Hold the purple button for voice, or open BACE AI and tap its microphone. Allow the microphone if asked; check the words in the chat.','.bace-ai-fab',{example:['Hold to speak','Microphone','Review transcript']}),
+      step(home,'Ask for the right report','Tell BACE AI the batch, department or dates you need. Report options depend on your role.','.bace-ai-fab',{example:['Batch summary','Calling report','Share duty chart']})
+    );
+    if(ctx.profileId)steps.push(
+      step(home,'Find your profile','Open the menu at the top right, then choose Profile. On desktop you can open Devotees and search for your name.','.header-mobile-menu, .header-controls [data-act="account"]',{next:'Open my profile'}),
+      step('#/devotee/'+encodeURIComponent(ctx.profileId),'Review your profile','Your profile brings together information you can view about yourself. Look for Sadhana or attendance where shown.','.view h1, .view .dev-hero')
+    );
+    steps.push(
+      step(home,'Find Notifications','Open the top-right menu and choose Notifications. On a computer, use the bell in the header.','.header-mobile-menu, .header-controls [data-act="notifications"]',{next:'Open Notifications'}),
+      step('#/notifications','Read a notification','Tap a notification to open its linked page when there is one. Use the three dots by Notifications for Mark all read, Clear read or Sync.','[data-act="toggle-notif-menu"]')
+    );
     const preaching=['facilitator','preaching_coord','preaching_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
     const management=['dept_head','internal_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
     if(preaching){
       steps.push(
         nav(preach,'Find Preaching','Use Preaching in the bottom bar. On a computer, look for Teaching in the top menu.','.botnav [data-r="#/preaching"], .header-nav a[href="#/preaching"]','Open Preaching'),
-        step(preach,'Find the batch level','Expand a level to see its active batches.','.bace-hub-toggle',{hub:'closed',next:'Expand level'})
+        step(preach,'Find the batch level','Expand a level to see its active batches.','.bace-hub-toggle',{hub:'closed',next:'Expand level'}),
+        step(preach,'Find an active batch','The opened level shows batch cards. Select a card you can access.','.bace-hub-level.is-open, .bace-hub-toggle',{hub:'open'})
       );
       if(ctx.schedule)steps.push(
         step(preach,'Find the schedule','Tap Schedule at the top of Batch Hub to choose the month you want.','[data-act="open-monthly-schedule"]'),
@@ -46,6 +60,7 @@
           step(route,'Class & Care','Class & Care is beside Overview. Open it to see Attendance and the student tools.','[data-k="batchView"][data-v="attendance"]',{tab:'overview',next:'Open Class & Care'}),
           care('Open Attendance','Use the Attendance tab to open the class register.','[data-k="batchAttView"][data-v="mark"]'),
           care('Choose a session','Choose a class date in the session box. If it says No class, there is no session to mark yet.','.bace-strip-session, .bace-no-class, .bace-att-subtabs'),
+          care('Find or filter students','Use Find member to search by name. Use the status filter to review marks.','.bace-roster-strip'),
           care('Mark the class','Swipe left for Present, swipe right for Absent, or tap the student for Excused.','.preach-att-row:not([hidden]), .bace-swipe-guide, .bace-att-subtabs'),
           care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"], .bace-att-subtabs'),
           care('Find student actions','Tap the three dots to the right of a student. Call, WhatsApp and Note response open on that row.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs'),
@@ -82,21 +97,34 @@
     if(ctx.departmentRoute){
       const d=ctx.departmentRoute;
       steps.push(step(d,'Review daily seva','Daily shows what happened on the selected date. Week shows the recurring roster when available.','[data-act="roster-view-mode"][data-m="single-day"], .view .page-head'));
+      if(ctx.departmentModule==='morning'&&ctx.morningReports)steps.push(
+        step(d,'Find the Morning Programme report','Tap Reports at the top of Morning Program. Choose the period in the report view.','[data-act="open-morning-reports"]'),
+        step(d,'Save Morning Programme reports','Use PDF for a printable report or CSV for a spreadsheet where those buttons are available.','[data-act="open-morning-reports"]',{example:['PDF','CSV','Print / Save as PDF']})
+      );
       if(ctx.departmentModule==='morning')steps.push(
         step(d,'Find Morning Programme stats','Open the Stats view, then choose the period you want.','.view .page-head'),
         step(d,'Share a Morning Programme stats image','Tap the photo icon in Stats. If your phone cannot share the image directly, save it and attach it to your message.','[data-act="share-morning-stats-photo"], .view .page-head')
+      );
+      if(['cleaning','deity'].includes(ctx.departmentModule)&&ctx.departmentReports)steps.push(
+        step(d,'Save a department PDF','Open Stats and select Weekly or Monthly. Use PDF to preview the report for that period.','[data-act="export-devotee-report-pdf"], [data-act="roster-view-mode"][data-m="analytics"]',{example:['Weekly','Monthly','PDF']})
       );
       if(['cleaning','deity'].includes(ctx.departmentModule))steps.push(
         step(d,'Share the roster image','Tap the share icon on the roster to share an image of the displayed duties.','[data-act="share-roster-photo"], .view .page-head'),
         step(d,'Find the department stats image','Open Stats, choose a weekly or monthly period, then use the photo icon when it is available.','[data-act="share-dept-report-photo"], [data-act="roster-view-mode"][data-m="analytics"]')
       );
     }
+    if(ctx.communityReports)steps.push(
+      step(home,'Find Reports & Seva Charts','Use Reports in the top menu, or the Reports & Charts shortcut on Home where available.','.header-nav a[href="#/quick-reports"], .view a[href="#/quick-reports"], .app-header .brand',{next:'Open Reports & Charts'}),
+      step('#/quick-reports','Filter the reports','Choose Deity, Morning Program, Cleaning, Preaching, or Devotees first.','[data-act="qr-scope"]'),
+      step('#/quick-reports','Choose the report period','Use Today, Week, or Month where offered. Review the dates before sharing or exporting.','[data-act="qr-period"], [data-act="qr-scope"]'),
+      step('#/quick-reports','Find the report export','Where your role allows, choose the PDF button for the report you selected. Use the chart or photo control for an image when available.','[data-act="qr-generate-pdf"], [data-act="export-morning-period-pdf"], [data-act="qr-scope"]')
+    );
     if(ctx.administration)steps.push(
       step(home,'Find the menu','Open the menu at the top right. On desktop, open your account.','.header-mobile-menu, .header-controls [data-act="account"]',{next:'Show menu'}),
       step(home,'Find Administration','Choose Administration in the menu to open your settings.','#mobileNavDropdown [data-r="#/admin"], .modal [data-r="#/admin"]',{showMenu:true,next:'Open Administration'}),
       step(admin,'Administration',ctx.role==='preaching_manager'?'Open Batches and tap Edit to update the schedule or assign the team.':ctx.role==='internal_manager'?'Open Departments and tap Edit beside the department.':'Choose the settings tab for the department or batch you manage.','.view .tabs')
     );
-    steps.push(step(home,'Replay anytime','Open Menu and choose Demo. Use Page demo for help with the page you are on.','.header-mobile-menu, .header-controls [data-act="account"]'));
+    steps.push(step(home,'Replay anytime','Open Menu and choose Demo. On a computer you can also find it under your account.','.header-mobile-menu, .header-controls [data-act="account"]'));
     return steps;
   }
   if(typeof module==='object'&&module.exports){module.exports={buildSteps};return;}
@@ -228,12 +256,7 @@
     if(state||!ctx||ctx.blocked)return;
     if(!ui)ui=createUI();
     try{ui.dlg.showModal();}catch{return;}
-    const all=buildSteps(ctx,!!detailed);
-    const page=typeof detailed==='string'?all.filter(s=>!s.entry&&(
-      s.route===detailed||(detailed.startsWith('#/batch/')&&(s.route?.startsWith('#/batch/')))
-    )):[];
-    if(page.length&&detailed.startsWith('#/batch/'))for(const step of page)step.route=detailed;
-    state={ctx,steps:page.length?page:all,step:0,target:null,origin:ctx.route,trigger:document.activeElement};
+    state={ctx,steps:buildSteps(ctx,detailed),step:0,target:null,origin:ctx.route,trigger:document.activeElement};
     remember(ctx);
     void persist(ctx);
     activate(0);
@@ -268,7 +291,7 @@
     if(state){enqueuePlace();return;}
     if(!scheduled)scheduled=setTimeout(()=>{scheduled=0;void check();},220);
   }
-  window.BaceDemo={update,replay:(page=false)=>{const ctx=get();if(ctx&&!ctx.blocked)launch(ctx,page?ctx.route:true);}};
+  window.BaceDemo={update,replay:()=>{const ctx=get();if(ctx&&!ctx.blocked)launch(ctx,true);}};
   addEventListener('hashchange',update);
   addEventListener('resize',enqueuePlace);
   addEventListener('online',update);

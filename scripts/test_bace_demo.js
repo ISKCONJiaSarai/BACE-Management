@@ -130,3 +130,13 @@ test('detailed guidance covers exports and keeps report steps permission-scoped'
  const limited=buildSteps(base).map(s=>s.title);
  for(const t of ['Calling Report','Find Student PDF','Batch reports','Find Combined Reports','Find the schedule'])assert(!limited.includes(t),t);
 });
+
+test('only the menu has a replay button and additional workflows are covered',()=>{
+ const html=fs.readFileSync('public/index.html','utf8');
+ assert.doesNotMatch(html,/data-page-demo|showPageDemo/);
+ assert.match(html,/class="bace-demo-menu"/);
+ const steps=buildSteps({role:'coordinator',profileId:'dev1',department:'d1',departmentRoute:'#/attendance',departmentModule:'morning',morningReports:true,communityReports:true});
+ const names=steps.map(s=>s.title);
+ for(const t of ['Search across BACE','Use voice in BACE AI','Review your profile','Read a notification','Find the Morning Programme report','Save Morning Programme reports','Filter the reports'])assert(names.includes(t),t);
+ assert(!buildSteps({role:'devotee'}).some(s=>s.title==='Filter the reports'));
+});
