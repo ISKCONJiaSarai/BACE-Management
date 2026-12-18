@@ -22426,8 +22426,8 @@
 .preach-att-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}.preach-att-row strong,.preach-member-name{overflow-wrap:anywhere}.preach-att-row[data-preach-swipe]{touch-action:pan-y}.preach-member-name{appearance:none;background:none;border:0;color:var(--ink);font:inherit;font-weight:700;text-align:left;min-width:0;padding:10px 0;cursor:pointer}.preach-att-controls a.btn{min-height:44px}.preach-att-controls select{min-width:0}.preach-att-controls{display:flex;align-items:center;gap:5px}.preach-att-controls button{display:grid;place-items:center;width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;padding:0!important;line-height:1}.preach-att-controls select{min-height:44px;max-width:112px}
 .preach-bars>div{display:grid;grid-template-columns:90px 1fr 45px;gap:8px;margin:6px 0;align-items:center}.preach-bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.preach-bar i{display:block;height:100%;background:#6b51b8}
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
-.bace-class-date,.bace-class-time{cursor:pointer}.bace-class-date::-webkit-calendar-picker-indicator{display:none}.bace-class-grow{display:block;min-height:0!important;field-sizing:content;white-space:pre-wrap}
-.bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
+input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[data-time-picker]),.bace-class-time{cursor:pointer}input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"])::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}.bace-class-grow{display:block;min-height:0!important;field-sizing:content;white-space:pre-wrap}</style>
+<style>.view .bace-report-team{padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.view .bace-report-team h2{font-size:14px;margin:0 0 7px}.view .bace-report-team dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0}.view .bace-report-team dt{font-weight:700;font-size:11px;color:var(--ink-2)}.view .bace-report-team dd{margin:0;overflow-wrap:anywhere;font-size:12px}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
 <link rel="stylesheet" href="/preaching-hub.css?v=bace-mobile-upload-1218">
 <script src="/preaching-reports.js"></script>
@@ -31555,6 +31555,7 @@ label {
     .stat-card .val,.p-a4-kpi strong{font-family:'Playfair Display',Georgia,serif}
     .p-a4-sec{break-inside:auto !important}.p-a4-sec svg,.p-a4-kpis,.bace-month-compare{break-inside:avoid}
     table thead{display:table-header-group} tr{break-inside:avoid} th{background:#eee9f8 !important;color:#30244d !important}
+    .bace-report-team{margin:0 0 12px;padding:8px 12px;background:#f5f0fa;border:1px solid #ded5ed;border-radius:9px;break-inside:avoid}.bace-report-team h2{color:#342351;font:800 12px Inter,system-ui;margin:0 0 5px}.bace-report-team dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}.bace-report-team dt{font-weight:800;color:#4d3786}.bace-report-team dd{margin:0;overflow-wrap:anywhere}
     .bace-month-compare{padding:12px;background:#f4effa;border-radius:10px;margin-top:14px}
     .bace-month-row{display:grid;grid-template-columns:105px 1fr 52px;align-items:center;gap:8px;margin:6px 0}
     .bace-month-row i{display:block;background:#e7e0f1;height:8px;border-radius:8px;overflow:hidden}
@@ -31973,6 +31974,7 @@ label {
     `
       })}
 
+  ${baceTeamPanel(baceReportDepartment('morning'))}
   <div class="section-title">📊 Executive Key Metrics</div>
   <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
     <div class="stat-card">
@@ -32127,6 +32129,7 @@ label {
         isLandscape: false
       })}
 
+  ${baceTeamPanel(baceReportDepartment('morning'))}
   <div class="section-title">📊 Executive Key Metrics</div>
   <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
     <div class="stat-card">
@@ -36069,6 +36072,7 @@ label {
         isLandscape: false
       })}
 
+  ${baceTeamPanel(baceReportDepartment(deptKey))}
   <div class="section-title">📊 Executive Key Metrics</div>
   <div class="stats-grid" style="grid-template-columns: repeat(5, 1fr);">
     <div class="stat-card">
@@ -37008,7 +37012,10 @@ label {
           ctx.textAlign = 'right';
           ctx.font = 'bold 21px "Inter", sans-serif';
           ctx.fillStyle = devName === 'Unassigned' ? '#94A3B8' : '#0F172A';
-          const dLines = wrapCanvasLines(ctx, devName, innerW - 240, 2);
+          const saved=getDailyExtraSlot(roster,item.date,'dress:'+item.id);
+          const done=sevaSlotOutcomes(saved);
+          const label=done.length?done.map(o=>o.orig+' · '+(o.status==='done'?'Done':o.status==='missed'?(o.sub?'Covered':'Missed'):(item.date>iso(TODAY)?'Scheduled':'Pending'))).join(' / '):devName;
+          const dLines = wrapCanvasLines(ctx,label,innerW-240,2);
           if (dLines.length > 1) {
             ctx.fillText(dLines[0], pad + innerW - 24, curY + rowH / 2 - 12);
             ctx.fillText(dLines[1], pad + innerW - 24, curY + rowH / 2 + 13);
@@ -37489,6 +37496,23 @@ label {
       return [slot1, slot2];
     }
 
+    function datedSevaPersonUpdate(slot,person,status){
+      if(!['done','missed'].includes(status))return null;
+      const rows=sevaSlotOutcomes(slot);if(!rows.some(o=>o.orig===person))return null;
+      const devOutcomes=rows.map(o=>o.orig===person?{...o,status,sub:''}:o);
+      const allDone=devOutcomes.every(o=>o.status==='done'),allMissed=devOutcomes.every(o=>o.status==='missed');
+      return {...slot,devOutcomes,status:allDone?'done':allMissed?'missed':'partial',isDailyOverride:true,markedExplicitly:true};
+    }
+    function dressingOutcomeControls(item, canEdit, today){
+      const id='dress:'+item.id,slot=getDailyExtraSlot(APP.deityRoster,item.date,id);
+      const rows=sevaSlotOutcomes(slot);if(!rows.length)return '';
+      return '<div style="display:grid;gap:7px;min-width:0">'+rows.map(o=>{
+        const label=o.status==='done'?'Done':o.status==='missed'?'Missed':item.date>today?'Scheduled':'Pending';
+        const status='<span class="tiny" style="font-weight:700;color:var(--ink-2)">'+label+(o.sub?' · covered by '+esc(o.sub):'')+'</span>';
+        const opts=canEdit&&item.date<=today?['done','missed'].map(mark=>'<button type="button" class="btn sm" aria-label="Mark dressing '+mark+' for '+esc(o.orig)+'" aria-pressed="'+(o.status===mark)+'" data-act="mark-dated-seva" data-dept="deity" data-dt="'+esc(item.date)+'" data-s="'+esc(id)+'" data-person="'+esc(o.orig)+'" data-status="'+mark+'">'+(mark==='done'?'Done':'Missed')+'</button>').join(''):'';
+        return '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;overflow-wrap:anywhere"><b>'+esc(o.orig)+'</b>'+status+opts+'</div>';
+      }).join('')+'</div>';
+    }
     function renderDeityDressingScheduleCard() {
       initDepartmentRosters();
       const roster = APP.deityRoster;
@@ -37537,7 +37561,7 @@ label {
         return `
           <div ${canEditDress ? `data-act="edit-dressing-month" data-month="${item.date.substring(0, 7)}" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'}"` : `style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:${isToday ? 'var(--saffron-soft)' : 'var(--surface)'}"`}>
             <span style="font-weight:700;color:var(--ink);font-size:13.5px;white-space:nowrap;flex-shrink:0">${fmtD(item.date)}</span>
-            <span style="font-size:13.5px;font-weight:700;color:${hasDev ? 'var(--ink)' : 'var(--ink-3)'};text-align:right;min-width:0;word-break:break-word">${hasDev ? esc(item.devotees) : 'Unassigned'}</span>
+            ${hasDev ? dressingOutcomeControls(item,canEditDress,todayStr) : '<span class="tiny">Unassigned</span>'}
           </div>`;
       }).join('')}
       </div>
@@ -37658,11 +37682,11 @@ label {
       const scoredServices = allottedDailyServices(roster,[todayStr]).filter(s => !isDeitySingingService(deptKey,s));
       const tomorrowServices = allottedDailyServices(roster,[tomorrowStr]).filter(s => !isDeitySingingService(deptKey,s));
       let doneCount = 0, missedCount = 0, pendingCount = 0;
-      scoredServices.forEach(s => {
-        const sl = getRosterSlot(roster, todayStr, s.id);
-        if (sl.status === 'done' || (sl.devotees && sl.devotees.includes('❌'))) doneCount++;
-        else if (sl.status === 'missed') missedCount++;
-        else pendingCount++;
+      scoredServices.forEach(s=>{
+        const outcomes=sevaSlotOutcomes(getRosterSlot(roster,todayStr,s.id));
+        for(const record of outcomes.length?outcomes:[{status:"pending"}]){
+          if(record.status==="done"||record.sub)doneCount++;else if(record.status==="missed")missedCount++;else pendingCount++;
+        }
       });
 
       let tomorrowAllocated = 0;
@@ -38125,6 +38149,7 @@ label {
         </div>
       </div>
 
+      ${baceTeamPanel(baceReportDepartment(deptKey))}
       <!-- Department Summary KPI Cards (3 boxes in 1 line) -->
       ${(() => {
           let totalAssigned = 0, totalDone = 0, totalMissed = 0, totalSubs = 0;
@@ -40726,6 +40751,7 @@ label {
         datedRosterServices(r, [dt]).forEach(s => {
           const sl = getRosterSlot(r, dt, s.id);
           const rawDev = (sl?.devotees || '').trim();
+          if(isDatedExtra(s.id)&&!hasAllottedSeva(sl))return;
           const isUnassigned = !rawDev || rawDev === '—' || rawDev === 'Unassigned';
           scheduled++;
           bySeva[s.id].scheduled++;
@@ -40736,15 +40762,12 @@ label {
             assigned++;
             bySeva[s.id].assigned++;
             if (!isFuture) {
-              if (sl?.status === 'done' || rawDev.includes('❌')) {
-                completed++;
-                bySeva[s.id].completed++;
-              } else if (sl?.status === 'missed') {
-                missed++;
-                bySeva[s.id].missed++;
-              } else {
-                pending++;
-                bySeva[s.id].pending++;
+              const results=sevaSlotOutcomes(sl);
+              if(results.length>1){const extra=results.length-1;scheduled+=extra;assigned+=extra;bySeva[s.id].scheduled+=extra;bySeva[s.id].assigned+=extra;}
+              const outcomes=results.length?results:[{status:'pending'}];
+              for(const item of outcomes){
+                const outcome=item.status==='done'||item.sub?'completed':item.status==='missed'?'missed':'pending';
+                bySeva[s.id][outcome]++;if(outcome==='completed')completed++;else if(outcome==='missed')missed++;else pending++;
               }
             }
           }
@@ -43233,6 +43256,23 @@ label {
       });
       return headerHtml + bodyHtml + '</body></html>';
     }
+    function baceComparisonColumns(activities){
+      const pts=(activities||[]).filter(a=>Number.isFinite(a.attendance?.rate));
+      if(!pts.length)return '<p>No recorded class attendance in this period.</p>';
+      const hue=['#563c8a','#287968','#a2773b'];
+      return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-bottom:12px">'+pts.map((a,i)=>{
+        const p=Math.max(0,Math.min(100,a.attendance.rate));
+        return '<div style="break-inside:avoid;background:#f4effa;border-radius:8px;padding:7px;text-align:center"><strong>'+p+'%</strong><div style="height:35px;margin:5px auto;width:22px;display:flex;align-items:flex-end;background:#e4ddee;border-radius:4px"><i style="height:'+p+'%;width:100%;border-radius:4px;background:'+hue[i%hue.length]+'"></i></div><small>'+esc(fmtD(a.date))+'</small></div>';
+      }).join('')+'</div>';
+    }
+    function baceMixDonut(rows){
+      const total=rows.reduce((a,b)=>a+b.v,0);
+      if(!total)return '<p>No activity in this period.</p>';
+      const colors=['#5f4397','#267d6a','#a6773a','#a85350','#456aa0','#887098'];let at=0;
+      const swatches=rows.filter(x=>x.v>0).map((x,i)=>{const from=at;at+=100*x.v/total;return {...x,color:colors[i%colors.length],from,to:at};});
+      const stops=swatches.map(x=>x.color+' '+x.from+'% '+x.to+'%').join(',');
+      return '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div aria-hidden="true" style="width:106px;height:106px;flex:none;display:grid;place-items:center;border-radius:50%;background:conic-gradient('+stops+')"><b style="width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:var(--surface)">'+total+'</b></div><ul style="list-style:none;padding:0;margin:0">'+swatches.map(x=>'<li style="margin:5px 0"><span aria-hidden="true" style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:'+x.color+'"></span>'+esc(x.l)+' <b>'+x.v+'</b></li>').join('')+'</ul></div>';
+    }
     function bacePreachClassTable(b,items){
       if(!items.length)return '<p>No classes recorded in this period.</p>';
       const rawById=new Map(batchActs(b.id).map(a=>[a.id,a]));
@@ -43251,13 +43291,26 @@ label {
       const make=(name,val,c)=>'<div class="bace-month-row"><span>'+esc(name)+'</span><i><b style="width:'+Math.max(0,Math.min(100,val))+'%;background:'+c+'"></b></i><strong>'+val+'%</strong></div>';
       return '<section class="bace-month-compare"><strong>Attendance vs. previous month</strong>'+make('Previous month',prior,'#a77936')+make(label,current,'#247667')+'<span class="bace-delta '+(delta>0?'up':delta<0?'down':'flat')+'">'+(delta>0?'+':'')+delta+' pts</span></section>';
     }
+    function baceTeamRoleRows(entity,batchTeam=false){
+      if(!entity)return [];
+      const people=list=>(Array.isArray(list)?list:[list]).filter(Boolean).map(x=>nameOf(x)).filter(x=>x&&x!=='Unassigned'&&!/^[a-f0-9]{24}$/i.test(x));
+      const pairs=batchTeam?[["In-charge",entity.incharge],["Coordinator",entity.coordinator],["Facilitators",getBatchFacilitators(entity.id)],["Volunteers",getBatchVolunteers(entity.id)]]:
+        [["Head",entity.head],["In-charge",entity.incharge],["Coordinator",entity.coordinator],["Assistants",entity.assistants]];
+      return pairs.map(([k,v])=>[k,[...new Set(people(v))].join(', ')]).filter(([,v])=>v);
+    }
+    function baceTeamPanel(entity,batchTeam=false,title=''){
+      const roles=baceTeamRoleRows(entity,batchTeam);if(!roles.length)return '';
+      return '<section class="bace-report-team"><h2>'+esc(title||(batchTeam?'Batch team':'Department team'))+'</h2><dl>'+roles.map(([role,names])=>'<div><dt>'+esc(role)+'</dt><dd>'+esc(names)+'</dd></div>').join('')+'</dl></section>';
+    }
+    function baceReportDepartment(key){
+      const needle={morning:'morning program',deity:'deity',cleaning:'cleaning'}[key];
+      return (DB.departments||[]).find(d=>d.module===key)||(DB.departments||[]).find(d=>needle&&String(d.name||'').toLowerCase().includes(needle));
+    }
     function baceBatchReportExtras(b,range){
-      const team=[['In-charge',nameOf(b.incharge)],['Coordinator',nameOf(b.coordinator)],['Facilitators',getBatchFacilitators(b.id).map(d=>d.name).join(', ')],['Volunteers',getBatchVolunteers(b.id).map(d=>d.name).join(', ')]];
-      const rows=team.filter(x=>x[1]&&x[1]!=='Unassigned').map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('');
       const notes=batchActs(b.id).filter(a=>a.date>=range.from&&a.date<=range.to&&String(a.report||'').trim()).map(a=>'<p><strong>'+esc(fmtD(a.date))+'</strong> '+esc(a.report)+'</p>').join('');
       const actions=batchActs(b.id).filter(a=>a.date>=range.from&&a.date<=range.to&&(a.budget?.allocated||a.budget?.spent));
       let accounts='';if(actions.length){const allocated=actions.reduce((x,a)=>x+(Number(a.budget?.allocated)||0),0),spent=actions.reduce((x,a)=>x+(Number(a.budget?.spent)||0),0);accounts='<h2>Accounts</h2><p>Allocated: '+esc(money(allocated))+' &nbsp; Spent: '+esc(money(spent))+' &nbsp; Balance: '+esc(money(allocated-spent))+'</p>';}
-      return '<section class="p-a4-sec">'+(rows?'<h2>Batch team</h2><table>'+rows+'</table>':'')+(notes?'<h2>Class notes</h2>'+notes:'')+accounts+'</section>';
+      return '<section class="p-a4-sec">'+(notes?'<h2>Class notes</h2>'+notes:'')+accounts+'</section>';
     }
     async function openBatchOverviewPDF(bid,requestedRange=null){
       const b=batch(bid);if(!b?.access?.report)return;
@@ -43275,12 +43328,12 @@ label {
         +'<div class="p-a4-kpi"><small>Attendance rate</small><strong>'+esc(stats?.rate==null?'Unknown':stats.rate+'%')+'</strong></div>'
         +'<div class="p-a4-kpi"><small>Students attended</small><strong>'+esc(rep?String(uniqueAttended):'Not recorded')+'</strong></div>'
         +'</div>'
-        +'<div class="p-a4-sec"><h2>Attendance Trend (By Class)</h2>'+preachAttendanceLineSvg(stats?.activities||[],true)+'</div>'
+        +'<div class="p-a4-sec"><h2>Attendance by class</h2>'+baceComparisonColumns(stats?.activities||[])+'</div>'
         +'<div class="p-a4-sec"><h2>Attendance Breakdown</h2>'+preachBreakdownHtml(stats,true)+'</div>'
         +'<div class="p-a4-sec"><h2>Class details</h2>'+bacePreachClassTable(b,heldActs)+'</div>'
         +(upcoming.length?'<div class="p-a4-sec"><h2>Upcoming Classes</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Time</th></tr></thead><tbody>'+upcoming.map(a=>'<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(preachSessionTitle(a,b))+'</td><td>'+esc(preachSessionSpeaker(a)||'—')+'</td><td>'+esc(a.time||a.start||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
       const pm=bacePreviousMonth(range.from),prior=computePreachReport(bid,pm,pm)?.batch?.rate;
-      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml:bodyHtml+baceReportComparison(stats?.rate,prior)+baceBatchReportExtras(b,range)}));
+      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml:baceTeamPanel(b,true)+bodyHtml+baceReportComparison(stats?.rate,prior)+baceBatchReportExtras(b,range)}));
     }
     async function openStudentProgressPDF(bid,requestedRange=null){
       const b=batch(bid), token=batchToken();
@@ -43338,6 +43391,11 @@ label {
       // Compute infographic stats
       const rates=rows.map(m=>stuMap.get(m.id)?.rate).filter(r=>r!=null);
       const avgAtt=rates.length?Math.round(rates.reduce((s,v)=>s+v,0)/rates.length*10)/10:null;
+      const attDist=[
+        {lbl:'Regular (75%+)',v:rates.filter(r=>r>=75).length,c:'#10b981'},
+        {lbl:'Moderate (50-74%)',v:rates.filter(r=>r>=50&&r<75).length,c:'#6366f1'},
+        {lbl:'Needs Care (<50%)',v:rates.filter(r=>r<50).length,c:'#ef4444'}
+      ];
       const sadhanas=rows.map(m=>preachMemberSadhana(bid,m));
       const jVals=sadhanas.filter(s=>s.rounds!=null&&s.rounds>=0).map(s=>s.rounds);
       const avgJapa=jVals.length?Math.round(jVals.reduce((s,v)=>s+v,0)/jVals.length*10)/10:null;
@@ -43362,7 +43420,7 @@ label {
         +`<div class="p-a4-kpi"><small>Avg Japa</small><strong>${avgJapa==null?'–':avgJapa+' rds'}</strong></div>`
         +`<div class="p-a4-kpi"><small>Follow-ups (Done / Pend.)</small><strong>${totalFuDone} / ${totalFuPend}</strong></div>`
         +`</div>`
-        +`<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:14px">${segBar('Japa Sadhana Distribution',japaDist)}</div>`;
+        +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">${segBar('Attendance Distribution',attDist)}${segBar('Japa Sadhana Distribution',japaDist)}</div>`;
 
       const bodyHtml=kpiHtml+(rows.length?'<div class="p-a4-sec"><h2>Student details</h2>'
         +'<table style="font-size:11.5px">'
@@ -43398,7 +43456,7 @@ label {
             +`<td style="font-size:11px;color:#1e293b;line-height:1.45;white-space:pre-line">${esc(remSummary)}</td>`
             +`</tr>`;
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
-      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml}));
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml:baceTeamPanel(b,true)+bodyHtml}));
     }
     function callingReportSafeText(value) {
       return String(value || '')
@@ -43701,14 +43759,14 @@ label {
               +'<div class="p-a4-kpi"><small>Attendance rate</small><strong>'+esc(stats?.rate==null?'Not recorded':stats.rate+'%')+'</strong></div>'
               +'<div class="p-a4-kpi"><small>Students attended</small><strong>'+esc(rep?String(uniqueAtt):'Not recorded')+'</strong></div>'
             +'</div>'
-            +preachAttendanceLineSvg(heldActs,true)
+            +baceComparisonColumns(heldActs)
             +'<div style="margin-top:10px">'+preachBreakdownHtml(stats,true)+'</div>'
             +bacePreachClassTable(b,heldActs)
             +baceReportComparison(stats?.rate,computePreachReport(b.id,bacePreviousMonth(ym),bacePreviousMonth(ym))?.batch?.rate,mLabel)
             +'</div>');
         }
       }
-      const bodyHtml='<div class="p-a4-sec"><h2>Summary</h2><table><thead><tr><th>Batch</th><th>Month</th><th>Classes</th><th>Attendance</th><th>Attended</th></tr></thead><tbody>'+summaryRows.join('')+'</tbody></table></div>'+detailSections.join('');
+      const bodyHtml=selBatches.map(b=>baceTeamPanel(b,true,b.name+' team')).join('')+'<div class="p-a4-sec"><h2>Summary</h2><table><thead><tr><th>Batch</th><th>Month</th><th>Classes</th><th>Attendance</th><th>Attended</th></tr></thead><tbody>'+summaryRows.join('')+'</tbody></table></div>'+detailSections.join('');
       APP.modal='';APP.customModalHtml='';render();
       openReportPreview(buildPreachingA4ReportHtml({pageTitle:'Combined_Batch_Report',reportTitle:'Combined Batch Report',scopeLine:selBatches.map(b=>b.name).join(' · '),periodLine:mList.map(ym=>new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(ym+'-01T00:00:00Z'))).join(', '),bodyHtml}),'Combined Batch Report');
     }
@@ -43858,7 +43916,7 @@ label {
       const picked=scopedCombinedBatches().filter(x=>!Array.isArray(s.combinedIds)||s.combinedIds.includes(x.id));
       const data=combined?computeCombinedPreachReport(s,picked):computePreachReport(s.id,s.fromMonth,s.toMonth);
       if(!data||!validPreachMonth(s.fromMonth)||!validPreachMonth(s.toMonth)||s.fromMonth>s.toMonth||(!combined&&!b?.access?.report))return;
-      if(combined){preachCombinedSel={batchIds:picked.map(x=>x.id),months:preachReportMonthList(s.fromMonth,s.toMonth)};return void openCombinedReportPDF();}
+      if(combined){preachCombinedSel={batchIds:new Set(picked.map(x=>x.id)),months:new Set(preachReportMonthList(s.fromMonth,s.toMonth))};return void openCombinedReportPDF();}
       const start=s.fromMonth+'-01',end=new Date(Number(s.toMonth.slice(0,4)),Number(s.toMonth.slice(5)),0).getDate();
       const range={from:start,to:s.toMonth+'-'+end};
       return s.tab==='students'?void openStudentProgressPDF(b.id,range):void openBatchOverviewPDF(b.id,range);
@@ -45102,12 +45160,9 @@ label {
      ${stat('Devotees', STATS().total, `${STATS().neu} new`, { em: '👥', act: 'go', r: '#/devotees' })}</div>
     <div class="grid g-2-1" style="margin-bottom:15px">
      ${section('Attendance trend — hover for exact numbers', `<div class="card-b">${recordedTrend.length?lineChart(recordedTrend, { unit: '%' }):'<p class="muted">No attendance recorded in the chart period.</p>'}</div>`)}
-     ${section('Activity mix', `<div class="card-b">${barChart(ACTIVITY_TYPES.map(([t]) => ({
-        l: t, v: acts.filter(a => a.type === t).length,
-        tip: `${t}\nTotal: ${acts.filter(a => a.type === t).length}\nCompleted: ${acts.filter(a => a.type === t && a.status.startsWith('Completed')).length}`
-      })), { horizontal: true })}</div>`)}</div>
+     ${section('Activity mix', `<div class="card-b">${baceMixDonut(ACTIVITY_TYPES.map(([t])=>({l:t,v:acts.filter(a=>a.type===t).length})))}</div>`)}</div>
     <div class="grid g2">
-     ${section('Where the community is growing', `<div class="card-b">${lineChart(growthPoints())}</div>`)}
+     ${section('Where the community is growing', `<div class="card-b">${barChart(growthPoints().map(p=>({l:p.label,v:p.v,tip:p.tip})),{color:'var(--violet)'})}</div>`)}
      ${section('Budget across departments', `<div class="card-b">${barChart(activeDepts().slice(0, 8).map(d => ({
         l: d.name.split(' ')[0], v: pct(d.budget.spent, d.budget.allocated), color: 'var(--mustard)',
         tip: `${d.name}\nAllocated: ${money(d.budget.allocated)}\nSpent: ${money(d.budget.spent)}\nRemaining: ${money(d.budget.allocated - d.budget.spent)}`, r: '#/dept/' + d.id
@@ -53454,11 +53509,11 @@ label {
           const roster = dept === 'cleaning' ? APP.cleaningRoster : APP.deityRoster;
           const slot = getDailyExtraSlot(roster, dt, id);
           if (!slot || !slot.devotees.trim()) { toast('Assign a devotee in the weekly chart first.'); break; }
-          if (dept === 'cleaning') {
-            (roster.slots[dt] ||= {})[id] = {...slot, status, isDailyOverride:true, markedExplicitly:true};
-          } else {
-            (roster.slots[dt] ||= {})[id] = {...slot,status,isDailyOverride:true,markedExplicitly:true};
-          }
+          if(!isDatedExtra(id)||!['deity','cleaning'].includes(dept))break;
+          const next=t.dataset.person?datedSevaPersonUpdate(slot,t.dataset.person,status):{...slot,status,isDailyOverride:true,markedExplicitly:true};
+          if(!next)break;
+          if(!t.dataset.person)delete next.devOutcomes;
+          (roster.slots[dt] ||= {})[id]=next;
           saveStoredRoster(dept, roster);
           render();
           break;
@@ -55861,31 +55916,7 @@ label {
     setInterval(()=>{if(APP.user&&!document.hidden&&!APP.modal&&/^#\/(mgmt|dept|depts|att|attendance|morning)\b/.test(baceRoute()))refreshBaceRoute();},60000);
     window.addEventListener('online',()=>{if(APP.user)refreshBaceRoute();refreshOpenPreachingData();});
 
-// Native date controls plus a visible button that opens the exact existing clock picker.
-function installPreachFieldIcons(){
-  const classify=el=>{
-    if(el.type==='date'||el.type==='month'||el.type==='datetime-local')return 'date';
-    if(el.type==='time'||el.hasAttribute('data-time-picker')||(el.dataset.act==='ms-ed-input'&&el.dataset.f==='time')||(['time','start','end'].includes((el.name||'').toLowerCase())&&el.type==='text'))return 'time';
-  };
-  function enhance(){
-    for(const el of document.querySelectorAll('input:not([data-bace-picker-ui])')){
-      if(el.matches('[data-class-direct-picker]')||el.closest('#bace-time-picker-scrim,.p-report-range,.morning-exact-date-picker,.morning-period-picker'))continue;
-      const cs=getComputedStyle(el);
-      if(cs.opacity==='0'||cs.display==='none'||cs.visibility==='hidden'||cs.position==='absolute')continue;
-      if(el.closest('.bace-ov-dates')||el.parentElement?.querySelector('.bace-field-picker,button'))continue;
-      const k=classify(el); if(!k)continue;
-      el.dataset.bacePickerUi='1';
-      const button=document.createElement('button');button.type='button';button.className='bace-field-picker';
-      button.setAttribute('aria-label',k==='time'?'Open clock':'Open calendar');
-      button.innerHTML=k==='time'?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>':'<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10h16M8 4v4m8-4v4"/></svg>';
-      button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(el.disabled||el.readOnly)return; if(k==='time'&&window.openBaceTimePicker)window.openBaceTimePicker(el);else{el.focus();try{el.showPicker?.();}catch{}}});
-      if(el.disabled||el.readOnly)button.disabled=true;el.after(button);
-    }
-  }
-  const mo=new MutationObserver(enhance);mo.observe(document.body,{childList:true,subtree:true});enhance();
-}
-installPreachFieldIcons();
-// Class editor uses its fields as picker targets, not separately injected buttons.
+// Date and time fields are direct picker targets; never add separate icon buttons.
 (function initClassScheduleFields(){
   const fits=area=>{
     if(!area?.matches?.("textarea.bace-class-grow")||!area.getClientRects().length)return;
@@ -55896,15 +55927,15 @@ installPreachFieldIcons();
   const fitAll=()=>document.querySelectorAll("textarea.bace-class-grow").forEach(fits);
   document.addEventListener("input",e=>fits(e.target));
   document.addEventListener("click",e=>{
-    const field=e.target.closest?.(".bace-class-date");
-    if(!field||field.disabled)return;
+    const field=e.target.closest?.('input[type="date"],input[type="month"],input[type="datetime-local"]');
+    if(!field||field.disabled||field.readOnly)return;
     try{if(typeof field.showPicker==="function"){field.showPicker();e.preventDefault();}}catch{}
   });
   document.addEventListener("keydown",e=>{
     if(e.key!=="Enter"&&e.key!==" ")return;
     const target=e.target;
-    if(target.matches?.(".bace-class-time")){e.preventDefault();window.openBaceTimePicker?.(target);}
-    else if(target.matches?.(".bace-class-date"))try{if(typeof target.showPicker==="function"){target.showPicker();e.preventDefault();}}catch{}
+    if(target.matches?.('.bace-class-time,input[type="time"],input[data-time-picker],input[name="time"],input[name="start"],input[name="end"]')&&!target.disabled&&(!target.readOnly||target.matches(".bace-class-time"))){e.preventDefault();window.openBaceTimePicker?.(target);}
+    else if(target.matches?.('input[type="date"],input[type="month"],input[type="datetime-local"]')&&!target.disabled&&!target.readOnly)try{if(typeof target.showPicker==="function"){target.showPicker();e.preventDefault();}}catch{}
   });
   let frame=0;
   const queue=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;fitAll();});};
@@ -56410,6 +56441,7 @@ installGlobalInputClearButtons();
       const isTimeInput = (el) => {
         if (!el || el.tagName !== 'INPUT') return false;
         if (el.closest('#bace-time-picker-scrim')) return false;
+        if (el.disabled || (el.readOnly && !el.matches('.bace-class-time'))) return false;
         if (el.type === 'time') return true;
         if (el.dataset.timePicker !== undefined) return true;
         if (el.dataset.act === 'ms-ed-input' && el.dataset.f === 'time') return true;
@@ -56423,7 +56455,6 @@ installGlobalInputClearButtons();
         if (isTimeInput(el)) {
           e.preventDefault();
           el.blur();
-          window.openBaceTimePicker(el);
         }
       });
       document.addEventListener('click', e => {
