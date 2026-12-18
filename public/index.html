@@ -33110,6 +33110,13 @@ label {
       return s.id === 'd4' || s.id === 'd5' || nm.includes('mangal aarti') || nm.includes('narasimha aarti') || nm.includes('narasigha');
     }
 
+    // Singing is an assignment, not a tracked completion. Hide legacy status marks.
+    function sevaInfoNames(value) {
+      return String(value || '').replace(/\s*\u274c\uFE0F?\s*/gu, ' & ')
+        .replace(/[\u2705\u2713\u2714\u2715\u2716\u23F3\uFE0F]/gu, '')
+        .split(/\s*&\s*/).map(x=>x.trim()).filter(Boolean).join(' & ');
+    }
+
     function isTwoDevoteeService(deptKey, s) {
       if (!s) return false;
       const sId = typeof s === 'string' ? s : s.id;
@@ -35239,7 +35246,7 @@ label {
 
         const todaySlot = getRosterSlot(roster, todayStr, s.id);
         const tomorrowSlot = getRosterSlot(roster, tomorrowStr, s.id);
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
 
         // --- Col 0: Service Name & Time ---
         ctx.textAlign = 'left';
@@ -35285,7 +35292,7 @@ label {
         }
 
         // --- Col 1: Today Slot ---
-        const tDevs = (todaySlot.devotees || '—').trim();
+        const tDevs = (isSub ? sevaInfoNames(todaySlot.devotees) : (todaySlot.devotees || '—')).trim();
         const tStatus = todaySlot.status || 'pending';
         const isDone = tStatus === 'done' || tDevs.includes('✅');
         const isMissed = tStatus === 'missed';
@@ -35380,6 +35387,8 @@ label {
           // This special duty is only assigned on the other day.
         } else if (todaySlot.status === 'not-scheduled') {
           drawPillWrapped('Not scheduled', tPillX, tPillY, tPillW, tPillH, 19);
+        } else if (isSub) {
+          drawPillWrapped(hasDev && tDevs ? tDevs : 'Unassigned', tPillX, tPillY, tPillW, tPillH, 22);
         } else if (Array.isArray(todaySlot.devOutcomes) && todaySlot.devOutcomes.length) {
           const lines = todaySlot.devOutcomes.flatMap(o => {
             const cover = String(o.sub || '').trim();
@@ -35400,7 +35409,7 @@ label {
         }
 
         // --- Col 2: Tomorrow Slot ---
-        const tmDevs = (tomorrowSlot.devotees || '—').trim();
+        const tmDevs = (isSub ? sevaInfoNames(tomorrowSlot.devotees) : (tomorrowSlot.devotees || '—')).trim();
         const tmHasDev = tmDevs && tmDevs !== '—' && tmDevs !== 'Unassigned';
 
         const tmPillW = col2W - 24;
@@ -35517,7 +35526,7 @@ label {
             return { lay: { lines: fitted, sz: 13 }, hasDev: dayK === 'Sun' };
           }
           const sl = getWeeklyMasterSlot(roster, dayK, s.id);
-          const devs = (sl.devotees || '—').trim();
+          const devs = ((isDeity && (s.isSub || isDeitySingingService(deptKey, s))) ? sevaInfoNames(sl.devotees) : (sl.devotees || '—')).trim();
           const hasDev = devs && devs !== '—' && devs !== 'Unassigned';
           const lay = fitCellLayout(mCtx, hasDev ? devs : '—', colDayW - 22);
           if (lay.lines.length > maxLines) maxLines = lay.lines.length;
@@ -35617,7 +35626,7 @@ label {
         ctx.lineTo(cardX + tableW, rowY + rowH);
         ctx.stroke();
 
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
 
         // Col 0: Service Name
         ctx.textAlign = 'left';
@@ -35750,7 +35759,7 @@ label {
       roster.services.forEach(s => {
         const todaySlot = getRosterSlot(roster, iso(TODAY), s.id);
         const tmSlot = getRosterSlot(roster, iso(dayOff(1)), s.id);
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
         if (isSub) {
           msg += `   ↳ *${s.name}* (Sub-category): Today [${todaySlot.devotees || 'Unassigned'}], Tomorrow [${tmSlot.devotees || 'Unassigned'}]\n`;
         } else {
@@ -35826,9 +35835,9 @@ label {
       allottedDailyServices(roster, [iso(TODAY)]).forEach(s => {
         const sl = getRosterSlot(roster, iso(TODAY), s.id);
         const st = sl.status === 'done' ? '✅' : (sl.status === 'missed' ? '❌' : '⏳');
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
         if (isSub) {
-          msg += `   ↳ *${s.name}* (Sub-category): ${sl.devotees || 'Unassigned'} ${st}\n`;
+          msg += `   ↳ *${s.name}* (Sub-category): ${sevaInfoNames(sl.devotees) || 'Unassigned'}\n`;
         } else {
           msg += `• *${s.name}*: ${sl.devotees || 'Unassigned'} ${st}\n`;
         }
@@ -35836,9 +35845,9 @@ label {
       msg += `\n*TOMORROW'S SERVICES SCHEDULE:*\n`;
       allottedDailyServices(roster, [iso(dayOff(1))]).forEach(s => {
         const sl = getRosterSlot(roster, iso(dayOff(1)), s.id);
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
         if (isSub) {
-          msg += `   ↳ *${s.name}* (Sub-category): ${sl.devotees || 'Unassigned'}\n`;
+          msg += `   ↳ *${s.name}* (Sub-category): ${sevaInfoNames(sl.devotees) || 'Unassigned'}\n`;
         } else {
           msg += `• *${s.name}*: ${sl.devotees || 'Unassigned'}\n`;
         }
@@ -37887,7 +37896,7 @@ label {
             ${currentDailyServices.map(s => {
         const tSlot = getRosterSlot(roster, todayStr, s.id);
         const tmSlot = getRosterSlot(roster, tomorrowStr, s.id);
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
         const tDone = tSlot.status === 'done' || (!tSlot.devOutcomes && tSlot.devotees && tSlot.devotees.includes('❌'));
         const tPartial = tSlot.status === 'partial';
         const tMissed = tSlot.status === 'missed';
@@ -37909,7 +37918,7 @@ label {
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center;background:rgba(245,168,105,0.04)">
                   ${extra&&!hasAllottedSeva(tSlot)?'':`<div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}${canEdit ? ';cursor:pointer' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
-                      ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
+                      ${esc((isSub ? sevaInfoNames(tSlot.devotees) : tSlot.devotees) || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
                     ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                       ${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}
@@ -37921,7 +37930,7 @@ label {
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center">
                   ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:600;font-size:13px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'}">
-                      ${esc(tmSlot.devotees || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
+                      ${esc((isSub ? sevaInfoNames(tmSlot.devotees) : tmSlot.devotees) || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
                     ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                   </div>`}
@@ -37937,7 +37946,7 @@ label {
         ${currentDailyServices.map(s => {
         const tSlot = getRosterSlot(roster, todayStr, s.id);
         const tmSlot = getRosterSlot(roster, tomorrowStr, s.id);
-        const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+        const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
         const tDone = tSlot.status === 'done' || (!tSlot.devOutcomes && tSlot.devotees && tSlot.devotees.includes('❌'));
         const tPartial = tSlot.status === 'partial';
         const tMissed = tSlot.status === 'missed';
@@ -37964,7 +37973,7 @@ label {
                   </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px">${tDone ? '✅' : (tPartial ? '⚠️' : (tMissed ? '❌' : '⏳'))}</span>`)}
                 </div>
                 <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee"` : ''}>
-                  ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
+                  ${esc((isSub ? sevaInfoNames(tSlot.devotees) : tSlot.devotees) || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                 </div>
               </div>`}
 
@@ -37975,7 +37984,7 @@ label {
                   ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                 </div>
                 <div style="font-weight:600;font-size:12px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere">
-                  ${esc(tmSlot.devotees || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
+                  ${esc((isSub ? sevaInfoNames(tmSlot.devotees) : tmSlot.devotees) || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                 </div>
               </div>`}
             </div>
@@ -38184,7 +38193,7 @@ label {
           </thead>
           <tbody>
             ${(isDeity ? services : [...services, BaceCleaningRoster.sunday]).map(s => {
-          const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
+          const isSub = isDeity && (s.isSub || isDeitySingingService(deptKey, s));
           return `<tr>
               <td data-l="Service">
                 <div style="font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:4px;line-height:1.25">
