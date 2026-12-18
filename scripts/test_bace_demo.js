@@ -1,7 +1,7 @@
 
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{test}=require('node:test');
 const source=fs.readFileSync('public/bace-demo.js','utf8');
-const {buildSteps,arrowPath}=require('../public/bace-demo');
+const {buildSteps,arrowPath,stepLocation}=require('../public/bace-demo');
 test('roles see guidance and actions for their actual permissions',()=>{
  const titles=(role,args={})=>buildSteps({role,...args}).map(x=>x.title);
  assert(!titles('devotee').includes('Administration'));
@@ -149,4 +149,14 @@ test('connector ends on the exact highlighted control after the card is position
  const care=buildSteps({role:'preaching_coord',batch:'b1',batchReports:true});
  assert.equal(care.find(x=>x.title==='Open Attendance').target,'[data-k="batchAttView"][data-v="mark"]');
  assert.equal(care.find(x=>x.title==='Calling Report').target,'[data-act="open-calling-report-pdf"]');
+});
+
+test('the breadcrumb names the page and tab before each control',()=>{
+ const track=buildSteps({role:'preaching_coord',batch:'b1',batchReports:true});
+ const where=title=>stepLocation(track.find(x=>x.title===title));
+ assert.deepEqual(where('Find Calendar'),['Home']);
+ assert.deepEqual(where('Choose a date'),['Calendar','Week view']);
+ assert.deepEqual(where('Open Attendance'),['Preaching','Batch','Class & Care','Attendance']);
+ assert.deepEqual(where('Review Student Progress'),['Preaching','Batch','Class & Care','Student Progress']);
+ assert.deepEqual(where('Batch reports'),['Preaching','Batch','Overview']);
 });

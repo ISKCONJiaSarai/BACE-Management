@@ -58,9 +58,9 @@
           step(preach,'Your preaching batches','Select this batch card to open the batch.',row,{hub:'open',next:'Open batch'}),
           step(route,'Start in Overview','Overview shows the batch’s class schedule and attendance trend.','[data-k="batchView"][data-v="overview"]',{tab:'overview'}),
           step(route,'Class & Care','Class & Care is beside Overview. Open it to see Attendance and the student tools.','[data-k="batchView"][data-v="attendance"]',{tab:'overview',next:'Open Class & Care'}),
-          care('Open Attendance','Use the Attendance tab to open the class register.','[data-k="batchAttView"][data-v="mark"]'),
+          care('Open Attendance','In Class & Care, tap Attendance, the first tab, to open the student list.','[data-k="batchAttView"][data-v="mark"]'),
           care('Choose a session','Choose a class date in the session box. If it says No class, there is no session to mark yet.','.bace-strip-session, .bace-no-class'),
-          care('Find or filter students','Use Find member to search by name. Use the status filter to review marks.','[data-preach-search], [data-act="toggle-preach-search"][aria-label="Find member"]'),
+          care('Find or filter students','Above the student list, tap Find member to search by name.','[data-preach-search], [data-act="toggle-preach-search"][aria-label="Find member"]'),
           care('Mark the class','Swipe left for Present, swipe right for Absent, or tap the student for Excused.','.preach-att-row:not([hidden]), .bace-swipe-guide'),
           care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"]'),
           care('Find student actions','Tap the three dots to the right of a student. Call, WhatsApp and Note response open on that row.','[data-act="toggle-member-inline-acts"]'),
@@ -70,7 +70,7 @@
           care('Write and save the note','Add a short comment or the reason they cannot come. Save records it for that student and session. Use × to close without saving.','[data-act="toggle-member-inline-acts"]',{example:['Short note','Save']})
         );
         if(ctx.batchReports)steps.push(
-          care('Calling Report','With the session selected, tap the gold report icon beside the attendance filters.','[data-act="open-calling-report-pdf"]'),
+          care('Calling Report','In Attendance, choose a session, then tap the gold report icon beside the filters.','[data-act="open-calling-report-pdf"]'),
           care('Read the Calling Report','Check responses and attendance at the top. Below, find students grouped by facilitator, with saved comments summarized per student.','[data-act="open-calling-report-pdf"]'),
           care('Save or share the Calling Report','Download Photo saves the report as a PNG. Copy Photo copies it where supported; Share to WhatsApp lets you choose a chat.','[data-act="open-calling-report-pdf"]',{example:['Download Photo (PNG)','Copy Photo','Share to WhatsApp']})
         );
@@ -85,7 +85,7 @@
           care('Save the Student PDF','Review the students and notes in the preview. Use Print / Save as PDF to keep a copy.','[data-act="export-student-progress-pdf"]',{classTab:'progress',example:['Print / Save as PDF']}),
           care('Return to Overview','Tap Overview beside Class & Care to prepare a batch report.','[data-k="batchView"][data-v="overview"]',{classTab:'followup',next:'Open Overview'}),
           step(route,'Set the report dates','Choose the start and end dates for the attendance you want.','.bace-ov-dates',{tab:'overview'}),
-          step(route,'Batch reports','Tap Batch PDF beside the batch name to preview the report for the selected dates.','[data-act="export-preach-batch-pdf"]',{tab:'overview'}),
+          step(route,'Batch reports','In Overview, Batch PDF is beside the batch name at the top. Tap it to preview the selected dates.','[data-act="export-preach-batch-pdf"]',{tab:'overview'}),
           step(route,'Save the Batch PDF','Review the dates and attendance in the preview, then use Print / Save as PDF.','[data-act="export-preach-batch-pdf"]',{tab:'overview',example:['Print / Save as PDF']})
         );
       }
@@ -127,6 +127,17 @@
     steps.push(step(home,'Replay anytime','Open Menu and choose Demo. On a computer you can also find it under your account.','.header-mobile-menu, .header-controls [data-act="account"]'));
     return steps;
   }
+  function stepLocation(s){
+    const route=s.route||'#/'; let trail;
+    if(route.startsWith('#/batch/')){
+      trail=['Preaching','Batch',s.tab==='attendance'?'Class & Care':'Overview'];
+      if(s.tab==='attendance')trail.push({progress:'Student Progress',followup:'Follow-up'}[s.classTab]||'Attendance');
+    }else if(route.startsWith('#/devotee/'))trail=['Devotees','My Profile'];
+    else if(route.startsWith('#/dept/'))trail=['Dept. Hub','Department'];
+    else trail=({'#/':['Home'],'#/calendar':['Calendar',s.calView==='day'?'Day view':'Week view'],'#/devotees':['Devotees','Directory'],'#/preaching':['Preaching','Batch Hub'],'#/mgmt':['Dept. Hub'],'#/attendance':['Dept. Hub','Morning Program'],'#/quick-reports':['Reports & Seva Charts'],'#/admin':['Administration'],'#/notifications':['Notifications']})[route]||['BACE'];
+    if(s.title==='Find Administration')return ['Home','Menu'];
+    return trail;
+  }
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   function arrowPath(card,target){
     const cx=(target.left+target.right)/2,cy=(target.top+target.bottom)/2;
@@ -139,7 +150,7 @@
     const ux=dx/len,uy=dy/len, hx=end[0]-8*ux,hy=end[1]-8*uy;
     return 'M '+start.join(' ')+' L '+end.join(' ')+' M '+(hx+4*uy)+' '+(hy-4*ux)+' L '+end.join(' ')+' L '+(hx-4*uy)+' '+(hy+4*ux);
   }
-  if(typeof module==='object'&&module.exports){module.exports={buildSteps,arrowPath};return;}
+  if(typeof module==='object'&&module.exports){module.exports={buildSteps,arrowPath,stepLocation};return;}
   const auth = (ctx,method) => fetch('/api/auth/demo',{method,cache:'no-store',headers:{Authorization:'Bearer '+ctx.token},signal:AbortSignal.timeout(8000)});
   const seenKey=ctx=>'bace_demo_seen:'+ctx.account;
   const seen=ctx=>{try{return localStorage.getItem(seenKey(ctx))==='1';}catch{return false;}};
@@ -151,7 +162,7 @@
     dlg.className='bace-demo';
     dlg.setAttribute('aria-labelledby','bace-demo-title');
     dlg.setAttribute('aria-describedby','bace-demo-copy');
-    dlg.innerHTML='<div class="bace-demo-spot" aria-hidden="true" hidden></div><svg class="bace-demo-arrow" aria-hidden="true" hidden><path class="bace-demo-arrow-path"/></svg><article class="bace-demo-card"><header><span class="bace-demo-count"></span><button type="button" data-tour="skip" aria-label="Skip demo">Skip</button></header><h2 id="bace-demo-title" tabindex="-1"></h2><p id="bace-demo-copy"></p><div class="bace-demo-example" aria-label="Example controls" hidden></div><footer><button type="button" data-tour="back">Back</button><button type="button" data-tour="next" class="bace-demo-next">Next</button></footer></article>';
+    dlg.innerHTML='<div class="bace-demo-spot" aria-hidden="true" hidden></div><svg class="bace-demo-arrow" aria-hidden="true" hidden><path class="bace-demo-arrow-path"/></svg><article class="bace-demo-card"><header><span class="bace-demo-count"></span><button type="button" data-tour="skip" aria-label="Skip demo">Skip</button></header><div class="bace-demo-location" aria-label="Current location"></div><h2 id="bace-demo-title" tabindex="-1"></h2><p id="bace-demo-copy"></p><div class="bace-demo-example" aria-label="Example controls" hidden></div><footer><button type="button" data-tour="back">Back</button><button type="button" data-tour="next" class="bace-demo-next">Next</button></footer></article>';
     document.body.append(dlg);
     dlg.addEventListener('cancel',e=>{e.preventDefault();finish(true);});
     dlg.addEventListener('click',e=>{
@@ -167,7 +178,7 @@
     return {
       dlg, spot:dlg.querySelector('.bace-demo-spot'), arrow:dlg.querySelector('.bace-demo-arrow'),
       arrowPath:dlg.querySelector('.bace-demo-arrow-path'),card:dlg.querySelector('.bace-demo-card'), title:dlg.querySelector('h2'), copy:dlg.querySelector('p'),
-      example:dlg.querySelector('.bace-demo-example'), count:dlg.querySelector('.bace-demo-count'), back:dlg.querySelector('[data-tour="back"]'), next:dlg.querySelector('[data-tour="next"]')
+      location:dlg.querySelector('.bace-demo-location'),example:dlg.querySelector('.bace-demo-example'), count:dlg.querySelector('.bace-demo-count'), back:dlg.querySelector('[data-tour="back"]'), next:dlg.querySelector('[data-tour="next"]')
     };
   }
   function fitWithin(card,target){
@@ -241,6 +252,7 @@
     state.step=index;state.target=null;state.adjusted=null;
     ui.spot.hidden=true;ui.arrow.hidden=true;ui.dlg.classList.toggle('has-spot',false);
     ui.title.textContent=step.title;ui.copy.textContent=step.copy;
+    ui.location.textContent=stepLocation(step).join(' › ');
     ui.example.hidden=!step.example?.length;
     ui.example.textContent=step.example?.join('  /  ')||'';
     ui.count.textContent='BACE Demo \u00b7 '+(index+1)+' of '+state.steps.length;
