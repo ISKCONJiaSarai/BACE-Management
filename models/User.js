@@ -36,6 +36,8 @@ const UserSchema = new mongoose.Schema({
   role: {
     type: String,
     enum: [
+      'co_director',
+      'assistant_director',
       'counsellor',
       'area_leader',
       'coordinator',

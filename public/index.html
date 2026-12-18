@@ -22540,7 +22540,10 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
        - directory  : who may SEARCH and VIEW the central devotee directory
        - manage.*   : who may CHANGE things inside an operational area
     ------------------------------------------------------- */
+    const DIRECTOR_ROLES = ['co_director', 'assistant_director'];
     const ROLES = {
+      co_director: { name: 'Co-director', emoji: '🙏', scope: 'BACE leadership and full admin access' },
+      assistant_director: { name: 'Assistant Director', emoji: '🙏', scope: 'Supports the Co-director and has full admin access' },
       counsellor: { name: 'Senior Facilitator', emoji: '🙏', scope: 'Senior spiritual guidance and highest oversight over the BACE community' },
       area_leader: { name: 'Area Leader', emoji: '🪷', scope: 'Strategic oversight of the whole community' },
       coordinator: { name: 'Overall Coordinator', emoji: '🧭', scope: 'Full operational view of BACE management and preaching' },
@@ -22553,7 +22556,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       admin: { name: 'BACE Administrator', emoji: '⚙️', scope: 'System administration, database, users, roles and audit' }
     };
     const ROLE_PRIORITY = [
-      'admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager',
+      'admin', ...DIRECTOR_ROLES, 'counsellor', 'area_leader', 'coordinator', 'internal_manager',
       'preaching_manager', 'dept_head', 'preaching_coord',
       'facilitator', 'devotee'
     ];
@@ -22587,15 +22590,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       return mod === 'accounts' || mod === 'birthday' || mod === 'maintenance' || mod === 'kitchen'
         || nm.includes('account') || nm.includes('birthday') || nm.includes('festival') || nm.includes('maintenance') || nm.includes('kitchen');
     };
-    const isCounsellorEmail = (email) => {
-      if (!email) return false;
-      const clean = String(email).toLowerCase().trim();
-      const [local] = clean.split('@');
-      const loc = (local || '').replace(/\./g, '');
-      if (loc === 'anurag0krishna' || clean.startsWith('anurag0krishna@gmail')) return true;
-      if (loc === 'shubhamshukla6606' || clean.startsWith('shubham.shukla6606@gmail')) return true;
-      return false;
-    };
+    const isCounsellorEmail = email => !!getCounsellorInfo(email);
     const isHiddenFromDirectory = (d) => {
       if (!d) return true;
       if (isBaceAdminEmail(d.email) || isCounsellorEmail(d.email)) return true;
@@ -22606,13 +22601,15 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     const getCounsellorInfo = (email) => {
       if (!email) return null;
       const clean = String(email).toLowerCase().trim();
-      const [local] = clean.split('@');
+      const parts = /^([a-z0-9.]+)@gmail\.com$/.exec(clean);
+      if (!parts) return null;
+      const local = parts[1];
       const loc = (local || '').replace(/\./g, '');
-      if (loc === 'anurag0krishna' || clean.startsWith('anurag0krishna@gmail')) {
-        return { name: 'HG Ashray Krishna Pr', email: 'anurag0krishna@gmail.com', appointment: 'Senior Facilitator', role: 'counsellor' };
+      if (loc === 'anurag0krishna') {
+        return { name: 'HG Ashray Krishna Pr', email: 'anurag0krishna@gmail.com', appointment: ROLES.co_director.name, role: 'co_director' };
       }
-      if (loc === 'shubhamshukla6606' || clean.startsWith('shubham.shukla6606@gmail')) {
-        return { name: 'HG Sarojmukha Madhav Pr', email: 'shubham.shukla6606@gmail.com', appointment: 'Senior Facilitator', role: 'counsellor' };
+      if (loc === 'shubhamshukla6606') {
+        return { name: 'HG Sarojmukha Madhav Pr', email: 'shubham.shukla6606@gmail.com', appointment: ROLES.assistant_director.name, role: 'assistant_director' };
       }
       return null;
     };
@@ -22621,21 +22618,21 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       dashboard: '*', calendar: '*', sops: '*', messages: '*', actions: '*', today: '*',
       directory: '*',
       management: '*',
-      manage_departments: ['counsellor', 'area_leader', 'admin'],
+      manage_departments: ['counsellor', ...DIRECTOR_ROLES, 'area_leader', 'admin'],
       assign: '*',
       preaching: '*',
       'batch-attendance': '*',
-      manage_batches: ['counsellor', 'area_leader', 'admin'],
+      manage_batches: ['counsellor', ...DIRECTOR_ROLES, 'area_leader', 'admin'],
       inventory: '*',
       reports: '*',
-      admin: ['admin', 'counsellor', 'area_leader'],
-      edit_standards: ['admin', 'counsellor', 'area_leader'],
-      edit_batch_roles: ['admin', 'counsellor', 'area_leader']
+      admin: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader'],
+      edit_standards: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader'],
+      edit_batch_roles: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader']
     };
     const can = (m, role) => {
       // When an explicit role is passed (e.g. Admin Permission Matrix), evaluate strictly for that role
       if (role) {
-        if (role === 'admin' || role === 'area_leader' || role === 'counsellor') return true;
+        if (role === 'admin' || role === 'area_leader' || ( role === 'counsellor' || DIRECTOR_ROLES.includes(role) )) return true;
         const a = ACCESS[m];
         return a === '*' || (Array.isArray(a) && a.includes(role));
       }
@@ -22643,7 +22640,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const curUser = (APP && APP.user) || {};
       const curEmail = (curUser.email || '').toLowerCase().trim();
       const isSuperAdmin = curUser.role === 'admin' || isBaceAdminEmail(curEmail);
-      const isCounsellor = curUser.role === 'counsellor' || isCounsellorEmail(curEmail);
+      const isCounsellor = ( curUser.role === 'counsellor' || DIRECTOR_ROLES.includes(curUser.role) ) || isCounsellorEmail(curEmail);
 
       // 1. Exclusive BACE Administrator & Senior Counsellors have full, unrestricted access to everything
       if (isSuperAdmin || isCounsellor) return true;
@@ -22673,7 +22670,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const curRoles = [APP?.user?.role, ...(APP?.user?.roles || [])].filter(Boolean);
       const uDev = (typeof dv === 'function' && APP?.user?.devotee) ? dv(APP.user.devotee) : null;
       if (typeof devoteeRoles === 'function' && uDev) curRoles.push(...devoteeRoles(uDev));
-      if (curRoles.some(r => ['admin', 'counsellor', 'coordinator', 'area_leader', 'internal_manager'].includes(r))) return true;
+      if (curRoles.some(r => ['admin', 'counsellor', ...DIRECTOR_ROLES, 'coordinator', 'area_leader', 'internal_manager'].includes(r))) return true;
       const depts = (typeof DB !== 'undefined' && Array.isArray(DB.departments)) ? DB.departments : [];
       const deptObj = depts.find(x =>
         String(x.id || '') === String(id) ||
@@ -22729,7 +22726,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       if (!APP || !APP.user) return false;
       const curEmail = (APP.user.email || '').toLowerCase().trim();
       const r = APP.user.role || '';
-      return r === 'admin' || r === 'area_leader' || r === 'counsellor' || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isSuryaUser() || isCounsellorEmail(curEmail);
+      return r === 'admin' || r === 'area_leader' || ( r === 'counsellor' || DIRECTOR_ROLES.includes(r) ) || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isSuryaUser() || isCounsellorEmail(curEmail);
     };
     const canManageMorningProgram = () => ownsDept('dp3');
     const canEditRoster = deptKey => ownsDept(deptKey === 'cleaning' ? 'dp8' : 'dp3');
@@ -22971,19 +22968,19 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         name: 'HG Ashray Krishna Pr',
         gender: 'M',
         email: 'anurag0krishna@gmail.com',
-        appointment: 'Senior Facilitator',
-        role: 'counsellor',
+        appointment: 'Co-director',
+        role: 'co_director',
         status: 'Active',
         joined: iso(dayOff(-1800)),
         rounds: 16,
         morning: 99,
         service: 'Senior Guidance',
-        serviceRole: 'Senior Facilitator',
+        serviceRole: 'Co-director',
         skills: ['Spiritual Guidance', 'Counseling', 'Philosophy'],
         sadhana: { rounds: 16, morningProgram: 99, lastReported: iso(TODAY) },
         careStatus: { emotional: 'Flourishing', spiritual: 'Exemplary' },
         timeline: [
-          { date: iso(dayOff(-1800)), title: 'Senior Facilitator', desc: 'Spiritual guidance and community counsel.', tone: 'saffron' }
+          { date: iso(dayOff(-1800)), title: 'Co-director', desc: 'Spiritual guidance and community counsel.', tone: 'saffron' }
         ],
         history: []
       };
@@ -22992,19 +22989,19 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         name: 'HG Sarojmukha Madhav Pr',
         gender: 'M',
         email: 'shubham.shukla6606@gmail.com',
-        appointment: 'Senior Facilitator',
-        role: 'counsellor',
+        appointment: 'Assistant Director',
+        role: 'assistant_director',
         status: 'Active',
         joined: iso(dayOff(-1800)),
         rounds: 16,
         morning: 99,
         service: 'Senior Guidance',
-        serviceRole: 'Senior Facilitator',
+        serviceRole: 'Assistant Director',
         skills: ['Spiritual Guidance', 'Counseling', 'Philosophy'],
         sadhana: { rounds: 16, morningProgram: 99, lastReported: iso(TODAY) },
         careStatus: { emotional: 'Flourishing', spiritual: 'Exemplary' },
         timeline: [
-          { date: iso(dayOff(-1800)), title: 'Senior Facilitator', desc: 'Spiritual guidance and community counsel.', tone: 'saffron' }
+          { date: iso(dayOff(-1800)), title: 'Assistant Director', desc: 'Spiritual guidance and community counsel.', tone: 'saffron' }
         ],
         history: []
       };
@@ -23024,8 +23021,8 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       DB.users = [
         { id: 'u_admin', role: 'admin', devotee: null, name: 'BACE Administrator' },
         { id: 'u1', role: 'area_leader', devotee: 'd1', name: 'Surya Narayana Das' },
-        { id: 'u_c1', role: 'counsellor', devotee: 'd_c1', name: 'HG Ashray Krishna Pr' },
-        { id: 'u_c2', role: 'counsellor', devotee: 'd_c2', name: 'HG Sarojmukha Madhav Pr' }
+        { id: 'u_c1', role: 'co_director', devotee: 'd_c1', name: 'HG Ashray Krishna Pr' },
+        { id: 'u_c2', role: 'assistant_director', devotee: 'd_c2', name: 'HG Sarojmukha Madhav Pr' }
       ];
 
       /* Zero dummy data. Contacts, activities, attendance, care groups, reports, meetings, camps, retreats, outings, inventory, etc. start completely clean. */
@@ -23202,7 +23199,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     }
     function devoteeDisplayName(id) {
       const d = dv(id);
-      const curEmail = ((d && d.email) || (APP.user && APP.user.email) || '').toLowerCase().trim();
+      const curEmail = ((d ? d.email : APP.user?.email) || '').toLowerCase().trim();
       if (isBaceAdminEmail(curEmail)) return 'BACE Administrator';
       if (isSuryaEmail(curEmail)) return 'Surya Narayana Das';
       if (isCounsellorEmail(curEmail)) {
@@ -23218,7 +23215,8 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const curEmail = ((d && d.email) || (APP.user && APP.user.email) || '').toLowerCase().trim();
       if (isBaceAdminEmail(curEmail)) return '⚙️ BACE Administrator';
       if (isSuryaEmail(curEmail)) return '🪷 Area Leader';
-      if (isCounsellorEmail(curEmail)) return '🙏 Senior Facilitator';
+      const director = getCounsellorInfo(curEmail);
+      if (director) return '🙏 ' + director.appointment;
       if (d) {
         const rKeys = devoteeRoles(d).filter(k => k !== 'devotee');
         if (rKeys.length > 0) {
@@ -23248,7 +23246,8 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
 
       const found = new Set();
       if (isSuryaEmail(curEmail)) found.add('area_leader');
-      if (isCounsellorEmail(curEmail)) { found.add('counsellor'); found.add('area_leader'); }
+      const director = getCounsellorInfo(curEmail);
+      if (director) found.add(director.role);
 
       if (Array.isArray(d.roles)) {
         d.roles.forEach(r => { if (r && ROLES[r] && r !== 'admin') found.add(r); });
@@ -25401,7 +25400,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         if (!nm || /^(d|c|fu)_\d+/i.test(nm)) return false;
         return !!(dv(f.subject) || contact(f.subject) || (f.subjectName && !/^(d|c|fu)_\d+/i.test(f.subjectName)));
       };
-      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
+      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', ...DIRECTOR_ROLES, 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
       const fus = canSeeFollowupsDue() ? DB.followups.filter(f => f.status === 'Pending' && f.due <= t && isValidTodayFollowup(f)) : [];
       const ann = DB.threads.find(x => x.type === 'community');
       const festivals = DB.activities.filter(a => a.date === t && a.cat === 'Festivals');
@@ -25543,7 +25542,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         if (!nm || /^(d|c|fu)_\d+/i.test(nm)) return false;
         return !!(dv(f.subject) || contact(f.subject) || (f.subjectName && !/^(d|c|fu)_\d+/i.test(f.subjectName)));
       };
-      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
+      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', ...DIRECTOR_ROLES, 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
       const fus = canSeeFollowupsDue() ? DB.followups.filter(f => f.status === 'Pending' && f.due <= t && isValidTodayFollowup(f)) : [];
       function tpMobileItems(items, color, type) {
         if (!items.length) return `<div class="tp-empty" style="padding:8px">None today</div>`;
@@ -25852,7 +25851,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         } else {
           let d = DB.devotees.find(x => x.id === data.user.devotee || (x.email && x.email.toLowerCase() === data.user.email.toLowerCase()));
           const displayName = isCounsellor ? counsellorInfo.name : (isSurya ? 'Surya Narayana Das' : ((d && d.name && d.name !== 'Google Devotee') ? d.name : data.user.name));
-          const displayRole = isCounsellor ? 'counsellor' : (isSurya ? 'area_leader' : (data.user.role || (d ? devoteeRole(d) : 'devotee')));
+          const displayRole = isCounsellor ? (counsellorInfo?.role || 'counsellor') : (isSurya ? 'area_leader' : (data.user.role || (d ? devoteeRole(d) : 'devotee')));
 
           // Active devotees, database-configured devotees, or server-approved accounts are auto-approved:
           const isKnownInDb = !!(d && d.status !== 'Inactive' && d.status !== 'Pending Approval');
@@ -25871,13 +25870,13 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
               joined: iso(TODAY),
               rounds: 16,
               morning: 95,
-              appointment: isCounsellor ? 'Senior Facilitator' : (isSurya ? 'Area Leader' : 'Devotee'),
+              appointment: isCounsellor ? counsellorInfo.appointment : (isSurya ? 'Area Leader' : 'Devotee'),
               swabhav: 'Organising'
             });
             DB.devotees.push(d);
           } else {
             if (data.user.devoteeDetails) Object.assign(d, data.user.devoteeDetails);
-            if (isCounsellor) { d.name = counsellorInfo.name; d.appointment = 'Senior Facilitator'; d.status = 'Active'; }
+            if (isCounsellor) { d.name = counsellorInfo.name; d.appointment = counsellorInfo.appointment; d.status = 'Active'; }
             else if (isSurya) { d.name = 'Surya Narayana Das'; d.appointment = 'Area Leader'; d.status = 'Active'; }
             else if (finalApproval === 'approved') d.status = 'Active';
             else if ((finalApproval === 'pending_approval' || finalApproval === 'pending_profile') && d.status !== 'Active') d.status = 'Pending Approval';
@@ -27166,7 +27165,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         if (!nm || /^(d|c|fu)_\d+/i.test(nm)) return false;
         return !!(dv(f.subject) || contact(f.subject) || (f.subjectName && !/^(d|c|fu)_\d+/i.test(f.subjectName)));
       };
-      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
+      const canSeeFollowupsDue = () => can('preaching') || can('contacts') || ['admin', 'area_leader', 'counsellor', ...DIRECTOR_ROLES, 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'].includes(APP.user?.role);
       const fus = canSeeFollowupsDue() ? DB.followups.filter(f => f.status === 'Pending' && f.due <= t && isValidTodayFollowup(f)) : [];
       const ann = DB.threads.find(x => x.type === 'community');
       return hero() + head('⚡ Today', 'What needs my attention today', fmtLong(t),
@@ -28105,7 +28104,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       let bLvl4 = 0, bLvl3 = 0, bLvl2 = 0, bLvl1 = 0;
       devotees.forEach(d => {
         const rKeys = devoteeRoles(d);
-        const isPreacher = rKeys.some(r => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor'].includes(r)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator';
+        const isPreacher = rKeys.some(r => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor', ...DIRECTOR_ROLES].includes(r)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator';
         if (isPreacher) preacherCount++;
         if (rKeys.includes('facilitator') || d.isFacilitator || d.batchRole === 'Facilitator') facCount++;
         if (rKeys.includes('preaching_coord') || d.batchRole === 'Coordinator') coordCount++;
@@ -28602,7 +28601,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
                 ['sadhana_desc', 'Rounds']
               ], '↕ Sort', true)}
          ${colSelect('role', f.role, [
-                ...Object.entries(ROLES).filter(([k]) => k !== 'admin').map(([k, r]) => [k, r.name])
+                ...Object.entries(ROLES).filter(([k]) => k !== 'admin' && !DIRECTOR_ROLES.includes(k)).map(([k, r]) => [k, r.name])
               ], 'Role')}
        </div>`,
               label: 'Devotee',
@@ -29382,12 +29381,11 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const c2 = (window.BACE_COUNSELLORS && window.BACE_COUNSELLORS[1]) || devoteeCounsellors[1] || 'HG Sarojmukha Madhav Pr';
 
       const node = (n, r, tone) => `<div class="org-node" style="border-top:3px solid ${tone}"><div class="nm">${esc(n)}</div><div class="rl">${esc(r)}</div></div>`;
-      return head('🧭 Who answers to whom', 'Organisation hierarchy', 'Two Senior Facilitators and Area Leader down to every volunteer, with the two pillars in the middle') +
+      return head('🧭 Who answers to whom', 'Organisation hierarchy', 'Co-director, Assistant Director, and Area Leader down to every volunteer') +
         `<div class="card pad org-card"><div class="org">
-    <div class="org-row">
-      ${node(c1, '🙏 Senior Facilitator', '#D97706')}
-      ${node(c2, '🙏 Senior Facilitator', '#D97706')}
-    </div>
+    ${node(c1, ROLES.co_director.name, '#D97706')}
+    <div class="org-line"></div>
+    ${node(c2, ROLES.assistant_director.name, '#D97706')}
     <div class="org-line"></div>
     ${node(find('area_leader'), '🪷 Area Leader', 'var(--ink)')}<div class="org-line"></div>
     ${node(find('coordinator'), '🧭 Overall Coordinator', 'var(--ink-2)')}<div class="org-line"></div>
@@ -31754,7 +31752,7 @@ label {
       if (!u || !u.role || !batchToken()) return false;
       var r = u.role;
       var email = (u.email || '').toLowerCase().trim();
-      if (r === 'admin' || r === 'area_leader' || r === 'coordinator' || r === 'preaching_coord' || r === 'counsellor' || (typeof isBaceAdminEmail === 'function' && isBaceAdminEmail(email)) || (typeof isSuryaEmail === 'function' && isSuryaEmail(email))) return true;
+      if (r === 'admin' || r === 'area_leader' || r === 'coordinator' || r === 'preaching_coord' || ( r === 'counsellor' || DIRECTOR_ROLES.includes(r) ) || (typeof isBaceAdminEmail === 'function' && isBaceAdminEmail(email)) || (typeof isSuryaEmail === 'function' && isSuryaEmail(email))) return true;
       if (devId && DB && DB.devotees) {
         var dev = DB.devotees.find(function (x) { return x.id === devId || (x.name && x.name.toLowerCase().trim() === String(devId).toLowerCase().trim()); });
         if (dev && dev.batch && DB.batches) {
@@ -44305,7 +44303,7 @@ label {
       d.setUTCDate(d.getUTCDate() + (7 - d.getUTCDay()) % 7);
       return d.toISOString().slice(0,10);
     }
-    const reportRole = kind => ['admin','area_leader','counsellor',kind === 'department'?'internal_manager':'preaching_manager'].includes(APP.user?.role);
+    const reportRole = kind => ['admin','area_leader','counsellor', ...DIRECTOR_ROLES,kind === 'department'?'internal_manager':'preaching_manager'].includes(APP.user?.role);
     function reportNotice() {
       if (reportSyncState === 'ready') return '';
       if (reportSyncState === 'error') return '<div class="note" role="status">Could not load reports. <button class="btn sm" data-act="retry-shared-reports">Retry</button></div>';
@@ -46164,9 +46162,12 @@ label {
           `<button class="btn sm" data-act="open-import-csv">${ic('upload')}Upload database</button>`),
         Users: (() => {
           const uf = APP.adminUserFilter || (APP.adminUserFilter = { role: '', batch: '' });
-          const userRows = (DB.users || []).filter(u => {
+          const userRows = (DB.users || []).slice().sort((a,b) => {
+            const rank = u => DIRECTOR_ROLES.indexOf(getCounsellorInfo(u.email)?.role || u.role);
+            return (rank(a) < 0 ? 2 : rank(a)) - (rank(b) < 0 ? 2 : rank(b));
+          }).filter(u => {
             const d = dv(u.devotee);
-            const effRole = (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
+            const effRole = getCounsellorInfo(u.email)?.role || (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
             const effBatch = u.batch || d?.batch || '';
             if (uf.role && effRole !== uf.role) return false;
             if (uf.batch && effBatch !== uf.batch) return false;
@@ -46186,7 +46187,7 @@ label {
           return section('User accounts', filterBar + `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th>Scope</th><th>Area</th><th>Status</th><th></th></tr></thead><tbody>
      ${userRows.length ? userRows.map(u => {
        const d = dv(u.devotee);
-       const effRole = (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
+       const effRole = getCounsellorInfo(u.email)?.role || (ROLES[u.role] ? u.role : (d && ROLES[d.role] ? d.role : 'devotee'));
        const effDept = u.dept || d?.dept || '';
        const effBatch = u.batch || d?.batch || '';
        const dispName = d?.name || u.devoteeName || u.username || u.email || nameOf(u.devotee);
@@ -46196,27 +46197,27 @@ label {
       <td data-l="Scope"><span class="tiny">${esc(ROLES[effRole]?.scope || 'Community access')}</span></td>
       <td data-l="Area">${esc(effDept ? (dept(effDept)?.name || effDept) : effBatch ? (batch(effBatch)?.name || effBatch) : 'Community-wide')}</td>
       <td data-l="Status">${badge(u.approvalStatus === 'pending_approval' ? 'Pending' : 'Active', u.approvalStatus === 'pending_approval' ? 'amber' : 'green')}</td>
-      <td><button class="btn sm" data-act="edit-user" data-id="${u.id}">${ic('edit')}Edit</button></td></tr>`;
+      <td><button class="btn sm" data-act="edit-user" data-id="${u.id}" ${DIRECTOR_ROLES.includes(effRole) ? 'disabled title="Director role is fixed to this account"' : ''}>${ic('edit')}Edit</button></td></tr>`;
      }).join('') : `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--ink-3)">No users match the selected filters</td></tr>`}</tbody></table></div>`,
             `<button class="btn sm pri" data-act="add-user">${ic('plus')}Add user</button>`);
         })(),
         Permissions: (() => {
           const MATRIX_ACCESS = {
-            directory: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'preaching_coord'],
-            management: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'dept_head'],
-            manage_departments: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager'],
-            assign: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'dept_head'],
-            preaching: ['admin', 'counsellor', 'area_leader', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'],
-            manage_batches: ['admin', 'counsellor', 'area_leader', 'coordinator', 'preaching_manager'],
-            inventory: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager'],
-            reports: ['admin', 'counsellor', 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'dept_head', 'preaching_coord'],
-            admin: ['admin', 'counsellor', 'area_leader']
+            directory: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'preaching_coord'],
+            management: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'internal_manager', 'dept_head'],
+            manage_departments: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'internal_manager'],
+            assign: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'internal_manager', 'dept_head'],
+            preaching: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'preaching_manager', 'preaching_coord', 'facilitator'],
+            manage_batches: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'preaching_manager'],
+            inventory: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'internal_manager'],
+            reports: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader', 'coordinator', 'internal_manager', 'preaching_manager', 'dept_head', 'preaching_coord'],
+            admin: ['admin', 'counsellor', ...DIRECTOR_ROLES, 'area_leader']
           };
           const hasMatrixPerm = (mod, rk) => (MATRIX_ACCESS[mod] || []).includes(rk);
           return section('Role and permission matrix', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Role</th>${modules.map(m => `<th style="font-size:10.5px">${esc(m.replace('_', ' '))}</th>`).join('')}</tr></thead><tbody>
      ${Object.entries(ROLES).map(([k, r]) => `<tr><td data-l="Role"><b>${r.emoji} ${esc(r.name)}</b></td>
       ${modules.map(m => `<td data-l="${esc(m)}" style="text-align:center">${hasMatrixPerm(m, k) ? '<span style="color:var(--green);font-weight:700">✓</span>' : '<span style="color:var(--ink-3)">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-     <div class="card-b"><div class="note"><b>BACE Administrator</b>, <b>Area Leader</b>, and <b>Senior Facilitator</b> have full system access. Department/Batch heads manage their own assigned areas; <b>Facilitators</b> can add contacts &amp; follow-ups; <b>Devotees</b> have view-only access.</div></div>`);
+     <div class="card-b"><div class="note"><b>BACE Administrator</b>, <b>Area Leader</b>, <b>Co-director</b>, and <b>Assistant Director</b> have full system access. Department/Batch heads manage their own assigned areas; <b>Facilitators</b> can add contacts &amp; follow-ups; <b>Devotees</b> have view-only access.</div></div>`);
         })(),
         Batches: section('Batch configuration', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Batch</th><th>Level</th><th>Coordinator</th><th>Schedule</th><th>Members</th><th>Status</th><th></th></tr></thead><tbody>
      ${(DB.batches || []).slice().sort((a, b) => {
@@ -47424,7 +47425,7 @@ label {
       const targetB = (APP.importBatchLocked && APP.importTargetBatch) ? batch(APP.importTargetBatch) : null;
       const pData = APP.parsedImportData;
       const curUser = APP.user || {};
-      const isSuper = curUser.role === 'admin' || curUser.role === 'counsellor' || curUser.role === 'area_leader' || isBaceAdminEmail(curUser.email) || isSuryaEmail(curUser.email) || isCounsellorEmail(curUser.email);
+      const isSuper = curUser.role === 'admin' || ( curUser.role === 'counsellor' || DIRECTOR_ROLES.includes(curUser.role) ) || curUser.role === 'area_leader' || isBaceAdminEmail(curUser.email) || isSuryaEmail(curUser.email) || isCounsellorEmail(curUser.email);
       const isManager = canUseDevoteeUpload();
       const myBatches = (DB.batches || []).filter(b => isManager ? b.status==='Active' && b.access?.configure === true : isSuper || ownsBatch(b.id) || b.coordinator === curUser.devotee || b.coordinator === curUser.id);
 
@@ -48618,7 +48619,7 @@ label {
         if (att >= 80) attHigh++; else if (att >= 60) attReg++; else if (att >= 40) attMid++; else attLow++;
 
         const rk = devoteeRoles(d);
-        if (rk.some(x => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor'].includes(x)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator') preacherCount++;
+        if (rk.some(x => ['facilitator', 'preaching_coord', 'preaching_manager', 'coordinator', 'area_leader', 'counsellor', ...DIRECTOR_ROLES].includes(x)) || d.isFacilitator || d.batchRole === 'Coordinator' || d.batchRole === 'Facilitator') preacherCount++;
 
         const bObj = d.batch ? batch(d.batch) : null;
         const bLvl = bObj ? Number(bObj.level || 1) : Number(d.level || 0);
@@ -49439,7 +49440,7 @@ label {
 
       // Gating for unapproved devotees:
       const curDevotee = (APP.user.devotee && dv(APP.user.devotee)) || DB.devotees.find(x => x.email && APP.user.email && x.email.trim().toLowerCase() === APP.user.email.trim().toLowerCase());
-      const isMasterOrLeader = APP.user.role === 'admin' || APP.user.role === 'counsellor' || APP.user.role === 'area_leader' || isBaceAdminEmail(APP.user.email) || isSuryaEmail(APP.user.email) || isCounsellorEmail(APP.user.email);
+      const isMasterOrLeader = APP.user.role === 'admin' || ( APP.user.role === 'counsellor' || DIRECTOR_ROLES.includes(APP.user.role) ) || APP.user.role === 'area_leader' || isBaceAdminEmail(APP.user.email) || isSuryaEmail(APP.user.email) || isCounsellorEmail(APP.user.email);
 
       if (!isMasterOrLeader) {
         if (!curDevotee) {
@@ -54935,7 +54936,7 @@ label {
           break;
         }
         case 'add-user': openForm('Add user account', [FLD('devotee', 'Devotee', 'select', { opts: DB.devotees.map(d => [d.id, d.name]) }),
-        FLD('role', 'Role', 'select', { opts: Object.entries(ROLES).map(([k, r]) => [k, r.name]) }),
+        FLD('role', 'Role', 'select', { opts: Object.entries(ROLES).filter(([k]) => !DIRECTOR_ROLES.includes(k)).map(([k, r]) => [k, r.name]) }),
         FLD('dept', 'Department (for department heads)', 'select', { opts: [['', '—'], ...DB.departments.map(d => [d.id, d.name])], half: 1 }),
         FLD('batch', 'Batch (for coordinators)', 'select', { opts: [['', '—'], ...DB.batches.map(b => [b.id, b.name])], half: 1 })], 'save-user', {}); break;
         case 'edit-user': stop(); {
@@ -54955,7 +54956,7 @@ label {
             devOpts.push([x.id, x.name]);
           });
           openForm('Edit user', [FLD('devotee', 'Devotee', 'select', { v: u.devotee, opts: devOpts }),
-          FLD('role', 'Role', 'select', { v: effRole, opts: Object.entries(ROLES).map(([k, r]) => [k, r.name]) }),
+          FLD('role', 'Role', 'select', { v: effRole, opts: Object.entries(ROLES).filter(([k]) => !DIRECTOR_ROLES.includes(k)).map(([k, r]) => [k, r.name]) }),
           FLD('dept', 'Department', 'select', { v: effDept, opts: [['', '—'], ...DB.departments.map(dp => [dp.id, dp.name])], half: 1 }),
           FLD('batch', 'Batch', 'select', { v: effBatch, opts: [['', '—'], ...DB.batches.map(b => [b.id, b.name])], half: 1 })], 'save-user', { id }); break
         }
@@ -55718,8 +55719,8 @@ label {
 
             if (isCounsellor) {
               spiritualName = counsellorInfo ? counsellorInfo.name : (u.name || 'Counsellor');
-              effectiveRole = 'counsellor';
-              appointment = 'Counsellor';
+              effectiveRole = counsellorInfo?.role || 'counsellor';
+              appointment = counsellorInfo?.appointment || 'Counsellor';
             } else if (isSurya) {
               spiritualName = 'Surya Narayana Das';
               effectiveRole = 'area_leader';
@@ -55819,7 +55820,7 @@ label {
           const isCounsellor = !!counsellorInfo || u.role === 'counsellor';
           const d = DB.devotees.find(x => x.id === u.devotee || (x.email && x.email.toLowerCase() === email));
           const spiritualName = isCounsellor ? (counsellorInfo ? counsellorInfo.name : 'Counsellor') : (isSurya ? 'Surya Narayana Das' : (d?.name || u.name || 'Devotee'));
-          const effectiveRole = isCounsellor ? 'counsellor' : (isSurya ? 'area_leader' : (isBace ? 'admin' : (u.role || 'devotee')));
+          const effectiveRole = isCounsellor ? (counsellorInfo?.role || 'counsellor') : (isSurya ? 'area_leader' : (isBace ? 'admin' : (u.role || 'devotee')));
           const isActuallyApproved = isSurya || isCounsellor || isBace || u.approvalStatus === 'approved';
 
           if (!APP.user) {

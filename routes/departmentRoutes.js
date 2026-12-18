@@ -3,7 +3,7 @@ const router = express.Router();
 const { Department } = require('../models');
 
 const { protect } = require('../middleware/auth');
-const departmentWriters = new Set(['admin', 'area_leader', 'counsellor']);
+const departmentWriters = new Set(['admin', 'area_leader', 'counsellor','co_director','assistant_director']);
 const managementEditors = new Set(['coordinator','internal_manager']);
 const managementFields = ['name','desc','icon','color','reportFreq'];
 router.use((req, res, next) => {

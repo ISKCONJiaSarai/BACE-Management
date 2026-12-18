@@ -18,7 +18,7 @@ const progressSchema = new Schema({
 progressSchema.index({ owner: 1, sop: 1, revision: 1, index: 1 }, { unique: true });
 const SOP = mongoose.models.SharedSop || mongoose.model('SharedSop', sopSchema);
 const Progress = mongoose.models.SharedSopProgress || mongoose.model('SharedSopProgress', progressSchema);
-const editorRoles = new Set(['admin', 'area_leader', 'counsellor', 'coordinator', 'internal_manager']);
+const editorRoles = new Set(['admin', 'area_leader', 'counsellor','co_director','assistant_director', 'coordinator', 'internal_manager']);
 function editor(u) {
   return editorRoles.has(u.role);
 }

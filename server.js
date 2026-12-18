@@ -72,6 +72,14 @@ app.use('/api', async (req, res, next) => {
   }
   try {
     await connectDB();
+    if (!global.__baceDirectorRoleSync) {
+      const { syncDirectorRoles } = require('./scripts/syncDirectorRoles');
+      global.__baceDirectorRoleSync = syncDirectorRoles(require('./models/User'), require('./models/Devotee')).catch(error => {
+        global.__baceDirectorRoleSync = null;
+        console.error('Director role sync failed:', error.name);
+      });
+    }
+    await global.__baceDirectorRoleSync;
     if (!global.__baceSumitMerged) {
       global.__baceSumitMerged = true;
       const { mergeSumitProfiles } = require('./scripts/mergeSumitProfiles');

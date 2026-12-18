@@ -1,3 +1,4 @@
+const { DIRECTOR_ROLES, getDirector } = require('../config/directorRoles');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
@@ -33,6 +34,9 @@ const protect = async (req, res, next) => {
       });
     }
 
+    const director = getDirector(user.email);
+    if (director && user.googleId && user.active !== false && user.approvalStatus === 'approved') user.role = director.role;
+    else if (DIRECTOR_ROLES.includes(user.role)) user.role = 'devotee';
     req.user = user;
     req.devotee = user.devotee;
     next();
@@ -61,15 +65,7 @@ const isSuryaEmail = (email) => {
   return clean === 'suryakiranjune2@gmail.com';
 };
 
-const isCounsellorEmail = (email) => {
-  if (!email) return false;
-  const clean = String(email).toLowerCase().trim();
-  const [local] = clean.split('@');
-  const loc = (local || '').replace(/\./g, '');
-  if (loc === 'anurag0krishna' || clean.startsWith('anurag0krishna@gmail')) return true;
-  if (loc === 'shubhamshukla6606' || clean.startsWith('shubham.shukla6606@gmail')) return true;
-  return false;
-};
+const isCounsellorEmail = email => !!getDirector(email);
 
 const requireAdminOrAreaLeader = (req, res, next) => {
   if (!req.user) {
@@ -78,9 +74,9 @@ const requireAdminOrAreaLeader = (req, res, next) => {
 
   const adminEmails = getAdminEmails();
   const userEmail = req.user.email?.toLowerCase?.() || '';
-  const isAdmin = adminEmails.includes(userEmail) || req.user.role === 'admin' || isBaceAdminEmail(userEmail);
+  const isAdmin = adminEmails.includes(userEmail) || ['admin', ...DIRECTOR_ROLES].includes(req.user.role) || isBaceAdminEmail(userEmail);
   const isAreaLeader = req.user.role === 'area_leader' || isSuryaEmail(userEmail);
-  const isCounsellor = req.user.role === 'counsellor' || isCounsellorEmail(userEmail);
+  const isCounsellor = req.user.role === 'counsellor';
 
   if (isAdmin || isAreaLeader || isCounsellor) {
     return next();
@@ -99,9 +95,9 @@ const requireDevoteeImportPermission = async (req, res, next) => {
 
   const adminEmails = getAdminEmails();
   const userEmail = req.user.email?.toLowerCase?.() || '';
-  const isAdmin = adminEmails.includes(userEmail) || req.user.role === 'admin' || isBaceAdminEmail(userEmail);
+  const isAdmin = adminEmails.includes(userEmail) || ['admin', ...DIRECTOR_ROLES].includes(req.user.role) || isBaceAdminEmail(userEmail);
   const isAreaLeader = req.user.role === 'area_leader' || isSuryaEmail(userEmail);
-  const isCounsellor = req.user.role === 'counsellor' || isCounsellorEmail(userEmail);
+  const isCounsellor = req.user.role === 'counsellor';
 
   if (isAdmin || isAreaLeader || isCounsellor) {
     req.importScope = { all: true, coordinatedBatchIds: [] };

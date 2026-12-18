@@ -1,3 +1,4 @@
+const { getDirector, DIRECTOR_ROLES, includesDirectorRole, setDirectorProfile, staffRoles } = require('../config/directorRoles');
 const express = require('express');
 const router = express.Router();
 const { getDirectoryDuplicateMap, isLegacyMorningCopy }=require('./directoryVisibility');
@@ -146,7 +147,7 @@ const requireDeleteDevoteePermission = (req, res, next) => {
   }
   const userEmail = (req.user.email || '').toLowerCase().trim();
   const r = req.user.role || '';
-  const isAllowed = r === 'admin' || r === 'counsellor' || r === 'area_leader' || r === 'preaching_manager' || r === 'coordinator' ||
+  const isAllowed = r === 'admin' || r === 'counsellor' || DIRECTOR_ROLES.includes(r) || r === 'area_leader' || r === 'preaching_manager' || r === 'coordinator' ||
     userEmail.includes('terkadamba') || userEmail === 'suryakiranjune2@gmail.com' ||
     userEmail.includes('anurag0krishna') || userEmail.includes('shubham.shukla6606');
   if (isAllowed) return next();
@@ -301,7 +302,7 @@ router.get('/:id/vcard', async (req, res) => {
 // @desc    Create a new devotee
 router.post('/', ...requireApproved, requireAdminOrAreaLeader, async (req, res) => {
   try {
-    if (isAdminDevotee(req.body) || req.body.role === 'admin') {
+    if (getDirector(req.body.email) || includesDirectorRole(req.body) || isAdminDevotee(req.body) || req.body.role === 'admin') {
       return res.status(400).json({ success: false, message: 'Cannot create BACE Administrator devotee profile' });
     }
     const resolvedData = await resolveDevoteeRelations(req.body);
@@ -360,11 +361,21 @@ router.put('/:id', ...requireApproved, async (req, res) => {
       return res.json({success:true,data:updated});
     }
 
+    if (includesDirectorRole(req.body) && !getDirector(existing.email)) return res.status(403).json({ success: false, message: 'Director roles are reserved for their verified accounts.' });
+    const director = getDirector(existing.email);
+    if (!director && getDirector(req.body.email)) return res.status(403).json({ success: false, message: 'That email is reserved for an existing director profile.' });
+    if (director && req.body.email !== undefined && director !== getDirector(req.body.email)) return res.status(403).json({ success: false, message: 'Keep the verified director sign-in email.' });
     if (req.body.role === 'admin' || req.body.appointment === 'BACE Administrator' || req.body.appointment === 'System Administrator') {
       return res.status(400).json({ success: false, message: 'Cannot assign BACE Administrator role to a devotee' });
     }
 
     const resolvedData = await resolveDevoteeRelations(req.body);
+
+    if (director) {
+      resolvedData.appointments ??= existing.appointments;
+      resolvedData.roles ??= existing.roles;
+      setDirectorProfile(resolvedData, director);
+    }
 
     // If devotee was edited with an email and was previously Pending Approval or New, make sure status is Active (unless explicitly set to Inactive/Alumni)
     if (!resolvedData.status || resolvedData.status === 'Pending Approval' || resolvedData.status === 'New') {
@@ -388,6 +399,7 @@ router.put('/:id', ...requireApproved, async (req, res) => {
       userUpdate.roles = req.body.roles;
     }
 
+    if (director) { userUpdate.role = director.role; userUpdate.roles = staffRoles(devotee.roles, director); }
     const devoteeEmail = devotee.email ? devotee.email.toLowerCase().trim() : '';
 
     // CRITICAL: When an individual devotee has an email configured/edited by leadership,
@@ -510,6 +522,7 @@ router.post('/:id/assign-role', ...requireApproved, requireAdminOrAreaLeader, as
     if (!devotee || isAdminDevotee(devotee)) {
       return res.status(404).json({ success: false, message: 'Devotee not found' });
     }
+    if (getDirector(devotee.email) || includesDirectorRole(req.body)) return res.status(403).json({ success: false, message: "Director roles are managed separately." });
     const { role, roles } = req.body;
     const roleTitles = {
       counsellor: 'Counsellor',

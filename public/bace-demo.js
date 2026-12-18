@@ -40,8 +40,8 @@
       step(admin,'Publish a notice','In the notice form, add a poster if needed. Review the title and details before tapping Publish Notice.','[data-act="add-noticeboard"]',{adminTab:'Noticeboard',example:['Upload Poster / Image','Publish Notice']}),
       step(admin,'Pause or reactivate a notice','Find the notice in the list. Tap Pause to hide it from Home; tap Activate to show it again.','[data-act="toggle-noticeboard"]',{adminTab:'Noticeboard'})
     );
-    const preaching=['facilitator','preaching_coord','preaching_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
-    const management=['dept_head','internal_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
+    const preaching=['facilitator','preaching_coord','preaching_manager','coordinator','area_leader','admin','counsellor','co_director','assistant_director'].includes(ctx.role);
+    const management=['dept_head','internal_manager','coordinator','area_leader','admin','counsellor','co_director','assistant_director'].includes(ctx.role);
     if(preaching){
       steps.push(
         nav(preach,'Find Preaching','Use Preaching in the bottom bar. On a computer, look for Teaching in the top menu.','.botnav [data-r="#/preaching"], .header-nav a[href="#/preaching"]','Open Preaching'),

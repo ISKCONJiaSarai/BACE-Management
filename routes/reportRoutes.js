@@ -11,7 +11,7 @@ const schema = new mongoose.Schema({
 }, { timestamps: true });
 schema.index({ scope: 1, periodKey: -1 });
 const Report = mongoose.models.SharedReport || mongoose.model('SharedReport', schema);
-const admins = new Set(['admin', 'area_leader', 'counsellor', 'coordinator']);
+const admins = new Set(['admin', 'area_leader', 'counsellor','co_director','assistant_director', 'coordinator']);
 const departmental = role => role === 'internal_manager';
 const preaching = role => role === 'preaching_manager';
 const isBatch = kind => kind !== 'department';

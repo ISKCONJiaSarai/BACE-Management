@@ -14,7 +14,7 @@ schema.index({scheduleSlot:1},{unique:true,partialFilterExpression:{archived:fal
 schema.index({ archived: 1, creator: 1 });
 schema.index({ archived: 1, 'assignments.devotee': 1 });
 const Entry = mongoose.models.SharedProgramme || mongoose.model('SharedProgramme', schema);
-const top = new Set(['admin','area_leader','counsellor']);
+const top = new Set(['admin','area_leader','counsellor','co_director','assistant_director']);
 const types = new Set(['Seva','Service','Class','Event','Task','Responsibility']);
 const states = new Set(['Scheduled','Assigned','Accepted','Declined','In Progress','Completed','Completed by Another','Missed','Cancelled','Excused','Active','Paused']);
 const slots = new Set(['Assigned','Accepted','Declined','In Progress','Completed','Completed by Another','Missed','Cancelled','Excused']);

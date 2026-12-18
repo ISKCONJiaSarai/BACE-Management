@@ -1,3 +1,4 @@
+const { getDirector: getCounsellorInfo, staffRoles, setDirectorProfile } = require('../config/directorRoles');
 const express = require('express');
 const router = express.Router();
 const { OAuth2Client } = require('google-auth-library');
@@ -44,30 +45,6 @@ function isSuryaEmail(email) {
     return local.replace(/\./g, '') === 'suryakiranjune2';
   }
   return clean === 'suryakiranjune2@gmail.com';
-}
-
-function isCounsellorEmail(email) {
-  if (!email) return false;
-  const clean = String(email).toLowerCase().trim();
-  const [local] = clean.split('@');
-  const loc = (local || '').replace(/\./g, '');
-  if (loc === 'anurag0krishna' || clean.startsWith('anurag0krishna@gmail')) return true;
-  if (loc === 'shubhamshukla6606' || clean.startsWith('shubham.shukla6606@gmail')) return true;
-  return false;
-}
-
-function getCounsellorInfo(email) {
-  if (!email) return null;
-  const clean = String(email).toLowerCase().trim();
-  const [local] = clean.split('@');
-  const loc = (local || '').replace(/\./g, '');
-  if (loc === 'anurag0krishna' || clean.startsWith('anurag0krishna@gmail')) {
-    return { name: 'HG Ashray Krishna Pr', email: 'anurag0krishna@gmail.com', appointment: 'Counsellor', role: 'counsellor' };
-  }
-  if (loc === 'shubhamshukla6606' || clean.startsWith('shubham.shukla6606@gmail')) {
-    return { name: 'HG Sarojmukha Madhav Pr', email: 'shubham.shukla6606@gmail.com', appointment: 'Counsellor', role: 'counsellor' };
-  }
-  return null;
 }
 
 const escapeRegex = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -117,6 +94,9 @@ router.post('/google', async (req, res) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
+    if (getCounsellorInfo(normalizedEmail) && payload.email_verified !== true) {
+      return res.status(403).json({ success: false, message: 'Verify the Google account email before signing in.' });
+    }
     const isBaceAdmin = isBaceAdminEmail(normalizedEmail);
     const isSuryaAreaLeader = isSuryaEmail(normalizedEmail);
     const counsellorInfo = getCounsellorInfo(normalizedEmail);
@@ -171,7 +151,7 @@ router.post('/google', async (req, res) => {
         stage = 'create_devotee';
         const customId = `d_g_${Date.now()}`;
         const defaultName = isCounsellor ? counsellorInfo.name : (isSuryaAreaLeader ? 'Surya Narayana Das' : (name || 'Google Devotee'));
-        const defaultAppt = isCounsellor ? 'Counsellor' : (isSuryaAreaLeader ? 'Area Leader' : 'Devotee');
+        const defaultAppt = isCounsellor ? counsellorInfo.appointment : (isSuryaAreaLeader ? 'Area Leader' : 'Devotee');
 
         devoteeDoc = await Devotee.create({
           customId,
@@ -179,6 +159,7 @@ router.post('/google', async (req, res) => {
           email: isCounsellor ? counsellorInfo.email : normalizedEmail,
           status: (isCounsellor || isSuryaAreaLeader) ? 'Active' : 'Pending Approval',
           appointment: defaultAppt,
+          ...(isCounsellor ? { roles: [counsellorInfo.role], appointments: [defaultAppt] } : {}),
           joined: new Date(),
           occupation: isCounsellor ? 'Counsellor / Senior Guide' : 'Student'
         });
@@ -200,7 +181,7 @@ router.post('/google', async (req, res) => {
       else if (appt.includes('facilitator') || devoteeDoc.isFacilitator) devoteeRole = 'facilitator';
     }
 
-    const determinedRole = isBaceAdmin ? 'admin' : (isCounsellor ? 'counsellor' : (isSuryaAreaLeader ? 'area_leader' : devoteeRole));
+    const determinedRole = isBaceAdmin ? 'admin' : (isCounsellor ? counsellorInfo.role : (isSuryaAreaLeader ? 'area_leader' : devoteeRole));
     
     // An existing devotee configured in the temple database is automatically approved (unless explicitly Inactive)
     const isExistingValidDevotee = devoteeDoc && isEmailInDb && !['Inactive', 'Pending Approval'].includes(devoteeDoc.status);
@@ -225,6 +206,7 @@ router.post('/google', async (req, res) => {
         avatar: picture,
         devotee: isBaceAdmin ? null : devoteeDoc?._id,
         role: determinedRole,
+        ...(isCounsellor ? { roles: [counsellorInfo.role] } : {}),
         approvalStatus: isAutoApproved ? 'approved' : 'pending_profile',
         profileCompleted: isAutoApproved ? true : false,
         lastLogin: new Date()
@@ -243,12 +225,13 @@ router.post('/google', async (req, res) => {
         if (devoteeDoc) user.devotee = devoteeDoc._id;
 
         if (isCounsellor) {
-          user.role = 'counsellor';
+          user.role = counsellorInfo.role;
+          user.roles = staffRoles(user.roles, counsellorInfo);
           user.approvalStatus = 'approved';
           user.profileCompleted = true;
           if (devoteeDoc) {
             devoteeDoc.name = counsellorInfo.name;
-            devoteeDoc.appointment = 'Counsellor';
+            setDirectorProfile(devoteeDoc, counsellorInfo);
             devoteeDoc.status = 'Active';
             await devoteeDoc.save();
           }
@@ -348,7 +331,7 @@ router.get('/me', protect, async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const isBace = isBaceAdminEmail(user.email) || user.role === 'admin';
+    const isBace = isBaceAdminEmail(user.email) || (user.role === 'admin' && !getCounsellorInfo(user.email));
     const isSurya = isSuryaEmail(user.email);
     const counsellorInfo = getCounsellorInfo(user.email);
     const isCounsellor = !!counsellorInfo || user.role === 'counsellor';
@@ -381,7 +364,7 @@ router.get('/me', protect, async (req, res) => {
     }
 
     if (isCounsellor) {
-      if (user.role !== 'counsellor') user.role = 'counsellor';
+      if (counsellorInfo) { user.role = counsellorInfo.role; user.roles = staffRoles(user.roles, counsellorInfo); }
       user.approvalStatus = 'approved';
       user.profileCompleted = true;
       await user.save();
@@ -408,7 +391,7 @@ router.get('/me', protect, async (req, res) => {
 
     if (isCounsellor && devoteeDoc && counsellorInfo) {
       devoteeDoc.name = counsellorInfo.name;
-      devoteeDoc.appointment = 'Counsellor';
+      setDirectorProfile(devoteeDoc, counsellorInfo);
       devoteeDoc.status = 'Active';
       await devoteeDoc.save();
     }
@@ -489,7 +472,7 @@ router.get('/me', protect, async (req, res) => {
 router.post('/complete-profile', protect, async (req, res) => {
   try {
     const user = req.user;
-    if (isBaceAdminEmail(user.email) || user.role === 'admin') {
+    if (isBaceAdminEmail(user.email) || (user.role === 'admin' && !getCounsellorInfo(user.email))) {
       return res.json({
         success: true,
         message: 'BACE Administrator profile is managed by the system',
@@ -729,7 +712,8 @@ router.get('/users', protect, requireAdminOrAreaLeader, async (req, res) => {
         id: u._id.toString(),
         username: u.username,
         email: u.email,
-        role: u.role || 'devotee',
+        role: getCounsellorInfo(u.email)?.role || u.role || 'devotee',
+        appointment: getCounsellorInfo(u.email)?.appointment || dev?.appointment || '',
         approvalStatus: u.approvalStatus || 'approved',
         profileCompleted: !!u.profileCompleted,
         devotee: dev ? (dev.customId || dev._id.toString()) : (u.devotee ? String(u.devotee) : null),
