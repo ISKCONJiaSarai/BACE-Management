@@ -22459,7 +22459,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
 <link rel="stylesheet" href="/preaching-hub.css?v=attendance-swipes-1218">
 <script src="/preaching-reports.js"></script>
 <link rel="stylesheet" href="/bace-demo.css?v=20261218i">
-<script defer src="/bace-demo.js?v=20261218i"></script>
+<script defer src="/bace-demo.js?v=attendance-live-1218"></script>
 </head>
 
 <body>
@@ -43015,11 +43015,11 @@ label {
           +'</div>'
           :'<button type="button" class="bace-roster-mini-dot" aria-label="Member actions" aria-expanded="false" data-act="toggle-member-inline-acts"'+data+'>'+ic('more')+'</button>';
         const markIcons=[['Present',ic('check')],['Excused','<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="12" rx="5" ry="7"/></svg>'],['Absent',ic('x')]];
-        const rail=(side,label,items)=>'<div class="preach-swipe-rail is-'+side+'" role="group" aria-label="'+label+'" inert>'+items+'</div>';
+        const rail=(side,label,items)=>'<div class="preach-swipe-rail is-'+side+'" role="group" aria-label="'+label+'" data-demo-swipe="'+preachSwipeDirection[side]+'" inert>'+items+'</div>';
         const swipeBg=edit&&cid?rail('contact','Contact and notes',link(phone?'tel:'+phone:'','Call',callIcon(18))+link(phone?'https://wa.me/'+international:'','WhatsApp',waIcon(18))+'<button type="button" class="bace-roster-mini" aria-label="Note response" title="Note response" data-act="preach-member-note-open"'+data+'>'+ic('doc')+'</button>')
           +rail('attendance','Mark attendance',markIcons.map(([label,icon])=>'<button type="button" class="bace-roster-mini is-'+label.toLowerCase()+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(st===label)+'" data-act="preach-swipe-mark" data-status="'+label+'"'+data+'>'+icon+'</button>').join('')):'';
         return '<div class="preach-att-row" data-preach-person="'+esc(d.name)+'" data-preach-status="'+esc(st)+'"'+(visible?'':' hidden')+
-          (edit&&cid?' data-preach-swipe="1"':'')+data+'>'+swipeBg+
+          (edit&&cid?' data-preach-swipe="1" data-demo-capability="attendance-swipes"':'')+data+'>'+swipeBg+
           '<div class="preach-att-fg"><button type="button" class="preach-member-name is-centered" data-act="preach-member-open"'+data+(edit&&cid?' aria-label="'+esc(d.name+' — show attendance actions')+'"':'')+'><span class="preach-member-label">'+esc(d.name)+'</span>'+(cid?'<small class="bace-roster-status">'+esc(st==='unmarked'?'Unmarked':st)+'</small>':'')+'</button>'+inlineActs+'</div></div>';
       }).join('');
       const unmarked=rows.filter(d=>!status(d)).length;
@@ -43029,6 +43029,7 @@ label {
         '<div class="card bace-roster-list">'+list+'<p class="preach-row" data-preach-empty'+(shown?' hidden':'')+'>'+(rows.length?'No members match these filters.':'No members recorded.')+'</p></div>'+
         (edit&&cid?'<div class="bace-roster-save">'+(unmarked?'<small>'+unmarked+' unmarked will be saved as Absent</small>':'')+'<button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!canSave?'disabled':'')+'>'+(state.saving?'Saving…':'Save Attendance')+'</button></div>':'')+'</section>';
     }
+    const preachSwipeDirection={contact:'right',attendance:'left'};
     let preachSwipe=null, preachSwipeClick=null;
     function setPreachSwipeRail(row,side){
       if(side)row.dataset.swipeOpen=side;else delete row.dataset.swipeOpen;
@@ -43056,7 +43057,7 @@ label {
       if(release){
         cancelPreachSwipe();if(s.axis)preachSwipeClick={row:s.row,until:Date.now()+350};
         if(s.axis!=='x'||Math.abs(dx)<38)return;
-        const side=dx>0?'contact':'attendance';setPreachSwipeRail(s.row,s.open&&s.open!==side?'':side);return;
+        const side=Object.keys(preachSwipeDirection).find(key=>preachSwipeDirection[key]===(dx>0?'right':'left'));setPreachSwipeRail(s.row,s.open&&s.open!==side?'':side);return;
       }
       if(s.axis!=='x')return;
       const initial=s.open==='contact'?146:s.open==='attendance'?-146:0;

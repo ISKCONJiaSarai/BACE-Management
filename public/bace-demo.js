@@ -69,17 +69,15 @@
           care('Open Attendance','In Class & Care, tap Attendance, the first tab, to open the student list.','[data-k="batchAttView"][data-v="mark"]'),
           care('Choose a session','Choose a class date in the session box. If it says No class, there is no session to mark yet.','.bace-strip-session, .bace-no-class'),
           care('Find or filter students','Above the student list, tap Find member to search by name.','[data-preach-search], [data-act="toggle-preach-search"][aria-label="Find member"]'),
-          care('Mark the class','Swipe left for Present, swipe right for Absent, or tap the student for Excused.','.preach-att-row:not([hidden]), .bace-swipe-guide'),
-          care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"]'),
-          care('Find student actions','Tap the three dots to the right of a student. Call, WhatsApp and Note response open on that row.','[data-act="toggle-member-inline-acts"]'),
-          care('Call the student','Use the phone icon to open your dialler. It is available only if there is a phone number.','[data-act="toggle-member-inline-acts"]',{example:['Phone icon: Call']}),
-          care('Open WhatsApp','Use the WhatsApp icon to open the student’s chat. You decide what to send.','[data-act="toggle-member-inline-acts"]',{example:['WhatsApp icon: Open chat']}),
-          care('Note the response','Tap Note response and select what the student said.','[data-act="toggle-member-inline-acts"]',{example:['Coming','Not coming','No answer','Not sure']}),
-          care('Write and save the note','Add a short comment or the reason they cannot come. Save records it for that student and session. Use × to close without saving.','[data-act="toggle-member-inline-acts"]',{example:['Short note','Save']})
+          care('Mark the class','Swipe left on a student card to reveal attendance. Tap a status once; swiping alone does not mark it.','[data-demo-capability="attendance-swipes"]',{live:'attendance',example:['✓ Present','0 Excused','✕ Absent']}),
+          care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"]',{requiresTarget:true}),
+          care('Find student actions','Swipe right on a student card to reveal its contact icons. The three dots are another way to open them.','[data-demo-capability="attendance-swipes"]',{live:'contact',example:['Call','WhatsApp','Note response']}),
+          care('Call or open WhatsApp','Tap Call to open your dialler or WhatsApp to open the chat. These need a saved phone number.','[data-demo-capability="attendance-swipes"]',{live:'contact'}),
+          care('Note the response','Tap Note response. Choose a response, add a short note, then Save. Use the close button to leave without saving.','[data-demo-capability="attendance-swipes"]',{live:'contact',example:['Coming','Not coming','No answer','Not sure']})
         );
         if(ctx.batchReports)steps.push(
           care('Calling Report','In Attendance, choose a session, then tap the gold report icon beside the filters.','[data-act="open-calling-report-pdf"]'),
-          care('Read the Calling Report','Check responses and attendance at the top. Below, find students grouped by facilitator, with saved comments summarized per student.','[data-act="open-calling-report-pdf"]'),
+          care('Read the Calling Report','Check call responses at the top. Find saved comments and summaries below.','[data-act="open-calling-report-pdf"]'),
           care('Save or share the Calling Report','Download Photo saves the report as a PNG. Copy Photo copies it where supported; Share to WhatsApp lets you choose a chat.','[data-act="open-calling-report-pdf"]',{example:['Download Photo (PNG)','Copy Photo','Share to WhatsApp']})
         );
         steps.push(
@@ -234,11 +232,25 @@
     const r=el.getBoundingClientRect(), css=getComputedStyle(el);
     return r.width>1&&r.height>1&&css.visibility!=='hidden'&&Number(css.opacity)!==0;
   };
+  function renderedGuidance(step,target){
+    if(!target&&(step.live||step.requiresTarget))return {copy:'This control is not available here right now. Select a class with students in Attendance to see it.',example:[]};
+    if(!step.live)return {copy:step.copy,example:step.example};
+    const rail=target.querySelector('.preach-swipe-rail.is-'+step.live);
+    if(!rail)return {copy:'This action is not available for this class or account.',example:[]};
+    const labels=Array.from(rail.children).map(n=>n.getAttribute('aria-label')||n.getAttribute('title')).filter(Boolean).filter(l=>l!=='No phone number');
+    const direction=rail.getAttribute('data-demo-swipe');
+    const copy=direction&&['left','right'].includes(direction)?step.copy.replace(/Swipe (left|right)/,'Swipe '+direction):step.copy;
+    return {copy,example:step.title==='Note the response'?step.example:labels};
+  }
   function place(){
     if(!state||!ui.dlg.open)return;
     const step=state.steps[state.step], ctx=get(), matched=(!step.route||step.route===ctx?.route);
     if(matched&&step.hub)ctx?.setHub?.(step.hub);
     const target=matched&&step.target.split(',').map(sel=>[...document.querySelectorAll(sel)].find(visible)).find(Boolean);
+    if(matched&&(step.live||step.requiresTarget)){
+      const active=renderedGuidance(step,target);
+      ui.copy.textContent=active.copy;ui.example.hidden=!active.example?.length;ui.example.textContent=active.example?.join('  /  ')||'';
+    }
     const viewport=window.visualViewport;
     const winW=viewport?.width||innerWidth,winH=viewport?.height||innerHeight,edge=12;
     const chrome=Array.from(document.querySelectorAll('.botnav, .mobile-today-btn, .bace-ai-fab')).filter(visible).map(el=>el.getBoundingClientRect());
