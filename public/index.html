@@ -42884,8 +42884,6 @@ label {
       else if(e.target.matches('[data-act="preach-ov-date"]')){
         const bid=e.target.dataset.b, edge=e.target.dataset.edge, val=e.target.value;
         if(bid&&val){const r={...preachBatchDateRange(bid),[edge]:val};if(r.from<=r.to){preachDateRanges.set(bid,r);render();}else toast('Start date must be before end date.');}
-      }else if(e.target.matches('[data-act="preach-progress-sort"]')){
-        preachProgressSort.set(e.target.dataset.b,e.target.value);render();
       }else if(e.target.matches('[data-comb-batch]')&&preachCombinedSel){
         const id=e.target.dataset.combBatch;if(e.target.checked)preachCombinedSel.batchIds.add(id);else preachCombinedSel.batchIds.delete(id);
       }else if(e.target.matches('[data-comb-month]')&&preachCombinedSel){
@@ -43131,6 +43129,15 @@ label {
     }
     const preachRate=x=>x.rate==null?'–':x.rate+'%'+(x.provisional?'*':'');
     let preachSadhanaModal=null;
+    function preachMemberSadhana(bid,m){
+      const profile=dv(m.id)?.sadhana;
+      const member=m.sadhana;
+      return {
+        rounds:Number.isFinite(member?.rounds)?member.rounds:(Number.isFinite(profile?.rounds)?profile.rounds:null),
+        readingBook:String(member?.readingBook??profile?.readingBook??'').trim()
+      };
+    }
+    function formatReadingBook(s){return s.readingBook||'Not recorded';}
     let preachSpDetailKey='';
     let preachSpJapaSliceKey='';
     function preachStudentProgressPanel(bid){
