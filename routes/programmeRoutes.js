@@ -70,7 +70,7 @@ function recordFor(data,id,kind){
   if(data.schedule != null){
     if(!/^ms_\d{4}-\d{2}_[1-6]_/.test(id)||kind!=='activity'||r.type!=='Class'||!r.batch||!idOK(data.schedule.group))
       throw failure(400,'Invalid schedule class.');
-    r.schedule={group:data.schedule.group,noClass:data.schedule.noClass===true,reason:text(data.schedule.reason,150),topic:text(data.schedule.topic,260)};
+    r.schedule={group:data.schedule.group,noClass:data.schedule.noClass===true,reason:text(data.schedule.reason,150),topic:text(data.schedule.topic,260),announcements:text(data.schedule.announcements,400)};
   }
   return r;
 }

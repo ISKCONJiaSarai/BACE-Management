@@ -31005,7 +31005,7 @@
   <title>${pageTitle}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;600;700;800&family=Playfair+Display:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     @page {
       size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
@@ -31532,6 +31532,33 @@ label {
   }
 }
 /* ===== END COASTOK COMPACT & CLEAN GLOBAL UI ===== */
+
+    body {font-family:Inter,Manrope,system-ui,sans-serif;color:#20183b}
+    .header-grid {grid-template-columns:min(16%,94px) minmax(0,1fr) min(16%,94px);gap:12px;background:#281a49;padding:12px;border-radius:13px;color:#fff;border-bottom:2px solid #d7b467;break-inside:avoid;margin-bottom:12px}
+    .header-left,.header-right{width:100%;height:auto;min-width:0}
+    .header-grid .logo-3d-plate,.header-grid .prabhupada-frame{width:100%;height:auto;aspect-ratio:1;border-radius:15%;padding:5px;border:1px solid #8875a5;box-shadow:none;overflow:hidden;display:grid;place-items:center;background:#30244d}
+    .header-grid .prabhupada-frame{background:#fffaf0}
+    .header-grid img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;filter:none}
+    .header-grid .org-kicker{color:#f1cd75;font-family:Inter,system-ui,sans-serif}
+    .header-grid .header-center{min-width:0}
+    .header-grid .report-title{font-family:'Playfair Display',Georgia,serif;color:white;line-height:1.22;margin:3px 0 7px;overflow-wrap:anywhere}
+    .header-grid .report-subtitle,.header-grid .report-duration,.header-grid .report-duration strong{color:#eee6ff;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+    .header-divider{background:#d7b467;height:2px}
+    .section-title,.p-a4-sec h2{color:#342351;border-bottom:1px solid #ddd5ec;padding-bottom:6px;position:relative;break-after:avoid}
+    .section-title:after,.p-a4-sec h2:after{content:'';position:absolute;bottom:-1px;left:0;width:34px;border-bottom:2px solid #d7b467}
+    .stat-card,.p-a4-kpi{background:#eee9f8 !important;border-color:#ded5ed !important}
+    .stat-card:nth-child(3n+2),.p-a4-kpi:nth-child(3n+2){background:#e5f4ef !important}
+    .stat-card:nth-child(3n),.p-a4-kpi:nth-child(3n){background:#fcf1dd !important}
+    .stat-card .val,.p-a4-kpi strong{font-family:'Playfair Display',Georgia,serif}
+    .p-a4-sec{break-inside:auto !important}.p-a4-sec svg,.p-a4-kpis,.bace-month-compare{break-inside:avoid}
+    table thead{display:table-header-group} tr{break-inside:avoid} th{background:#eee9f8 !important;color:#30244d !important}
+    .bace-month-compare{padding:12px;background:#f4effa;border-radius:10px;margin-top:14px}
+    .bace-month-row{display:grid;grid-template-columns:105px 1fr 52px;align-items:center;gap:8px;margin:6px 0}
+    .bace-month-row i{display:block;background:#e7e0f1;height:8px;border-radius:8px;overflow:hidden}
+    .bace-month-row i b{display:block;height:100%;border-radius:8px}
+    .bace-delta{display:inline-block;font-weight:800;border-radius:6px;padding:3px 7px}
+    .bace-delta.up{color:#176656;background:#e5f4ef}.bace-delta.down{color:#993c35;background:#f8e8e1}.bace-delta.flat{color:#575468;background:#ededf2}
+    @media screen and (max-width:560px){.header-grid{grid-template-columns:min(17%,70px) minmax(0,1fr) min(17%,70px);gap:7px;padding:9px}.header-grid .report-title{font-size:clamp(14px,4.6vw,23px)}.header-grid .report-subtitle{font-size:10px}}
 </style>
 </head>
 <body>
@@ -32127,7 +32154,7 @@ label {
           <th style="width:12%;text-align:center">Days Present</th>
           <th style="width:13%;text-align:center">${curPeriodName} Attendance</th>
           <th style="width:13%;text-align:center">${prevPeriodName} Attendance</th>
-          <th style="width:14%;text-align:center">${isWeekly ? 'WoW Growth %' : 'MoM Growth %'}</th>
+          <th style="width:14%;text-align:center">${'Change (points)'}</th>
           <th style="width:14%;text-align:center">Status Badge</th>
         </tr>
       </thead>
@@ -32151,7 +32178,7 @@ label {
               </td>
               <td style="text-align:center;color:#64748b">${p.prevAttendanceRate}%</td>
               <td style="text-align:center">
-                <span class="pill ${deltaPill}">${delta > 0 ? `+${delta}% ↗` : (delta < 0 ? `${delta}% ↘` : `0%`)}</span>
+                <span class="pill ${deltaPill}">${Number.isFinite(delta)?(delta>0?"+":"")+delta+" pts":"Not recorded"}</span>
               </td>
               <td style="text-align:center">
                 <span class="pill ${badgePill}">${p.statusBadge}</span>
@@ -33247,6 +33274,8 @@ label {
       const rows = (roster.dressingSchedule || []).filter(s => dates.includes(s.date));
       return [...regular, ...rows.map(s => ({id:'dress:'+s.id, name:'Deity Dressing', time:'', date:s.date}))];
     }
+    function hasAllottedSeva(slot){const name=String(slot?.devotees||'').trim();return !!name&&!['unassigned','-','—'].includes(name.toLowerCase())&&slot.status!=='not-scheduled';}
+    function allottedDailyServices(roster,dates){return datedRosterServices(roster,dates).filter(s=>!isDatedExtra(s.id)||dates.some(date=>hasAllottedSeva(getDailyExtraSlot(roster,date,s.id))));}
     function getDailyExtraSlot(roster, date, id) {
       if (roster === APP.cleaningRoster && BaceCleaningRoster.sundayById.has(id)) {
         return BaceCleaningRoster.dailySlot(roster, date, id, iso(TODAY));
@@ -34934,38 +34963,58 @@ label {
       ctx.drawImage(img,sx,sy,sw,sh,cx-w/2,cy-h/2,w,h);
     }
 
-    function drawUnifiedPosterHeader(ctx, x, y, w, h, title, subtitle) {
-      const grad = ctx.createLinearGradient(x, y, x + w, y + h);
-      grad.addColorStop(0, '#21163F');
-      grad.addColorStop(1, '#45218B');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#E8C34A';
-      ctx.fillRect(x, y + h - 4, w, 4);
+    // Remove decorative emoji from Canvas labels; do not strip letters from names.
+    function cleanPosterText(value){
+      return String(value??'').replace(/[\u{1f000}-\u{1faff}\u2600-\u27bf\ufe0f\u200d]/gu,'');
+    }
+    function useSafePosterText(ctx){
+      const fill=ctx.fillText.bind(ctx),measure=ctx.measureText.bind(ctx);
+      const convert=value=>cleanPosterText(String(value).replaceAll(String.fromCodePoint(9989),' Done').replaceAll(String.fromCodePoint(10060),' Missed'));
+      ctx.fillText=(s,...args)=>fill(convert(s).trim(),...args);
+      ctx.measureText=s=>measure(convert(s));
+      return ctx;
+    }
 
-      const cy = y + h / 2;
-      const logoPadX = Math.max(58, Math.min(86, h * 0.68));
-      if (window._baceLogoImg && window._baceLogoImg.width) {
-        const box = h * 0.86;
-        const sc = Math.min(box / window._baceLogoImg.width, box / window._baceLogoImg.height);
-        const dw = window._baceLogoImg.width * sc, dh = window._baceLogoImg.height * sc;
-        ctx.drawImage(window._baceLogoImg, x + logoPadX - dw / 2, cy - dh / 2, dw, dh);
+    function drawUnifiedPosterHeader(ctx,x,y,w,h,title,subtitle) {
+      ctx.save();
+      const grad=ctx.createLinearGradient(x,y,x+w,y+h);
+      grad.addColorStop(0,'#281A49');grad.addColorStop(1,'#4D3786');
+      drawCanvasRoundRect(ctx,x,y,w,h,Math.min(14,h*.15),grad,null,0);
+      const box=Math.min(h*.83,w*.17), cy=y+(h-3)/2, margin=Math.max(8,h*.12);
+      const lx=x+margin+box/2,rx=x+w-margin-box/2;
+      drawCanvasRoundRect(ctx,lx-box/2,cy-box/2,box,box,box*.16,'#332454','#786493',.7);
+      drawCanvasRoundRect(ctx,rx-box/2,cy-box/2,box,box,box*.16,'#fffaf0',null,0);
+      const left=window._baceLogoImg,right=window._bacePrabhupadaImg;
+      if(left?.width){const z=Math.min(box*.93/left.width,box*.93/left.height);ctx.drawImage(left,lx-left.width*z/2,cy-left.height*z/2,left.width*z,left.height*z);}
+      if(right?.width)drawPosterPrabhupada(ctx,right,rx,cy,box*.93,box*.93);
+      const max=Math.max(80,w-2*(margin+box+9));
+      function lineFit(text,size,weight){
+        let lines=[];
+        for(;size>=9;size--){
+          ctx.font=weight+' '+size+'px Manrope, sans-serif';
+          lines=[];let line='';
+          for(const word of String(text||'').split(/\s+/).filter(Boolean)){
+            const next=line?line+' '+word:word;
+            if(line&&ctx.measureText(next).width>max){lines.push(line);line=word;}else line=next;
+          }
+          if(line)lines.push(line);
+          if(lines.length<=2&&lines.every(l=>ctx.measureText(l).width<=max))break;
+        }
+        return {lines:lines.length>2?[String(text)]:lines,size:Math.max(size,9),font:ctx.font};
       }
-      if (window._bacePrabhupadaImg && window._bacePrabhupadaImg.width) {
-        drawPosterPrabhupada(ctx,window._bacePrabhupadaImg,x+w-logoPadX,cy-2,Math.min(h*1.18,logoPadX*1.8),h*.87);
+      const a=lineFit(title||'ISKCON BACE - JIA SARAI',Math.floor(Math.min(30,h*.25)),800);
+      const b=lineFit(subtitle,Math.floor(Math.min(20,h*.20)),700);
+      const al=a.size*1.17,bl=b.size*1.2, gap=b.lines.length?3:0;
+      let yy=cy-(a.lines.length*al+ b.lines.length*bl+gap)/2;
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      for(const [item,l,c] of [[a,al,'#fff'],[b,bl,'#f1cd75']]){
+        ctx.font=item.font;ctx.fillStyle=c;
+        for(const line of item.lines){ctx.fillText(line,x+w/2,yy+l/2,max);yy+=l;}
+        if(item===a)yy+=gap;
       }
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 ${Math.round(Math.min(30, h * 0.24))}px Manrope, sans-serif`;
-      ctx.fillText(title || 'ISKCON BACE — JIA SARAI', x + w / 2, cy - (subtitle ? h * 0.13 : 0), Math.max(1,w-2*(logoPadX+h/2+12)));
-      if (subtitle) {
-        ctx.fillStyle = '#E8C34A';
-        ctx.font = `700 ${Math.round(Math.min(18, h * 0.145))}px Manrope, sans-serif`;
-        ctx.fillText(subtitle, x + w / 2, cy + h * 0.17, Math.max(1,w-2*(logoPadX+h/2+12)));
-      }
-      ctx.textAlign = 'left';
+      ctx.fillStyle='#f1cd75';ctx.fillRect(x+8,y+h-3,w-16,2);
+      ctx.restore();
+      ctx.textAlign='left';ctx.textBaseline='middle';
     }
 
     function wrapCanvasLines(ctx, text, maxWidth, maxLines = 2) {
@@ -34999,7 +35048,7 @@ label {
       const deptIcon = isDeity ? '🛕' : '🧹';
       const todayStr = iso(TODAY);
       const tomorrowStr = iso(dayOff(1));
-      const services = datedRosterServices(roster, [todayStr, tomorrowStr]);
+      const services = allottedDailyServices(roster, [todayStr, tomorrowStr]);
 
       // ── Modern High-DPI Dimensions (Light Mode, Mobile-Readable, Symmetrical) ──
       const pad = 20;
@@ -35022,7 +35071,7 @@ label {
       canvas.width = totalW * scale;
       canvas.height = totalH * scale;
 
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
       ctx.scale(scale, scale);
 
       // 1. Canvas Outer Backdrop (Clean Light Mode)
@@ -35195,7 +35244,7 @@ label {
           nameColor = '#78350F';
         }
 
-        drawCanvasRoundRect(ctx, tPillX, tPillY, tPillW, tPillH, 10, pillBg, pillBorder, 1.3);
+        if(!isDatedExtra(s.id)||hasAllottedSeva(todaySlot)) drawCanvasRoundRect(ctx, tPillX, tPillY, tPillW, tPillH, 10, pillBg, pillBorder, 1.3);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -35224,7 +35273,9 @@ label {
           }
         };
 
-        if (todaySlot.status === 'not-scheduled') {
+        if (isDatedExtra(s.id)&&!hasAllottedSeva(todaySlot)) {
+          // This special duty is only assigned on the other day.
+        } else if (todaySlot.status === 'not-scheduled') {
           drawPillWrapped('Not scheduled', tPillX, tPillY, tPillW, tPillH, 19);
         } else if (isDatedExtra(s.id)) {
           drawPillWrapped((hasDev ? tDevs : 'Unassigned') + ' · ' + (isDone ? 'Done' : isMissed ? 'Missed' : 'Pending'), tPillX, tPillY, tPillW, tPillH, 18);
@@ -35276,14 +35327,16 @@ label {
 
         const tmBg = tmHasDev ? '#FFFBEB' : '#F8FAFC';
         const tmBorder = tmHasDev ? '#FCD34D' : '#E2E8F0';
-        drawCanvasRoundRect(ctx, tmPillX, tmPillY, tmPillW, tmPillH, 10, tmBg, tmBorder, 1.3);
+        if(!isDatedExtra(s.id)||hasAllottedSeva(tomorrowSlot)) drawCanvasRoundRect(ctx, tmPillX, tmPillY, tmPillW, tmPillH, 10, tmBg, tmBorder, 1.3);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = 'bold 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.fillStyle = tmHasDev ? '#1E293B' : '#64748B';
 
-        if (tmDevs.includes('&')) {
+        if (isDatedExtra(s.id)&&!hasAllottedSeva(tomorrowSlot)) {
+          // No card for an unassigned special duty.
+        } else if (tmDevs.includes('&')) {
           const parts = tmDevs.split('&');
           ctx.font = 'bold 20px "Inter", sans-serif';
           ctx.fillText(parts[0].trim() + ' &', tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) - 14, tmPillW - 18);
@@ -35344,7 +35397,7 @@ label {
 
       // Measure dynamic row heights so multi-line devotee lists never overflow
       const mCanvas = document.createElement('canvas');
-      const mCtx = mCanvas.getContext('2d');
+      const mCtx = useSafePosterText(mCanvas.getContext('2d'));
       const fitCellLayout = (c, rawText, maxW) => {
         const txt = String(rawText || '').trim();
         if (!txt || txt === '—' || txt === 'Unassigned') return { lines: ['—'], sz: 21 };
@@ -35402,7 +35455,7 @@ label {
       canvas.width = totalW * scale;
       canvas.height = totalH * scale;
 
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
       ctx.scale(scale, scale);
 
       // Outer Backdrop (Clean Light Mode)
@@ -35687,7 +35740,7 @@ label {
 
       // Build WhatsApp report text
       let msg = `*Hare Krishna! 🙏*\n*ISKCON Jia Sarai — ${deptTitle} Services*\n📅 Date: ${fmtD(iso(TODAY))}\n\n*TODAY'S SERVICES REPORT:*\n`;
-      datedRosterServices(roster, [iso(TODAY)]).forEach(s => {
+      allottedDailyServices(roster, [iso(TODAY)]).forEach(s => {
         const sl = getRosterSlot(roster, iso(TODAY), s.id);
         const st = sl.status === 'done' ? '✅' : (sl.status === 'missed' ? '❌' : '⏳');
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
@@ -35698,7 +35751,7 @@ label {
         }
       });
       msg += `\n*TOMORROW'S SERVICES SCHEDULE:*\n`;
-      datedRosterServices(roster, [iso(dayOff(1))]).forEach(s => {
+      allottedDailyServices(roster, [iso(dayOff(1))]).forEach(s => {
         const sl = getRosterSlot(roster, iso(dayOff(1)), s.id);
         const isSub = isDeity && (s.isSub || s.id === 'd4' || s.id === 'd5');
         if (isSub) {
@@ -36036,7 +36089,6 @@ label {
     </div>
   </div>
 
-${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=repDays.flatMap(date=>datedRosterServices(roster,[date]).filter(s=>isDatedExtra(s.id)).map(s=>({date,s,slot:getRosterSlot(roster,date,s.id)}))); return rows.length ? `<div class="section-title">Scheduled Special Services</div><div class="table-box"><table><thead><tr><th>Date</th><th>Service</th><th>Devotees</th><th>Status</th></tr></thead><tbody>${rows.map(({date,s,slot})=>`<tr><td>${fmtD(date)}</td><td>${esc(s.name)}</td><td>${esc(slot.devotees||'Unassigned')}</td><td>${slot.status==='done'?'Done':slot.status==='missed'?'Missed':'Pending'}</td></tr>`).join('')}</tbody></table></div>` : '';})()}
   <div class="section-title">📋 Individual Devotee Seva Register (${stats.length} Devotees)</div>
   <div class="table-box">
     <table>
@@ -36044,8 +36096,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         <tr>
           <th style="width:5%;text-align:center">#</th>
           <th style="width:35%">Devotee Name</th>
-          <th style="width:12%;text-align:center">Services Taken</th>
-          <th style="width:12%;text-align:center">Completed</th>
+          <th style="width:12%;text-align:center">Assigned</th>
+          <th style="width:12%;text-align:center">Done</th>
           <th style="width:10%;text-align:center">Missed</th>
           <th style="width:11%;text-align:center">Substitutions</th>
           <th style="width:15%;text-align:center">Reliability</th>
@@ -36069,7 +36121,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             <td style="text-align:center;font-weight:600;color:#64748b">${i + 1}</td>
             <td><b>${esc(d.name)}</b></td>
             <td style="text-align:center;font-weight:600">${d.assigned}</td>
-            <td style="text-align:center;font-weight:700;color:#15803d">${d.completed}</td>
+            <td style="text-align:center;font-weight:700;color:#15803d">${Math.max(0,d.completed-d.substitutions)}</td>
             <td style="text-align:center;color:${d.missed > 0 ? '#dc2626' : '#94a3b8'};font-weight:${d.missed > 0 ? '700' : 'normal'}">${d.missed}</td>
             <td style="text-align:center">${d.substitutions > 0 ? d.substitutions : '—'}</td>
             <td style="text-align:center">${statusBadge}</td>
@@ -36079,6 +36131,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     </table>
   </div>
 
+  <p>Recorded Deity Dressing and Sunday toilet cleaning are included in the totals. Reliability = (own duties done + duties covered) / (assigned duties + duties covered).</p>
   ${getStandardReportHTMLFooter('Official Temple Seva Record · ISKCON BACE Jia Sarai')}
 `;
 
@@ -36872,7 +36925,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       canvas.width = totalW * scale;
       canvas.height = totalH * scale;
 
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
       ctx.scale(scale, scale);
 
       function rr(x, y, w, h, r) {
@@ -37073,7 +37126,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     function generateDeptReportCanvas(deptKey, reportPeriod = 'weekly') {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
-      const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
       const deptTitle = isDeity ? 'Deity' : 'Cleaning';
       const rawServices = (roster && roster.services) || [];
@@ -37124,7 +37176,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       canvas.width = totalW * scale;
       canvas.height = totalH * scale;
 
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
       ctx.scale(scale, scale);
 
       function rr(x, y, w, h, r) {
@@ -37188,70 +37240,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         ctx.fillText(k.foot, kx + 16, curY + 82);
       });
 
-      // 3. Full-Width Card: Service Completion Reliability
-      curY += kpiH + 16;
-      rr(pad, curY, contentW, svcCardH, 14);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
-      ctx.strokeStyle = '#E2E8F0';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = 'bold 18px "Inter", -apple-system, sans-serif';
-      ctx.fillStyle = '#0F172A';
-      ctx.fillText('📊 Service Completion Reliability', pad + 20, curY + 28);
-
-      ctx.textAlign = 'right';
-      ctx.font = '600 13.5px "Inter", -apple-system, sans-serif';
-      ctx.fillStyle = '#64748B';
-      ctx.fillText(reportPeriod === 'weekly' ? 'Last 7 Days' : 'Last 30 Days', pad + contentW - 20, curY + 28);
-
-      ctx.beginPath();
-      ctx.moveTo(pad + 20, curY + 52);
-      ctx.lineTo(pad + contentW - 20, curY + 52);
-      ctx.strokeStyle = '#F1F5F9';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-
-      let rowY = curY + 64;
-      serviceStats.forEach((s) => {
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.font = 'bold 15.5px "Inter", -apple-system, sans-serif';
-        ctx.fillStyle = '#1E293B';
-        ctx.fillText(s.name, pad + 20, rowY);
-
-        ctx.textAlign = 'right';
-        ctx.font = '600 14px "Inter", -apple-system, sans-serif';
-        ctx.fillStyle = '#64748B';
-        const numText = s.completed + '/' + s.assigned + ' done  ';
-        ctx.fillText(numText, pad + contentW - 20 - 48, rowY);
-
-        ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
-        ctx.fillStyle = s.assigned === 0 ? '#94A3B8' : (s.pct >= 90 ? '#16A34A' : '#EA580C');
-        ctx.fillText(s.pct + '%', pad + contentW - 20, rowY);
-
-        const barY = rowY + 23;
-        const barW = contentW - 40;
-        const barH = 10;
-        rr(pad + 20, barY, barW, barH, 5);
-        ctx.fillStyle = '#F1F5F9';
-        ctx.fill();
-
-        const fillW = s.pct > 0 ? Math.max(6, Math.round((s.pct / 100) * barW)) : 0;
-        if (fillW > 0) {
-          rr(pad + 20, barY, fillW, barH, 5);
-          ctx.fillStyle = s.pct >= 90 ? '#16A34A' : '#EA580C';
-          ctx.fill();
-        }
-
-        rowY += svcRowH;
-      });
-
       // 4. Full-Width Card: Top Dedicated Seva Devotees
-      curY += svcCardH + 16;
+      curY += kpiH + 16;
       rr(pad, curY, contentW, devCardH, 14);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
@@ -37277,7 +37267,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      rowY = curY + 64;
+      let rowY = curY + 64;
       topDevotees.forEach((d, rank) => {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
@@ -37331,8 +37321,70 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         rowY += devRowH;
       });
 
+      // 3. Full-Width Card: Service Completion Reliability
+      curY += devCardH + 16;
+      rr(pad, curY, contentW, svcCardH, 14);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 18px "Inter", -apple-system, sans-serif';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText('📊 Service Completion Reliability', pad + 20, curY + 28);
+
+      ctx.textAlign = 'right';
+      ctx.font = '600 13.5px "Inter", -apple-system, sans-serif';
+      ctx.fillStyle = '#64748B';
+      ctx.fillText(reportPeriod === 'weekly' ? 'Last 7 Days' : 'Last 30 Days', pad + contentW - 20, curY + 28);
+
+      ctx.beginPath();
+      ctx.moveTo(pad + 20, curY + 52);
+      ctx.lineTo(pad + contentW - 20, curY + 52);
+      ctx.strokeStyle = '#F1F5F9';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      rowY = curY + 64;
+      serviceStats.forEach((s) => {
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = 'bold 15.5px "Inter", -apple-system, sans-serif';
+        ctx.fillStyle = '#1E293B';
+        ctx.fillText(s.name, pad + 20, rowY);
+
+        ctx.textAlign = 'right';
+        ctx.font = '600 14px "Inter", -apple-system, sans-serif';
+        ctx.fillStyle = '#64748B';
+        const numText = s.completed + '/' + s.assigned + ' done  ';
+        ctx.fillText(numText, pad + contentW - 20 - 48, rowY);
+
+        ctx.font = 'bold 15px "Inter", -apple-system, sans-serif';
+        ctx.fillStyle = s.assigned === 0 ? '#94A3B8' : (s.pct >= 90 ? '#16A34A' : '#EA580C');
+        ctx.fillText(s.pct + '%', pad + contentW - 20, rowY);
+
+        const barY = rowY + 23;
+        const barW = contentW - 40;
+        const barH = 10;
+        rr(pad + 20, barY, barW, barH, 5);
+        ctx.fillStyle = '#F1F5F9';
+        ctx.fill();
+
+        const fillW = s.pct > 0 ? Math.max(6, Math.round((s.pct / 100) * barW)) : 0;
+        if (fillW > 0) {
+          rr(pad + 20, barY, fillW, barH, 5);
+          ctx.fillStyle = s.pct >= 90 ? '#16A34A' : '#EA580C';
+          ctx.fill();
+        }
+
+        rowY += svcRowH;
+      });
+
       // 5. Footer Watermark
-      const footY = curY + devCardH + 22;
+      const footY = curY + svcCardH + 22;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '600 13.5px "Inter", -apple-system, sans-serif';
@@ -37630,7 +37682,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       // Compute metrics for KPIs & charts (exclude Mangal/Narasimha singing sub-items)
       const services = roster.services;
-      const currentDailyServices = datedRosterServices(roster, [todayStr, tomorrowStr]);
+      const currentDailyServices = allottedDailyServices(roster, [todayStr, tomorrowStr]);
       const scoredServices = datedRosterServices(roster,[todayStr]).filter(s => !isDeitySingingService(deptKey,s));
       const tomorrowServices = datedRosterServices(roster,[tomorrowStr]).filter(s => !isDeitySingingService(deptKey,s));
       let doneCount = 0, missedCount = 0, pendingCount = 0;
@@ -37764,24 +37816,24 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
                 <!-- Today's Report Column -->
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center;background:rgba(245,168,105,0.04)">
-                  <div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Click or hold to edit devotee"` : ''}>
+                  ${extra&&!hasAllottedSeva(tSlot)?'':`<div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}${canEdit ? ';cursor:pointer' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                       ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
                     ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
                       ${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}
                     </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:2px 7px;font-size:11px">${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}</span>`)}
-                  </div>
+                  </div>`}
                 </td>
 
                 <!-- Tomorrow's Chart Column -->
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center">
-                  <div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
+                  ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:600;font-size:13px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'}">
                       ${esc(tmSlot.devotees || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
                     ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
-                  </div>
+                  </div>`}
                 </td>
               </tr>`;
       }).join('')}
@@ -37813,7 +37865,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
               <!-- Today Slot -->
-              <div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
+              ${extra&&!hasAllottedSeva(tSlot)?'':`<div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--saffron);text-transform:uppercase;letter-spacing:0.3px">Today</span>
                   ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
@@ -37823,10 +37875,10 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
                 <div style="font-weight:700;font-size:12px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today" title="Tap or hold to edit devotee"` : ''}>
                   ${esc(tSlot.devotees || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                 </div>
-              </div>
+              </div>`}
 
               <!-- Tomorrow Slot -->
-              <div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Tap or hold to edit devotee"` : ''}>
+              ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Tap or hold to edit devotee"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:0.3px">Tomorrow</span>
                   ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
@@ -37834,7 +37886,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
                 <div style="font-weight:600;font-size:12px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere">
                   ${esc(tmSlot.devotees || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                 </div>
-              </div>
+              </div>`}
             </div>
           </div>`;
       }).join('')}
@@ -37851,7 +37903,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const extraActions = (s, sl) => isDatedExtra(s.id) && canEdit && sdDate <= todayStr ? `<span style="display:inline-flex;gap:5px"><button type="button" class="btn sm" aria-label="Mark ${esc(s.name)} done" data-act="mark-dated-seva" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${esc(s.id)}" data-status="done"${sl.status==='done'?' aria-pressed="true"':''}>Done</button><button type="button" class="btn sm" aria-label="Mark ${esc(s.name)} missed" data-act="mark-dated-seva" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${esc(s.id)}" data-status="missed"${sl.status==='missed'?' aria-pressed="true"':''}>Missed</button></span>` : '';
           const activeFilter = (APP.singleDayFilter && APP.singleDayFilter[deptKey]) || 'all';
           const activeSort = (APP.singleDaySort && APP.singleDaySort[deptKey]) || 'time-asc';
-          const sdSlots = datedRosterServices(roster, [sdDate]).map(s => ({
+          const sdSlots = allottedDailyServices(roster, [sdDate]).map(s => ({
             s,
             sl: getRosterSlot(roster, sdDate, s.id)
           }));
@@ -38487,221 +38539,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       rows.forEach(r => tbody.appendChild(r));
     };
 
-    function exportThreeDepartmentsMatrixPDF(period = 'weekly') {
-      if(!canCommunityReport())return;
-      initDepartmentRosters();
-      const data = getAshramThreeDepartmentsSummary(period);
-      const list = data.summaryList;
-      const kpis = data.stats;
-      const periodTitle = period === 'weekly' ? 'Weekly View (Last 7 Days)' : 'Monthly View (Last 30 Days)';
-      const days = Array.from({ length: 7 }, (_, i) => dayOff(-6 + i));
-
-      const printDoc = `${getStandardReportHTMLHeader({
-        isLandscape: true,
-        pageTitle: `3-Department_Seva_Summary_Matrix_${period}_${iso(TODAY)}`,
-        previewTitle: `3-Department Seva Summary Matrix PDF Preview`,
-        kicker: 'ISKCON BACE, JIA SARAI',
-        reportTitle: `🏛️ 3-Department Seva Summary Matrix`,
-        durationLabel: 'Duration',
-        durationStr: `${fmtExactDate(days[0])} — ${fmtExactDate(days[6])}`,
-        badges: [
-          { text: periodTitle, class: 'level-badge' },
-          { text: '● Ashram Community Matrix', class: 'active-badge' }
-        ],
-        metaItems: [
-          { label: 'MATRIX SCOPE', val: 'Morning + Deity + Cleaning' },
-          { label: 'DEVOTEES EVALUATED', val: `${list.length} Devotees` },
-          { label: 'AVG MORNING SADHANA', val: `${kpis.avgMorning}% Attendance` },
-          { label: 'DEITY SEVA HEALTH', val: `${kpis.avgDeity}% (${kpis.totalDeityDone}/${kpis.totalDeityAssigned})` },
-          { label: 'CLEANING HEALTH', val: `${kpis.avgCleaning}% (${kpis.totalCleanDone}/${kpis.totalCleanAssigned})` }
-        ],
-        extraStyles: `
-      .bar-wrap { width: 90px; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; display: inline-block; margin-right: 8px; vertical-align: middle; }
-      .bar-fill { height: 100%; border-radius: 3px; }
-      .b-green { background: #dcfce7; color: #15803d; }
-      .b-blue { background: #dbeafe; color: #1d4ed8; }
-      .b-indigo { background: #e0e7ff; color: #4338ca; }
-      .b-teal { background: #ccfbf1; color: #0f766e; }
-      .b-amber { background: #fef3c7; color: #b45309; }
-      .b-gray { background: #f1f5f9; color: #475569; }
-    `
-      })}
-
-  <div class="section-title">📊 Executive Key Metrics</div>
-  <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
-    <div class="stat-card">
-      <div class="lbl">🌅 Morning Sadhana</div>
-      <div class="val" style="color:#ea580c">${kpis.avgMorning}%</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">🛕 Deity Seva Health</div>
-      <div class="val" style="color:#f59e0b">${kpis.avgDeity}%</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">🧹 Cleaning Seva Health</div>
-      <div class="val" style="color:#0d9488">${kpis.avgCleaning}%</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">✨ All-Rounder Servants</div>
-      <div class="val" style="color:#10b981">${kpis.allRounders}</div>
-    </div>
-  </div>
-
-  <div class="section-title">📊 Devotee Regularity Matrix (${list.length} Devotees Engaged)</div>
-  <div class="table-box">
-    <table>
-      <thead>
-        <tr>
-          <th style="width:24%">Devotee Name</th>
-          <th style="width:16%;text-align:center">🌅 Morning Program</th>
-          <th style="width:17%;text-align:center">🛕 Deity Department</th>
-          <th style="width:17%;text-align:center">🧹 Cleaning Department</th>
-          <th style="width:14%">✨ Combined Seva Score</th>
-          <th style="width:12%;text-align:center">BACE Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${list.map((d, i) => `
-          <tr>
-            <td>
-              <b>${esc(d.name)}</b>
-              <div style="font-size:9.5px;color:#64748b">${esc(d.phone || d.bace)}</div>
-            </td>
-            <td style="text-align:center">
-              ${d.morning && d.morning.present > 0 ? `
-                <div style="font-weight:700;color:#0f172a">${d.morning.pct || 0}%</div>
-                <div style="font-size:9.5px;color:#64748b">${d.morning.present}/${d.morning.total} days</div>
-              ` : `
-                <div style="font-weight:600;color:#94a3b8">0%</div>
-                <div style="font-size:9.5px;color:#94a3b8;font-style:italic">0/${d.morning ? d.morning.total : 0} days</div>
-              `}
-            </td>
-            <td style="text-align:center">
-              ${d.deity && d.deity.isAssigned ? `
-                <div style="font-weight:700;color:${d.deity.completed > 0 ? '#15803d' : '#0f172a'}">${d.deity.completed}/${d.deity.assigned} sevas</div>
-                <div style="font-size:9.5px;color:#64748b">${d.deity.rate}% reliability${d.deity.missed > 0 ? ` · <span style="color:#b91c1c">${d.deity.missed} missed</span>` : ''}</div>
-              ` : `
-                <div style="font-weight:600;color:#94a3b8">0/0 sevas</div>
-                <div style="font-size:9.5px;color:#94a3b8;font-style:italic">Not assigned</div>
-              `}
-            </td>
-            <td style="text-align:center">
-              ${d.cleaning && d.cleaning.isAssigned ? `
-                <div style="font-weight:700;color:${d.cleaning.completed > 0 ? '#0f766e' : '#0f172a'}">${d.cleaning.completed}/${d.cleaning.assigned} sevas</div>
-                <div style="font-size:9.5px;color:#64748b">${d.cleaning.rate}% reliability${d.cleaning.missed > 0 ? ` · <span style="color:#b91c1c">${d.cleaning.missed} missed</span>` : ''}</div>
-              ` : `
-                <div style="font-weight:600;color:#94a3b8">0/0 sevas</div>
-                <div style="font-size:9.5px;color:#94a3b8;font-style:italic">Not assigned</div>
-              `}
-            </td>
-            <td>
-              <div style="display:flex;align-items:center">
-                <div class="bar-wrap">
-                  <div class="bar-fill" style="width:${d.overallScore}%;background:${d.overallScore >= 90 ? '#10b981' : d.overallScore >= 75 ? '#3b82f6' : d.overallScore >= 50 ? '#f59e0b' : '#ef4444'}"></div>
-                </div>
-                <b style="font-size:11px">${d.overallScore}%</b>
-              </div>
-            </td>
-            <td style="text-align:center">
-              <span class="badge ${d.statusClass}">${d.statusText}</span>
-            </td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  </div>
-
-  ${period === 'weekly' ? `
-  <div class="section-title">📅 7-Day Cross-Department Operational Timeline</div>
-  <div class="table-box">
-    <table style="font-size:10px">
-      <thead>
-        <tr>
-          <th style="width:20%">Department</th>
-          ${days.map(d => `<th style="text-align:center">${fmtD(d)}</th>`).join('')}
-          <th style="text-align:center">Weekly Average</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${(() => {
-            let mTotPres = 0, mTotSlots = 0;
-            const mCells = days.map(d => {
-              const dStr = iso(d);
-              const dRows = (APP.morningData && APP.morningData.byDateRows && APP.morningData.byDateRows[dStr]) ? APP.morningData.byDateRows[dStr] : [];
-              const pres = dRows.filter(r => r.status !== 'Absent').length;
-              const tot = dRows.length;
-              const p = tot > 0 ? Math.round((pres / tot) * 100) : 0;
-              mTotPres += pres;
-              mTotSlots += tot;
-              return `<td style="text-align:center;font-weight:700;color:#15803d">${p}%</td>`;
-            }).join('');
-            const mAvg = mTotSlots > 0 ? Math.round((mTotPres / mTotSlots) * 100) : 0;
-
-            let dTotComp = 0, dTotSlots = 0;
-            const dCells = days.map(d => {
-              const dStr = iso(d);
-              const deityTracked = APP.deityRoster.services.filter(s => !isDeitySingingService('deity', s));
-              let comp = 0, tot = 0;
-              deityTracked.forEach(s => {
-                const sl = getRosterSlot(APP.deityRoster, dStr, s.id);
-                const hasCross = sl.devotees && sl.devotees.includes('❌');
-                if (sl.status === 'done' || sl.status === 'missed' || hasCross) {
-                  tot++;
-                  if (sl.status === 'done' || hasCross) comp++;
-                }
-              });
-              const p = tot > 0 ? Math.round((comp / tot) * 100) : 0;
-              dTotComp += comp;
-              dTotSlots += tot;
-              return `<td style="text-align:center;font-weight:700;color:#ea580c">${p}%</td>`;
-            }).join('');
-            const dAvg = dTotSlots > 0 ? Math.round((dTotComp / dTotSlots) * 100) : 0;
-
-            let cTotComp = 0, cTotSlots = 0;
-            const cCells = days.map(d => {
-              const dStr = iso(d);
-              let comp = 0, tot = 0;
-              datedRosterServices(APP.cleaningRoster,[dStr]).forEach(s => {
-                const sl = getRosterSlot(APP.cleaningRoster, dStr, s.id);
-                const hasCross = sl.devotees && sl.devotees.includes('❌');
-                if (sl.status === 'done' || sl.status === 'missed' || hasCross) {
-                  tot++;
-                  if (sl.status === 'done' || hasCross) comp++;
-                }
-              });
-              const p = tot > 0 ? Math.round((comp / tot) * 100) : 0;
-              cTotComp += comp;
-              cTotSlots += tot;
-              return `<td style="text-align:center;font-weight:700;color:#0d9488">${p}%</td>`;
-            }).join('');
-            const cAvg = cTotSlots > 0 ? Math.round((cTotComp / cTotSlots) * 100) : 0;
-
-            return `<tr>
-            <td><b>🌅 Morning Program</b></td>
-            ${mCells}
-            <td style="text-align:center;font-weight:700;color:#15803d">${mAvg}%</td>
-          </tr>
-          <tr>
-            <td><b>🛕 Deity Department</b></td>
-            ${dCells}
-            <td style="text-align:center;font-weight:700;color:#ea580c">${dAvg}%</td>
-          </tr>
-          <tr>
-            <td><b>🧹 Cleaning Department</b></td>
-            ${cCells}
-            <td style="text-align:center;font-weight:700;color:#0d9488">${cAvg}%</td>
-          </tr>`;
-          })()}
-      </tbody>
-    </table>
-  </div>
-  ` : ''}
-
-  ${getStandardReportHTMLFooter('Official 3-Department Seva Summary Matrix Documentation · Verified by BACE Preaching Ministry')}
-`;
-
-      openReportPreview(printDoc);
-    }
 
 
     function getAshramThreeDepartmentsSummary(period = 'weekly') {
@@ -39054,7 +38891,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         <div class="summary-matrix-top-actions" style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm ${period === 'weekly' ? 'pri' : ''}" data-act="summary-matrix-period" data-period="weekly">📅 Weekly View</button>
           <button class="btn sm ${period === 'monthly' ? 'pri' : ''}" data-act="summary-matrix-period" data-period="monthly">🗓️ Monthly View</button>
-          <button class="btn sm pri" data-act="export-summary-matrix-pdf" style="background:#ea580c;color:white">📄 Export Matrix PDF</button>
+          <button class="btn sm pri" hidden aria-hidden="true" data-act="export-summary-matrix-pdf" style="background:#ea580c;color:white">📄 Export Matrix PDF</button>
           <button class="btn sm" data-act="export-summary-matrix-csv" title="Export as CSV spreadsheet">${ic('download')} CSV</button>
         </div>
       </div>
@@ -41565,7 +41402,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const id=a.schedule?.group || a.id, bid=batch(a.batch)?.id || a.batch;
           if(!groups.has(id))groups.set(id,{id,batchIds:[],saved:true,noClass:!!a.schedule?.noClass,
             reason:a.schedule?.reason || 'Festival',date:a.date,time:a.start || '',
-            topic:a.schedule?.topic ?? ((a.name || '').endsWith(' Class')?'':(a.name || '')),speaker:a.responsible || ''});
+            topic:a.schedule?.topic ?? ((a.name || '').endsWith(' Class')?'':(a.name || '')),speaker:a.responsible || '',venue:a.location||'',announcements:a.schedule?.announcements||''});
           if(!groups.get(id).batchIds.includes(bid))groups.get(id).batchIds.push(bid);
         }
         out[w.idx]=[...groups.values()];
@@ -41591,7 +41428,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         for(const s of Array.isArray(local?.[w.idx])?local[w.idx]:[]){
           if(s?.saved!==true || !s.date || s.date<w.start || s.date>w.end || !Array.isArray(s.batchIds) || !s.batchIds.length ||
             s.batchIds.some(b=>!batch(b)||covered.has(scheduleSlot(w.idx,b))))continue;
-          const localRecoveryKey=JSON.stringify([w.idx,s.id,s.date,s.batchIds,s.topic,s.speaker,s.time,s.noClass,s.reason]);
+          const localRecoveryKey=JSON.stringify([w.idx,s.id,s.date,s.batchIds,s.topic,s.speaker,s.time,s.noClass,s.reason,s.venue,s.announcements]);
           if(recovered.includes(localRecoveryKey))continue;
           s.batchIds.forEach(b=>covered.add(scheduleSlot(w.idx,b)));
           result.push([w.idx,{...structuredClone(s),localRecoveryKey,id:'draft_'+crypto.randomUUID(),batchIds:s.batchIds.map(b=>batch(b).id)}]);
@@ -41614,11 +41451,12 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             scheduleSlot(w.idx,x.record.batch)===scheduleSlot(w.idx,bid));
           if(!b)throw Error('A selected batch is no longer available.');
           const a=old?.record, topic=(s.topic||'').trim(), speaker=(s.speaker||'').trim();
+          const venue=String(s.venue??a?.location??'').trim(), announcements=String(s.announcements??a?.schedule?.announcements??'').trim();
           if(a){
             remaining.delete(a.id);
             if(a.date===s.date && (a.start||'')===(s.time||'') &&
               (a.schedule?.topic??((a.name||'').endsWith(' Class')?'':(a.name||'')))===topic &&
-              (a.responsible||'')===speaker && !!a.schedule?.noClass===!!s.noClass &&
+              (a.responsible||'')===speaker && (a.location||'')===venue && (a.schedule?.announcements||'')===announcements && !!a.schedule?.noClass===!!s.noClass &&
               (!s.noClass||(a.schedule?.reason||'Festival')===(s.reason||'Festival')) &&
               (!a.schedule||a.schedule.group===s.id))continue;
             if(!old.canEdit)throw Error('You cannot edit one of these batches.');
@@ -41626,8 +41464,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const id=a?.id||('ms_'+ym+'_'+w.idx+'_'+crypto.randomUUID());
           changes.push({id,kind:'activity',revision:old?.revision||0,assignments:old?.assignments||[],record:{...a,
             type:'Class',cat:'Classes',batch:b._id||b.customId||b.id,date:s.date,start:s.time||'',name:topic||b.name+' Class',
-            responsible:speaker,location:a?.location||'BACE',status:s.noClass?'Cancelled':s.date<iso(TODAY)?'Completed':'Scheduled',
-            schedule:{group:s.id,noClass:!!s.noClass,reason:s.noClass?(s.reason||'Festival'):'',topic}}});
+            responsible:speaker,location:venue,status:s.noClass?'Cancelled':s.date<iso(TODAY)?'Completed':'Scheduled',
+            schedule:{group:s.id,noClass:!!s.noClass,reason:s.noClass?(s.reason||'Festival'):'',topic,announcements}}});
         }
       }
       for(const {record,revision,canEdit} of remaining.values()){
@@ -41736,15 +41574,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
                   `).join('')}
                 </div>
               ` : `
-                <div style="display:grid;grid-template-columns:minmax(0,1.25fr) 56px minmax(0,0.9fr);gap:6px;align-items:center">
-                  <input type="date" value="${esc(ed.date)}" data-act="ms-ed-input" data-f="date" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 9px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
-                  <div id="ms-ed-day-box" style="text-align:center;padding:8px 4px;border:1.5px solid var(--line);border-radius:9px;font-size:13px;font-weight:800;color:var(--indigo);background:var(--paper-2)">${getDayShortFromIso(ed.date)}</div>
-                  <input type="text" value="${esc(ed.time)}" placeholder="⏰ Time" data-act="ms-ed-input" data-f="time" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 9px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
-                </div>
-                <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px">
-                  <input type="text" value="${esc(ed.topic || '')}" placeholder="📖 Topic" data-act="ms-ed-input" data-f="topic" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
-                  <input type="text" value="${esc(ed.speaker || '')}" placeholder="🎙️ Speaker" data-act="ms-ed-input" data-f="speaker" style="min-width:0;width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
-                </div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,.75fr);gap:7px;align-items:start"><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Batch<span style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface);overflow-wrap:anywhere">${esc(ddBtnLabel)}</span></label><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Date<input type="date" data-act="ms-ed-input" data-f="date" value="${esc(ed.date || '')}" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface)"></label><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Time<input type="text" data-act="ms-ed-input" data-f="time" value="${esc(ed.time || '')}" maxlength="12" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface)"></label></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start"><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Topic<textarea rows="2" maxlength="260" data-act="ms-ed-input" data-f="topic" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface);resize:vertical">${esc(ed.topic || '')}</textarea></label><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Speaker<textarea rows="2" maxlength="260" data-act="ms-ed-input" data-f="speaker" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface);resize:vertical">${esc(ed.speaker || '')}</textarea></label></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:start"><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Announcements<textarea rows="2" maxlength="400" data-act="ms-ed-input" data-f="announcements" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface);resize:vertical">${esc(ed.announcements || '')}</textarea></label><label style="min-width:0;display:grid;gap:4px;font-size:11px;font-weight:700">Venue<textarea rows="2" maxlength="350" data-act="ms-ed-input" data-f="venue" style="min-width:0;width:100%;box-sizing:border-box;padding:6px 5px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--surface);resize:vertical">${esc(ed.venue || '')}</textarea></label></div>
               `}
               <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:2px">
                 ${(ed.id && ed.isCombined) ? `<button type="button" class="btn sm" data-act="ms-ed-delete" title="Delete" style="color:var(--danger);border-color:var(--danger-soft)">🗑️</button>` : ''}
@@ -41892,7 +41722,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       // Measure text wrapping dynamically so every cell expands cleanly
       const mCanvas = document.createElement('canvas');
-      const mCtx = mCanvas.getContext('2d');
+      const mCtx = useSafePosterText(mCanvas.getContext('2d'));
       function wrapLines(ctxRef, text, fontStr, maxW, maxLines) {
         if (!text) return [];
         ctxRef.font = fontStr;
@@ -41925,11 +41755,11 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             return { noClass: true, reasonLines: rLines };
           }
           const isComb = (s.batchIds || []).length > 1;
-          const dateTxt = `${fmtD(s.date).replace(/ \d{4}$/, '')} (${getDayShortFromIso(s.date)})`;
+          const dateTxt = fmtD(s.date).replace(/ \d{4}$/, '');
           const timeTxt = (s.time || '').replace(/\s+/g, '');
           const dtLines = wrapLines(mCtx, `${dateTxt} · ${timeTxt}`, 'bold 13.5px "Inter", sans-serif', cellMaxW, 2);
           const spkTxt = (s.speaker || '').trim();
-          const spkLines = spkTxt ? wrapLines(mCtx, `🎙️ ${spkTxt}`, 'bold 13px "Inter", "Segoe UI Emoji", sans-serif', cellMaxW, 3) : [];
+          const spkLines = spkTxt ? wrapLines(mCtx, spkTxt, 'bold 13px "Inter", "Segoe UI Emoji", sans-serif', cellMaxW, 3) : [];
           const topTxt = (s.topic || '').trim();
           const topLines = topTxt ? wrapLines(mCtx, topTxt, '600 12.5px "Inter", sans-serif', cellMaxW, 3) : [];
           const h = 14 + dtLines.length * 17 + (spkLines.length ? 4 + spkLines.length * 17 : 0) + (topLines.length ? 4 + topLines.length * 16 : 0) + (isComb && !topLines.length ? 18 : 0) + 12;
@@ -41946,7 +41776,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const canvas = document.createElement('canvas');
       canvas.width = totalW * 2;
       canvas.height = totalH * 2;
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
       ctx.scale(2, 2);
 
       function rr(x, y, w, h, r) {
@@ -41986,19 +41816,20 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         ctx.strokeStyle = '#E2E8F0';
         ctx.beginPath(); ctx.moveTo(cx, subY); ctx.lineTo(cx, subY + colHdrH + totalRowsH); ctx.stroke();
         const col = getBatchAccentColor(b);
+        ctx.fillStyle = col+"1a";ctx.fillRect(cx+1,subY,batchColW-2,colHdrH-1);
         ctx.fillStyle = col;
         ctx.fillRect(cx + 1, subY, batchColW - 2, 4);
         ctx.fillStyle = '#0F172A';
         ctx.font = 'bold 15px "Inter", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(b.name.slice(0, 18), cx + batchColW / 2, subY + colHdrH / 2 + 1);
+        ctx.fillText(b.name, cx + batchColW / 2, subY + colHdrH / 2 + 1,batchColW-15);
       });
 
       let curY = subY + colHdrH;
       preparedWeeks.forEach((pw, wi) => {
         const { w, rowH, cells } = pw;
         if (wi % 2 === 1) {
-          ctx.fillStyle = '#FAFBFD';
+          ctx.fillStyle = '#F5F0FA';
           ctx.fillRect(pad + 1, curY, innerW - 2, rowH);
         }
         ctx.strokeStyle = '#E2E8F0';
@@ -42044,19 +41875,20 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           ctx.font = 'bold 13.5px "Inter", sans-serif';
           cell.dtLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 17; });
 
+          if (cell.topLines.length) {
+            yOff += 3;
+            ctx.fillStyle = '#251938';
+            ctx.font = 'bold 13px "Inter", sans-serif';
+            cell.topLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 16; });
+          }
           if (cell.spkLines.length) {
             yOff += 3;
-            ctx.fillStyle = '#0F172A';
-            ctx.font = 'bold 13px "Inter", "Segoe UI Emoji", sans-serif';
+            ctx.fillStyle = '#675b78';
+            ctx.font = '600 12.5px "Inter", "Segoe UI Emoji", sans-serif';
             cell.spkLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 17; });
           }
 
-          if (cell.topLines.length) {
-            yOff += 3;
-            ctx.fillStyle = '#334155';
-            ctx.font = '600 12.5px "Inter", sans-serif';
-            cell.topLines.forEach(ln => { ctx.fillText(ln, cx + 9, yOff); yOff += 16; });
-          } else if (cell.isComb) {
+          if(!cell.topLines.length&&cell.isComb) {
             yOff += 2;
             ctx.fillStyle = '#4F46E5';
             ctx.font = 'bold 11.5px "Inter", sans-serif';
@@ -43438,10 +43270,37 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       });
       return headerHtml + bodyHtml + '</body></html>';
     }
+    function bacePreachClassTable(b,items){
+      if(!items.length)return '<p>No classes recorded in this period.</p>';
+      const rawById=new Map(batchActs(b.id).map(a=>[a.id,a]));
+      const rows=items.map(a=>{
+        const raw=rawById.get(a.id),att=a.attendance;
+        const turnout=att?.eligible>0&&!att.unknownEligibility&&att.eligible>(att.unmarked||0)?att.present+' / '+att.eligible:att&&att.present>0?att.present+' (total unavailable)':'Not recorded';
+        const place=raw?.location||'',note=raw?.schedule?.announcements||'', menu=raw?.prasadamMenu||'';
+        return '<tr><td>'+esc(fmtD(a.date))+'</td><td><strong>'+esc(raw?preachSessionTitle(raw,b):(a.title||'Class'))+'</strong>'+(note?'<br><small>'+esc(note)+'</small>':'')+(menu?'<br><small>Prasadam: '+esc(menu)+'</small>':'')+'</td><td>'+esc((raw?preachSessionSpeaker(raw):a.facilitator)||'')+(place?'<br><small>'+esc(place)+'</small>':'')+'</td><td>'+esc(turnout)+'</td></tr>';
+      }).join('');
+      return '<table><thead><tr><th style="width:18%">Date</th><th style="width:38%">Class</th><th style="width:27%">Speaker / venue</th><th style="width:17%">Attendance</th></tr></thead><tbody>'+rows+'</tbody></table>';
+    }
+    function bacePreviousMonth(from){const d=new Date(from.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);return d.toISOString().slice(0,7);}
+    function baceReportComparison(current,prior,label='Selected period'){
+      if(!Number.isFinite(current)||!Number.isFinite(prior))return '';
+      const delta=Math.round((current-prior)*10)/10;
+      const make=(name,val,c)=>'<div class="bace-month-row"><span>'+esc(name)+'</span><i><b style="width:'+Math.max(0,Math.min(100,val))+'%;background:'+c+'"></b></i><strong>'+val+'%</strong></div>';
+      return '<section class="bace-month-compare"><strong>Attendance vs. previous month</strong>'+make('Previous month',prior,'#a77936')+make(label,current,'#247667')+'<span class="bace-delta '+(delta>0?'up':delta<0?'down':'flat')+'">'+(delta>0?'+':'')+delta+' pts</span></section>';
+    }
+    function baceBatchReportExtras(b,range){
+      const team=[['In-charge',nameOf(b.incharge)],['Coordinator',nameOf(b.coordinator)],['Facilitators',getBatchFacilitators(b.id).map(d=>d.name).join(', ')],['Volunteers',getBatchVolunteers(b.id).map(d=>d.name).join(', ')]];
+      const rows=team.filter(x=>x[1]&&x[1]!=='Unassigned').map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('');
+      const notes=batchActs(b.id).filter(a=>a.date>=range.from&&a.date<=range.to&&String(a.report||'').trim()).map(a=>'<p><strong>'+esc(fmtD(a.date))+'</strong> '+esc(a.report)+'</p>').join('');
+      const actions=batchActs(b.id).filter(a=>a.date>=range.from&&a.date<=range.to&&(a.budget?.allocated||a.budget?.spent));
+      let accounts='';if(actions.length){const allocated=actions.reduce((x,a)=>x+(Number(a.budget?.allocated)||0),0),spent=actions.reduce((x,a)=>x+(Number(a.budget?.spent)||0),0);accounts='<h2>Accounts</h2><p>Allocated: '+esc(money(allocated))+' &nbsp; Spent: '+esc(money(spent))+' &nbsp; Balance: '+esc(money(allocated-spent))+'</p>';}
+      return '<section class="p-a4-sec">'+(rows?'<h2>Batch team</h2><table>'+rows+'</table>':'')+(notes?'<h2>Class notes</h2>'+notes:'')+accounts+'</section>';
+    }
     async function openBatchOverviewPDF(bid,requestedRange=null){
       const b=batch(bid);if(!b?.access?.report)return;
       const prev=openReportPreview(null,b.name+' · Batch Report');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
+      if(!batch(bid)?.access?.report)return;
       const range=requestedRange||preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
       const rep=computePreachReportRange(bid,range.from,range.to), stats=rep?.batch;
       const heldActs=(stats?.activities||[]).filter(a=>String(a.type||'').toLowerCase()==='class');
@@ -43455,18 +43314,16 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         +'</div>'
         +'<div class="p-a4-sec"><h2>Attendance Trend (By Class)</h2>'+preachAttendanceLineSvg(stats?.activities||[],true)+'</div>'
         +'<div class="p-a4-sec"><h2>Attendance Breakdown</h2>'+preachBreakdownHtml(stats,true)+'</div>'
-        +'<div class="p-a4-sec"><h2>Sessions Held</h2>'+(heldActs.length?'<table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Turnout</th></tr></thead><tbody>'+heldActs.map(a=>{
-          const raw=batchActs(bid).find(x=>x.id===a.id);
-          return '<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(raw?preachSessionTitle(raw,b):(a.title||'Class'))+'</td><td>'+esc((raw?preachSessionSpeaker(raw):a.facilitator)||'—')+'</td><td>'+esc(a.attendance?.rate!=null?Math.round(a.attendance.rate)+'%':'Not recorded')+'</td></tr>';
-        }).join('')+'</tbody></table>':'<p>No classes held in this period.</p>')+'</div>'
+        +'<div class="p-a4-sec"><h2>Class details</h2>'+bacePreachClassTable(b,heldActs)+'</div>'
         +(upcoming.length?'<div class="p-a4-sec"><h2>Upcoming Classes</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Time</th></tr></thead><tbody>'+upcoming.map(a=>'<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(preachSessionTitle(a,b))+'</td><td>'+esc(preachSessionSpeaker(a)||'—')+'</td><td>'+esc(a.time||a.start||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
-      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Overview Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml}));
+      const pm=bacePreviousMonth(range.from),prior=computePreachReport(bid,pm,pm)?.batch?.rate;
+      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml:bodyHtml+baceReportComparison(stats?.rate,prior)+baceBatchReportExtras(b,range)}));
     }
-    async function openStudentProgressPDF(bid){
+    async function openStudentProgressPDF(bid,requestedRange=null){
       const b=batch(bid), token=batchToken();
       if(!b?.access?.report)return;
       const selected=preachDateRanges.get(bid), todayIso=istTodayIso();
-      const range=selected?preachBatchDateRange(bid):{from:'2020-01-01',to:todayIso};
+      const range=requestedRange||(selected?preachBatchDateRange(bid):{from:'2020-01-01',to:todayIso});
       const sessionsById=new Map(batchActs(bid).map(a=>[a.id,a.date]));
       const inPeriod=date=>!!date&&date>=range.from&&date<=range.to;
       if(!token)return;
@@ -43584,7 +43441,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             +`<td style="font-size:11px;color:#1e293b;line-height:1.45;white-space:pre-line">${esc(remSummary)}</td>`
             +`</tr>`;
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
-      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress, Calling & Follow-up Report',scopeLine:b.name,periodLine:selected?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml}));
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress, Calling & Follow-up Report',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml}));
     }
     function callingReportSafeText(value) {
       return String(value || '')
@@ -43620,7 +43477,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const ms=Date.parse(value);
       return Number.isFinite(ms)?new Date(ms+19800000).toISOString().slice(0,10):'';
     }
-    function generateCallingReportCanvas({ batchName, sessLine, counts, attStats, byFac }) {
+    function generateCallingReportCanvas({ batchName, sessLine, counts, byFac }) {
       const pad = 20, innerW = 600, totalW = innerW + pad * 2;
       const pieCols = { 'Coming': '#10b981', 'Not coming': '#ef4444', 'No answer': '#6366f1', 'Not sure': '#f59e0b' };
       const tmp = document.createElement('canvas').getContext('2d');
@@ -43641,7 +43498,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const pillH = Math.max(36, 16 + sessLines.length * 19);
       const headerBlockH = 84 + pillH + 14;
       const callingSecH = 178;
-      const attSecH = 92;
       const facEntries = [...byFac.entries()];
       let groupsH = 0;
       const measuredGroups = facEntries.map(([fac, items]) => {
@@ -43656,13 +43512,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       });
       if (!facEntries.length) groupsH = 58;
       const footerH = 42;
-      const cardH = headerBlockH + callingSecH + attSecH + groupsH + footerH;
+      const cardH = headerBlockH + callingSecH + groupsH + footerH;
       const totalH = cardH + pad * 2;
       const canvas = document.createElement('canvas');
       const scale = 2;
       canvas.width = totalW * scale;
       canvas.height = totalH * scale;
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
       ctx.scale(scale, scale);
       const rr = (x, y, w, h, r) => {
         ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
@@ -43732,52 +43588,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         ctx.fillText(String(v), lx + 188, ly + 16);
       });
 
-      // Section 2: Actual Attendance
       cy += callingSecH;
-      ctx.fillStyle = '#475569'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.font = 'bold 13px "Inter", -apple-system, sans-serif';
-      ctx.fillText('ACTUAL ATTENDANCE', pad + 20, cy + 4);
-      ctx.strokeStyle = '#E2E8F0'; ctx.beginPath(); ctx.moveTo(pad + 20, cy + 24); ctx.lineTo(pad + innerW - 20, cy + 24); ctx.stroke();
-      const attItems = [
-        { k: 'Present', v: attStats.onTime || 0, c: '#10b981' },
-        ...(attStats.late ? [{ k: 'Late', v: attStats.late, c: '#f59e0b' }] : []),
-        { k: 'Absent', v: attStats.absent || 0, c: '#ef4444' },
-        { k: 'Excused', v: attStats.excused || 0, c: '#6366f1' }
-      ];
-      const attTotal = attItems.reduce((s, x) => s + x.v, 0);
-      if (!attTotal) {
-        ctx.fillStyle = '#64748B'; ctx.font = '600 14px "Inter", -apple-system, sans-serif';
-        ctx.fillText('Actual attendance: not recorded yet.', pad + 20, cy + 38);
-      } else {
-        const barW = innerW - 40;
-        rr(pad + 20, cy + 34, barW, 12, 6);
-        ctx.fillStyle = '#E2E8F0'; ctx.fill();
-        let bx = pad + 20;
-        ctx.save(); rr(pad + 20, cy + 34, barW, 12, 6); ctx.clip();
-        for (const it of attItems) {
-          if (!it.v) continue;
-          const segW = (it.v / attTotal) * barW;
-          ctx.fillStyle = it.c; ctx.fillRect(bx, cy + 34, segW + 0.5, 12);
-          bx += segW;
-        }
-        ctx.restore();
-        let px = pad + 20;
-        for (const it of attItems) {
-          const txt = `${it.k} ${it.v}`;
-          ctx.font = '700 13.5px "Inter", -apple-system, sans-serif';
-          const tw = ctx.measureText(txt).width + 32;
-          rr(px, cy + 54, tw, 26, 13);
-          ctx.fillStyle = '#F1F5F9'; ctx.fill();
-          ctx.beginPath(); ctx.arc(px + 13, cy + 67, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = it.c; ctx.fill();
-          ctx.fillStyle = '#0F172A'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText(txt, px + 23, cy + 67);
-          px += tw + 8;
-        }
-      }
-
-      // Section 3: Facilitator-wise Calling Log
-      cy += attSecH;
       if (!measuredGroups.length) {
         ctx.fillStyle = '#64748B'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
         ctx.font = '600 14.5px "Inter", -apple-system, sans-serif';
@@ -43850,11 +43661,6 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       for(const {latest} of calls){
         if(Object.hasOwn(counts,latest?.response))counts[latest.response]++;
       }
-      const sessMarks=state?.sessions?.find(x=>x.sessionId===cid)?.marks||[];
-      const attStats={onTime:0,late:0,absent:0,excused:0};
-      for(const mk of sessMarks){
-        if(mk.status==='Present')attStats.onTime++;else if(mk.status==='Late')attStats.late++;else if(mk.status==='Absent')attStats.absent++;else if(mk.status==='Excused')attStats.excused++;
-      }
       const byFac=new Map();
       for(const {latest:r,text} of calls){
         const fac=callingReportSafeText(r.authorName)||'Staff';
@@ -43863,7 +43669,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       }
       const topic=act?preachSessionTitle(act,b):'Class', spk=act?preachSessionSpeaker(act):'', tm=act?(act.time||act.start||''):'';
       const sessLine=[topic,act?fmtD(act.date):'',tm,spk].filter(Boolean).join(' · ');
-      const report={batchName:callingReportSafeText(b.name),sessLine:callingReportSafeText(sessLine),counts,attStats,byFac};
+      const report={batchName:callingReportSafeText(b.name),sessLine:callingReportSafeText(sessLine),counts,byFac};
       const canvas=generateCallingReportCanvas(report);
       const dataUrl=canvas.toDataURL('image/png');
       APP.callingModalData={batchName:report.batchName,sessLine:report.sessLine,dataUrl,canvas,report,bid,token};
@@ -43919,8 +43725,10 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       if(!preachCombinedSel)return;
       const bIds=[...preachCombinedSel.batchIds], mList=[...preachCombinedSel.months].sort();
       if(!bIds.length||!mList.length){toast('Select at least one batch and one month.');return;}
-      const selBatches=bIds.map(batch).filter(b=>b?.access?.report);
+      const token=batchToken(),selBatches=bIds.map(batch).filter(b=>b?.access?.report);
+      if(!token||!selBatches.length)return;
       await Promise.all(selBatches.map(b=>preachAttendance.get(b.id)?.ready?Promise.resolve():loadPreachAttendance(b.id,true)));
+      if(batchToken()!==token||selBatches.some(b=>!batch(b.id)?.access?.report))return;
       const summaryRows=[], detailSections=[];
       for(const b of selBatches){
         for(const ym of mList){
@@ -43938,10 +43746,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             +'</div>'
             +preachAttendanceLineSvg(heldActs,true)
             +'<div style="margin-top:10px">'+preachBreakdownHtml(stats,true)+'</div>'
-            +(heldActs.length?'<table style="margin-top:10px"><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Turnout</th></tr></thead><tbody>'+heldActs.map(a=>{
-              const raw=batchActs(b.id).find(x=>x.id===a.id);
-              return '<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(raw?preachSessionTitle(raw,b):(a.title||'Class'))+'</td><td>'+esc((raw?preachSessionSpeaker(raw):a.facilitator)||'—')+'</td><td>'+esc(a.attendance?.rate!=null?Math.round(a.attendance.rate)+'%':'Not recorded')+'</td></tr>';
-            }).join('')+'</tbody></table>':'<p style="margin-top:8px">Not recorded.</p>')
+            +bacePreachClassTable(b,heldActs)
+            +baceReportComparison(stats?.rate,computePreachReport(b.id,bacePreviousMonth(ym),bacePreviousMonth(ym))?.batch?.rate,mLabel)
             +'</div>');
         }
       }
@@ -44094,16 +43900,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const combined=s.id===PREACH_COMBINED,b=combined?null:batch(s.id);
       const picked=scopedCombinedBatches().filter(x=>!Array.isArray(s.combinedIds)||s.combinedIds.includes(x.id));
       const data=combined?computeCombinedPreachReport(s,picked):computePreachReport(s.id,s.fromMonth,s.toMonth);
-      if(!data||(!combined&&!b?.access?.report))return;
-      const title=combined?'Combined Batch Report':b.name+' — Complete Preaching Report';
-      const duration=s.fromMonth===s.toMonth?s.fromMonth:s.fromMonth+' to '+s.toMonth;
-      const bodyHtml=combined
-        ?preachReportBody(data,'batch',true)
-        :'<section class="p-report-pdf-section"><h2 class="p-report-pdf-h2">Batch Report · '+esc(b.name)+'</h2>'+preachReportBody(data,'batch',true)+'</section>'+
-         '<section class="p-report-pdf-section p-report-page-break"><h2 class="p-report-pdf-h2">Student Report · '+esc(b.name)+'</h2>'+preachReportBody(data,'students',true)+'</section>';
-      openReportPreview(getStandardReportHTMLHeader({pageTitle:esc(title),previewTitle:esc(title),reportTitle:esc(title),kicker:'ISKCON BACE JIA SARAI',durationStr:esc(duration),extraStyles:PREACH_PRINT_CSS})+
-        bodyHtml+getStandardReportHTMLFooter('ISKCON BACE Jia Sarai - For authorized review'));
+      if(!data||!validPreachMonth(s.fromMonth)||!validPreachMonth(s.toMonth)||s.fromMonth>s.toMonth||(!combined&&!b?.access?.report))return;
+      if(combined){preachCombinedSel={batchIds:picked.map(x=>x.id),months:preachReportMonthList(s.fromMonth,s.toMonth)};return void openCombinedReportPDF();}
+      const start=s.fromMonth+'-01',end=new Date(Number(s.toMonth.slice(0,4)),Number(s.toMonth.slice(5)),0).getDate();
+      const range={from:start,to:s.toMonth+'-'+end};
+      return s.tab==='students'?void openStudentProgressPDF(b.id,range):void openBatchOverviewPDF(b.id,range);
     }
+    function preachReportMonthList(from,to){if(!validPreachMonth(from)||!validPreachMonth(to)||from>to)return [];const m=[];for(let d=new Date(from+'-01T00:00:00Z');d.toISOString().slice(0,7)<=to;d.setUTCMonth(d.getUTCMonth()+1))m.push(d.toISOString().slice(0,7));return m;}
     const PREACH_PRINT_CSS=".p-report-card{min-width:0;border:1px solid #ded8eb;border-radius:14px;padding:12px;margin:0 0 12px;break-inside:avoid}.p-report-card h3{margin:0 0 9px;font-size:14px;font-weight:750}.p-report-section-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}.p-report-section-title span,.p-report-note{font-size:11px}.p-report-note{margin:8px 0 0;color:var(--ink-2,#415067)}.p-report-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.p-report-pie{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}.p-report-pie svg{width:105px;height:105px;flex:none}.p-report-pie ul{padding:0;margin:0;list-style:none;min-width:112px}.p-report-pie li{display:grid;grid-template-columns:8px 1fr auto;align-items:center;gap:6px;margin:4px 0;font-size:11px}.p-report-pie li i{width:8px;height:8px;border-radius:50%}.p-report-hub .preach-bars>div,.preach-bars>div{grid-template-columns:55px minmax(0,1fr) 40px}.preach-bars strong{font-size:11px;text-align:right}\n.preach-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.preach-metrics .card{border:1px solid #e1e4ec;border-radius:10px;padding:9px}.preach-metrics small{display:block}.preach-bars>div{display:grid;gap:5px;align-items:center;margin:4px 0;font-size:10px}.preach-bar{height:7px;background:#e4e6ee;border-radius:4px}.preach-bar i{display:block;height:100%;background:#7658c4;border-radius:4px}.p-report-card table{width:100%;font-size:10px;border-collapse:collapse}.p-report-card td,.p-report-card th{padding:6px 7px!important;overflow-wrap:break-word;word-break:normal;text-align:left}.p-report-charts,thead,tr{-webkit-print-color-adjust:exact;print-color-adjust:exact}.p-report-charts{-webkit-column-break-inside:avoid;break-inside:avoid}thead{display:table-header-group}tr{break-inside:avoid}@media screen and (max-width:460px){.p-report-charts{grid-template-columns:1fr}.preach-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}.p-report-stat-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 10px}.p-report-stat{display:grid;gap:3px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;text-align:left;padding:8px 9px;min-width:0}.p-report-stat-top{display:flex;align-items:center;gap:4px;font-size:9px;font-weight:650;color:#475569}.p-report-stat strong{color:#0f172a;font-weight:800;font-size:15px}.p-report-stat small{font-size:9px;color:#64748b}.p-report-charts>.p-report-card{margin-bottom:0}.p-report-pill{display:inline-block;padding:2px 6px;border-radius:999px;font-size:9px;font-weight:750;background:#eef2ff;color:#4338ca}.p-report-rate-pill{display:inline-block;padding:2px 6px;border-radius:999px;font-size:9px;font-weight:800}.p-report-rate-pill.is-high{background:#d8f2e4;color:#14583b}.p-report-rate-pill.is-mid{background:#f8e9cc;color:#70460f}.p-report-rate-pill.is-low{background:#f6dce2;color:#7e2437}.p-report-rate-pill.is-na{background:#f1f5f9;color:#64748b}.p-report-page-break{page-break-before:always;break-before:page}.p-report-pdf-h2{margin:0 0 10px;font-size:16px;font-weight:800;color:#242044;border-bottom:2px solid #ded8eb;padding-bottom:4px}.p-report-consistency{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.p-report-cpill{display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:750}.p-report-cpill.is-high{background:#d8f2e4;color:#14583b}.p-report-cpill.is-mid{background:#f8e9cc;color:#70460f}.p-report-cpill.is-low{background:#f6dce2;color:#7e2437}.p-report-minibar{display:inline-flex;align-items:center;gap:5px}.p-report-minibar i{display:inline-block;width:30px;height:5px;border-radius:999px;background:#e4e6ee;overflow:hidden}.p-report-minibar i>b{display:block;height:100%;background:#5b3da6}.p-report-stu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.p-report-stu-card{border:1px solid #ded8eb;border-radius:9px;padding:7px 9px;break-inside:avoid}.p-report-stu-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;font-size:11px}.p-report-stu-dots{display:flex;flex-wrap:wrap;gap:3px}.p-report-dot{padding:2px 5px;border-radius:4px;font-size:9px;font-weight:700;background:#f1f3f8;color:#3d4759}.p-report-dot[data-st='Present'],.p-report-dot[data-st='Late']{background:#d8f2e4;color:#14583b}.p-report-dot[data-st='Absent']{background:#f6dce2;color:#7e2437}.p-report-dot[data-st='Excused']{background:#f8e9cc;color:#70460f}.p-report-actions-box{border:1px solid #d5c6f7;background:#f6f3fc;border-radius:10px;padding:8px 10px;margin-top:8px}.p-report-actions-box h4{margin:0 0 4px;font-size:11px;color:#45388f}.p-report-actions-box ul{margin:0;padding-left:16px;font-size:10px}";
 
     /* =========================================================================
@@ -45156,309 +44959,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     }
 
 
-    function exportBatchMonthlyReportPDF(bid) {
-      if(!canBatchReport(bid))return;
-      const b = batch(bid);
-      if (!b) return;
-      const m = batchMetrics(bid, APP.range.from, APP.range.to);
-      const facs = getBatchFacilitators(bid);
-      const vols = getBatchVolunteers(bid);
-      const bIncharge = b.incharge || 'd1';
-      let bCoordinator = b.coordinator || b.facilitators?.[0] || 'd1';
-      let coordName = nameOf(bCoordinator);
-      if ((!coordName || coordName === bCoordinator || coordName.startsWith('d_')) && facs.length) {
-        const matchDv = dv(bCoordinator) || (DB.devotees || []).find(x => x.id === bCoordinator || x.customId === bCoordinator);
-        coordName = matchDv ? matchDv.name : (facs[0]?.name || 'Batch Coordinator');
-      }
-
-      const dateRangeStr = `${fmtD(APP.range.from)} — ${fmtD(APP.range.to)}`;
-
-      const printDoc = `${getStandardReportHTMLHeader({
-        pageTitle: `${esc(b.name).replace(/\s+/g, '_')}_Batch_Report`,
-        previewTitle: `${esc(b.name)} Batch Report Preview`,
-        kicker: 'ISKCON BACE, JIA SARAI',
-        reportTitle: `${esc(b.name)} Batch Report`,
-        durationLabel: 'Duration',
-        durationStr: dateRangeStr,
-        badges: [
-          { text: `Level ${b.level}`, class: 'level-badge' },
-          { text: '● Active Preaching', class: 'active-badge' }
-        ],
-        metaItems: [
-          { label: 'BATCH NAME', val: esc(b.name) },
-          { label: 'INCHARGE', val: esc(nameOf(bIncharge)) },
-          { label: 'COORDINATOR', val: esc(coordName) },
-          { label: 'SCHEDULE', val: `${esc(b.day)} ${esc(b.time)}` },
-          { label: 'DURATION', val: dateRangeStr }
-        ],
-        isLandscape: false,
-        extraStyles: `
-      .team-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
-      .team-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); box-shadow: 0 4px 12px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.8); }
-      .team-card-head { font-weight: 800; font-size: 11.5px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
-      .team-list { font-size: 10.5px; color: #334155; line-height: 1.65; }
-      .budget-box { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.8); }
-      .narrative-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; font-size: 10.5px; margin-bottom: 14px; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-left: 4px solid #6366f1; box-shadow: 0 4px 12px rgba(0,0,0,0.04); }
-    `
-      })}
-
-  <div class="section-title">📊 Executive Key Metrics</div>
-  <div class="stats-grid" style="grid-template-columns: repeat(5, 1fr);">
-    <div class="stat-card"><div class="lbl">Total Members</div><div class="val">${m.members.length}</div></div>
-    <div class="stat-card"><div class="lbl">Active</div><div class="val" style="color:#16a34a">${m.activeCount}</div></div>
-    <div class="stat-card"><div class="lbl">New Joined</div><div class="val" style="color:#2563eb">${m.newJoined}</div></div>
-    <div class="stat-card"><div class="lbl">Inactive</div><div class="val" style="color:#94a3b8">${m.inactiveCount}</div></div>
-    <div class="stat-card"><div class="lbl">Facilitators</div><div class="val" style="color:#4f46e5">${facs.length}</div></div>
-    <div class="stat-card"><div class="lbl">Volunteers</div><div class="val" style="color:#d97706">${vols.length}</div></div>
-    <div class="stat-card"><div class="lbl">Classes Held</div><div class="val">${m.classes.length}</div></div>
-    <div class="stat-card"><div class="lbl">Events</div><div class="val">${m.events.length}</div></div>
-    <div class="stat-card"><div class="lbl">Avg Attendance</div><div class="val" style="color:#0284c7">${m.avgAttPct}%</div></div>
-    <div class="stat-card"><div class="lbl">Follow-ups</div><div class="val" style="color:#16a34a">${m.followupsCount}</div></div>
-  </div>
-
-  <div class="section-title">📖 Classes &amp; Events Breakdown (${m.perClass.length} session${m.perClass.length === 1 ? '' : 's'})</div>
-  <div class="table-box">
-    <table>
-      <thead>
-        <tr>
-          <th style="width:13%">Date</th>
-          <th style="width:23%">Session / Topic</th>
-          <th style="width:17%">Preacher / Speaker</th>
-          <th style="width:25%">Prasadam Menu</th>
-          <th style="text-align:right;width:7%">Present</th>
-          <th style="text-align:right;width:7%">Total</th>
-          <th style="text-align:right;width:8%">Att %</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${m.perClass.length ? m.perClass.map(pc => `
-          <tr>
-            <td><b>${fmtD(pc.c.date)}</b></td>
-            <td style="font-weight:600">${esc(pc.c.name)}</td>
-            <td>${esc(nameOf(pc.c.responsible || bCoordinator))}</td>
-            <td style="font-size:10px;color:${pc.c.prasadamMenu ? '#b45309' : '#94a3b8'}">
-              ${pc.c.prasadamMenu ? `🍲 <b>${esc(pc.c.prasadamMenu)}</b>` : '<span style="color:#cbd5e1">—</span>'}
-            </td>
-            <td style="text-align:right;font-weight:600">${pc.present}</td>
-            <td style="text-align:right;color:#64748b">${pc.total}</td>
-            <td style="text-align:right">
-              <span class="att-pill ${pc.pctv >= 75 ? 'att-high' : pc.pctv >= 50 ? 'att-mid' : 'att-low'}">${pc.pct}%</span>
-            </td>
-          </tr>`).join('') : '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:12px">No sessions recorded in this date range</td></tr>'}
-      </tbody>
-    </table>
-  </div>
-
-  ${(() => {
-          const prSessions = m.acts ? m.acts.filter(a => a.prasadamMenu && a.prasadamMenu.trim()) : [];
-          if (!prSessions.length) return '';
-          return `
-  <div class="section-title">🍲 Prasadam Seva &amp; Feast Menus (${prSessions.length} session${prSessions.length === 1 ? '' : 's'})</div>
-  <div class="table-box">
-    <table>
-      <thead>
-        <tr>
-          <th style="width:15%">Date</th>
-          <th style="width:28%">Programme / Session</th>
-          <th style="width:14%">Type</th>
-          <th style="width:43%">Prasadam Menu Served</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${prSessions.sort((x, y) => x.date < y.date ? -1 : 1).map(a => `
-          <tr>
-            <td><b>${fmtD(a.date)}</b></td>
-            <td style="font-weight:600">${esc(a.name)}</td>
-            <td><span class="att-pill" style="background:#fff7ed;color:#c2410c;font-weight:700">${esc(a.type || 'class')}</span></td>
-            <td style="color:#b45309;font-weight:600">🍲 ${esc(a.prasadamMenu)}</td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  </div>`;
-        })()}
-
-  <div class="section-title">🧑‍🏫 Batch Leadership Team</div>
-  <div class="team-grid">
-    <div class="team-card" style="border-left:4px solid #4f46e5">
-      <div class="team-card-head" style="color:#4f46e5">
-        <span>Facilitators List (${facs.length})</span>
-      </div>
-      <div class="team-list">
-        ${facs.map(f => `<div>• <b>${esc(f.name)}</b> <span style="color:#64748b;font-size:10px">(${esc(f.appointment || 'Facilitator')})</span></div>`).join('') || '<div style="color:#94a3b8">None assigned</div>'}
-      </div>
-    </div>
-    <div class="team-card" style="border-left:4px solid #d97706">
-      <div class="team-card-head" style="color:#d97706">
-        <span>Volunteers List (${vols.length})</span>
-      </div>
-      <div class="team-list">
-        ${vols.map(v => `<div>• <b>${esc(v.name)}</b> <span style="color:#64748b;font-size:10px">(${esc(v.appointment || 'Volunteer')})</span></div>`).join('') || '<div style="color:#94a3b8">None assigned</div>'}
-      </div>
-    </div>
-  </div>
-
-  ${(DB.reports && (findSharedReport('narrative',bid,reportMonth()) || {}).story || (findSharedReport('narrative',bid,reportMonth()) || {}).challenges || (findSharedReport('narrative',bid,reportMonth()) || {}).next) ? `
-  <div class="section-title">📝 Monthly Preaching Narrative</div>
-  <div class="narrative-box">
-    ${(findSharedReport('narrative',bid,reportMonth()) || {}).story ? `<p style="margin:3px 0"><b>Successes:</b> ${esc((findSharedReport('narrative',bid,reportMonth()) || {}).story)}</p>` : ''}
-    ${(findSharedReport('narrative',bid,reportMonth()) || {}).challenges ? `<p style="margin:3px 0"><b>Challenges:</b> ${esc((findSharedReport('narrative',bid,reportMonth()) || {}).challenges)}</p>` : ''}
-    ${(findSharedReport('narrative',bid,reportMonth()) || {}).next ? `<p style="margin:3px 0"><b>Next Month Plan:</b> ${esc((findSharedReport('narrative',bid,reportMonth()) || {}).next)}</p>` : ''}
-  </div>` : ''}
-
-  <div class="section-title">🧾 Budget &amp; Accounts (Collection &amp; Expenses)</div>
-  <div class="budget-box">
-    <div class="meta-item"><span>Collected Budget</span><b style="color:#16a34a;font-size:13px">₹${Number(m.budgetCollected || 0).toLocaleString('en-IN')}</b></div>
-    <div class="meta-item"><span>Total Expenses (Spent)</span><b style="color:#dc2626;font-size:13px">₹${Number(m.budgetSpent || 0).toLocaleString('en-IN')}</b></div>
-    <div class="meta-item"><span>Remaining Balance</span><b style="color:#0f172a;font-size:13px">₹${Number((m.budgetCollected || 0) - (m.budgetSpent || 0)).toLocaleString('en-IN')}</b></div>
-    <div class="meta-item"><span>Budget Utilisation</span><b style="color:${m.util > 90 ? '#dc2626' : '#2563eb'};font-size:13px">${m.util}%</b></div>
-  </div>
-
-  ${getStandardReportHTMLFooter('Official ISKCON Jia Sarai Documentation · Confidential')}
-`;
-
-      openReportPreview(printDoc);
-    }
 
 
-    function exportCareReportPDF() {
-      if(!canCommunityReport())return;
-      const s = STATS();
-      const g = DB.careGroups || [];
-      const p = DB.carePairs || [];
-      const highCareDevs = (DB.devotees || []).filter(d => (d.careStatus === 'high' || d.careStatus === 'critical') && !d.archived);
-      const careUser = (DB.users || []).find(x => x.role === 'care_manager');
-      const careDev = careUser ? dv(careUser.devotee) : (DB.devotees || []).find(x => x.appointment === ROLES.CARE);
-      const careMgrName = careDev ? careDev.name : 'Devotee Care Manager';
-      const dateStr = fmtLong(iso(TODAY));
-
-      const printDoc = `${getStandardReportHTMLHeader({
-        pageTitle: `Devotee_Care_Report_${iso(TODAY)}`,
-        previewTitle: `Devotee Care & Well-being Comprehensive Report Preview`,
-        kicker: 'ISKCON BACE, JIA SARAI',
-        reportTitle: `❤️ Care & Well-being Comprehensive Report`,
-        durationLabel: 'Generated',
-        durationStr: dateStr,
-        badges: [
-          { text: `Lead: ${esc(careMgrName)}`, class: 'level-badge' },
-          { text: `● Total Community: ${s.total} Devotees`, class: 'active-badge' }
-        ],
-        metaItems: [
-          { label: 'CARE LEAD', val: esc(careMgrName) },
-          { label: 'TOTAL DEVOTEES', val: `${s.total} Devotees` },
-          { label: 'CARE COVERAGE', val: `${s.coveragePct}% Covered` },
-          { label: 'ACTIVE GROUPS', val: `${s.totalGroups} Care Groups` },
-          { label: 'FRIEND PAIRING', val: `${s.pairedPct}% Paired` }
-        ],
-        isLandscape: false
-      })}
-
-  <div class="section-title">📊 Executive Key Metrics</div>
-  <div class="stats-grid" style="grid-template-columns: repeat(5, 1fr);">
-    <div class="stat-card">
-      <div class="lbl">Total Devotees</div>
-      <div class="val">${s.total}</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">Covered in Care</div>
-      <div class="val" style="color:#16a34a">${s.covered} (${s.coveragePct}%)</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">Care Groups</div>
-      <div class="val" style="color:#2563eb">${s.totalGroups}</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">Friend Paired</div>
-      <div class="val" style="color:#0d9488">${s.pairedPct}%</div>
-    </div>
-    <div class="stat-card">
-      <div class="lbl">Pastoral Priority</div>
-      <div class="val" style="color:${highCareDevs.length > 0 ? '#dc2626' : '#16a34a'}">${highCareDevs.length}</div>
-    </div>
-  </div>
-
-  <div class="section-title">👥 Care Circles &amp; Pastoral Coverage (${g.length} Groups)</div>
-  <div class="table-box">
-    <table>
-      <thead>
-        <tr>
-          <th style="width:25%">Care Circle Name</th>
-          <th style="width:25%">Group Leader</th>
-          <th style="width:15%;text-align:center">Members Count</th>
-          <th style="width:35%">Active Devotees</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${g.map(cg => {
-        const l = dv(cg.leader);
-        const mems = (cg.members || []).map(id => dv(id)?.name || id).filter(Boolean);
-        return `<tr>
-            <td><b>${esc(cg.name)}</b></td>
-            <td>${esc(l?.name || 'Unassigned')}</td>
-            <td style="text-align:center;font-weight:700">${mems.length}</td>
-            <td style="color:#475569">${esc(mems.slice(0, 4).join(', '))}${mems.length > 4 ? ` +${mems.length - 4} more` : ''}</td>
-          </tr>`;
-      }).join('') || '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:12px">No Care Groups registered yet</td></tr>'}
-      </tbody>
-    </table>
-  </div>
-
-  <div class="section-title">🤝 Spiritual Buddy / Friend Pairs Status (${p.length} Pairs)</div>
-  <div class="table-box">
-    <table>
-      <thead>
-        <tr>
-          <th style="width:35%">Devotee A</th>
-          <th style="width:35%">Devotee B</th>
-          <th style="width:15%;text-align:center">Pairing Status</th>
-          <th style="width:15%;text-align:center">Connection</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${p.map(pr => {
-        const a = dv(pr.dev1);
-        const b = dv(pr.dev2);
-        return `<tr>
-            <td><b>${esc(a?.name || pr.dev1 || '—')}</b></td>
-            <td><b>${esc(b?.name || pr.dev2 || '—')}</b></td>
-            <td style="text-align:center"><span class="pill pill-green">Active Buddy</span></td>
-            <td style="text-align:center;color:#64748b;font-size:10px">${esc(pr.frequency || 'Weekly check-in')}</td>
-          </tr>`;
-      }).join('') || '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:12px">No friend pairs registered yet</td></tr>'}
-      </tbody>
-    </table>
-  </div>
-
-  ${highCareDevs.length > 0 ? `
-  <div class="section-title" style="color:#dc2626">⚠️ Pastoral Priority &amp; Follow-up Attention (${highCareDevs.length} Devotees)</div>
-  <div class="table-box">
-    <table>
-      <thead>
-        <tr>
-          <th style="width:30%">Devotee Name</th>
-          <th style="width:25%">Current Role</th>
-          <th style="width:20%;text-align:center">Priority Level</th>
-          <th style="width:25%">Care Follow-up Note</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${highCareDevs.map(d => `
-          <tr>
-            <td><b>${esc(d.name)}</b></td>
-            <td>${esc(d.appointment || 'Devotee')}</td>
-            <td style="text-align:center"><span class="pill pill-red">${d.careStatus === 'critical' ? '🚨 Critical' : '⚠️ High Attention'}</span></td>
-            <td style="color:#64748b">${esc(d.careNotes || 'Pastoral follow-up requested')}</td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  </div>` : ''}
-
-  ${getStandardReportHTMLFooter('Confidential Devotee Pastoral Care Documentation · ISKCON BACE Jia Sarai')}
-`;
-
-      openReportPreview(printDoc);
-    }
 
 
 
@@ -45472,7 +44974,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       return head('📈 BACE Preaching', 'Reports & analytics', 'Batch-wise automated monthly reports with live attendance, funnel, classes, follow-ups and budget',
         `<button class="btn" data-act="export-batch-report" data-id="${bid}">${ic('download')}Export CSV</button>
-     <button class="btn pri" data-act="download-batch-monthly-report-pdf" data-id="${bid}">${ic('doc')}Generate Monthly Report (PDF)</button>`) +
+     <button class="btn pri" data-act="download-batch-monthly-report-pdf" data-id="${bid}">${ic('doc')}Batch Progress PDF</button>`) +
         `<div class="card" style="margin-bottom:15px"><div class="toolbar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
      <select data-act="rep-batch">${DB.batches.map(x => `<option value="${x.id}" ${x.id === bid ? 'selected' : ''}>${esc(x.name)} — Level ${x.level}</option>`).join('')}</select>
      <input type="date" value="${APP.range.from}" data-act="range" data-n="from"><input type="date" value="${APP.range.to}" data-act="range" data-n="to">
@@ -49033,7 +48535,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const W = 1080, H = 1480;
       const canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
-      const ctx = canvas.getContext('2d');
+      const ctx = useSafePosterText(canvas.getContext('2d'));
 
       const rRect = (x, y, w, h, rad) => {
         ctx.beginPath();
@@ -49053,50 +48555,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       ctx.fillStyle = '#F4F1FA';
       ctx.fillRect(0, 0, W, H);
 
-      // Header Banner
-      const hdrGrad = ctx.createLinearGradient(0, 0, W, 150);
-      hdrGrad.addColorStop(0, '#21163F');
-      hdrGrad.addColorStop(1, '#45218B');
-      ctx.fillStyle = hdrGrad;
-      ctx.fillRect(0, 0, W, 148);
-      ctx.fillStyle = '#E8C34A';
-      ctx.fillRect(0, 144, W, 4);
-
-      // Load ISKCON Logo (left) & Srila Prabhupada Logo (right) directly over the header (no circular frames)
-      await Promise.all([
-        new Promise(resolve => {
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          img.onload = () => {
-            const box = 124;
-            const sc = Math.min(box / (img.width || box), box / (img.height || box));
-            const dw = img.width * sc, dh = img.height * sc;
-            ctx.drawImage(img, 82 - dw / 2, 74 - dh / 2, dw, dh);
-            resolve();
-          };
-          img.onerror = resolve;
-          img.src = '/logo.png?v=2';
-        }),
-        new Promise(resolve => {
-          const pImg = new Image();
-          pImg.crossOrigin = 'anonymous';
-          pImg.onload = () => {
-            drawPosterPrabhupada(ctx,pImg,W-82,73,144,124);
-            resolve();
-          };
-          pImg.onerror = resolve;
-          pImg.src = (typeof BACE_PRABHUPADA_SRC !== 'undefined' && BACE_PRABHUPADA_SRC) ? BACE_PRABHUPADA_SRC : '/prabhupada.png';
-        })
-      ]);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 32px Manrope, sans-serif';
-      ctx.fillText('ISKCON BACE — JIA SARAI', W / 2, 68);
-      ctx.fillStyle = '#E8C34A';
-      ctx.font = '700 20px Manrope, sans-serif';
-      ctx.fillText('Community Analytics Overview', W / 2, 102);
-      ctx.textAlign = 'left';
+      await Promise.all([new Promise(resolve=>{const i=new Image();i.onload=()=>{window._baceLogoImg=i;resolve();};i.onerror=resolve;i.src='/logo.png?v=2';}),new Promise(resolve=>{const i=new Image();i.onload=()=>{window._bacePrabhupadaImg=i;resolve();};i.onerror=resolve;i.src=BACE_PRABHUPADA_SRC||'/prabhupada.png';})]);
+      drawUnifiedPosterHeader(ctx,0,0,W,148,'ISKCON BACE - JIA SARAI','Community Analytics Overview');
 
       // 4 KPI Cards Row
       const pad = 32, gap = 16;
@@ -49120,16 +48580,17 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         ctx.fillRect(x + 18, kpiY, kpiW - 36, 4);
         ctx.fillStyle = '#6B6280';
         ctx.font = '700 13px Manrope, sans-serif';
-        ctx.fillText(k.lbl, x + 18, kpiY + 34);
+        ctx.fillText(k.lbl, x + 18, kpiY + 30, kpiW - 36);
         ctx.fillStyle = k.col;
-        ctx.font = '800 42px Manrope, sans-serif';
-        ctx.fillText(String(k.val), x + 18, kpiY + 86);
+        ctx.font = '800 38px Manrope, sans-serif';
+        ctx.fillText(String(k.val), x + 18, kpiY + 77);
         ctx.fillStyle = '#716A82';
         ctx.font = '600 14px Manrope, sans-serif';
-        ctx.fillText(k.sub, x + 18, kpiY + 110);
+        ctx.fillText(k.sub, x + 18, kpiY + 112, kpiW - 36);
       });
 
       const drawCard = (x, y, w, h, title, sub) => {
+        ctx.textAlign = "left";
         rRect(x, y, w, h, 18);
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
@@ -49138,7 +48599,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         ctx.stroke();
         ctx.fillStyle = '#21163F';
         ctx.font = '800 20px Manrope, sans-serif';
-        ctx.fillText(title, x + 22, y + 36);
+        ctx.fillText(cleanPosterText(title).trim(), x + 22, y + 36);
         ctx.fillStyle = '#716A82';
         ctx.font = '600 14px Manrope, sans-serif';
         ctx.fillText(sub, x + 22, y + 58);
@@ -51165,12 +50626,12 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           break;
         }
         case 'download-care-report-pdf': stop(); {
-          exportCareReportPDF();
+          toast('The Care report is currently unavailable.');
           break;
         }
         case 'download-batch-monthly-report-pdf': stop(); {
           const bid = t.dataset.id || t.dataset.arg || APP.filters.repBatch || DB.batches[0]?.id;
-          exportBatchMonthlyReportPDF(bid);
+          openBatchOverviewPDF(bid,{from:APP.range.from,to:APP.range.to});
           break;
         }
         case 'open-devotee': stop(); {
@@ -53524,7 +52985,9 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             date: ed.date,
             time: ed.time,
             topic: ed.topic,
-            speaker: ed.speaker
+            speaker: ed.speaker,
+            venue: ed.venue || '',
+            announcements: ed.announcements || ''
           });
           APP.scheduleDirty=true;
           APP.monthlyScheduleDraft[ed.w] = cleaned;
@@ -53584,7 +53047,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const canvas = document.createElement('canvas');
           canvas.width = totalW * 2;
           canvas.height = totalH * 2;
-          const ctx = canvas.getContext('2d');
+          const ctx = useSafePosterText(canvas.getContext('2d'));
           ctx.scale(2, 2);
           function rr(x, y, w, h, r) {
             ctx.beginPath();
@@ -54441,7 +53904,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         }
         case 'export-summary-matrix-pdf': stop(); {
           const period = APP.summaryMatrixPeriod || 'weekly';
-          exportThreeDepartmentsMatrixPDF(period);
+          toast('Use the individual Morning, Deity or Cleaning reports.');
           break;
         }
         case 'export-summary-matrix-csv':
@@ -54841,7 +54304,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             if (typeof exportMorningPeriodReportPDF === 'function') exportMorningPeriodReportPDF(periodArg);
           } else if (sc === 'preaching') {
             const bid = APP.qrPreachBatch || (activeBatches()[0] && activeBatches()[0].id) || '';
-            if (bid && typeof exportBatchMonthlyReportPDF === 'function') exportBatchMonthlyReportPDF(bid);
+            if (bid && canBatchReport(bid)) openBatchOverviewPDF(bid,{from:APP.range.from,to:APP.range.to});
             else toast('Select or create an active batch first', '⚠️');
           } else {
             const dk = sc === 'cleaning' ? 'cleaning' : 'deity';
@@ -54852,7 +54315,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         case 'qr-matrix-pdf': stop(); {
           const p = APP.qrPeriod || 'week';
           const periodArg = p === 'month' ? 'monthly' : 'weekly';
-          if (typeof exportThreeDepartmentsMatrixPDF === 'function') exportThreeDepartmentsMatrixPDF(periodArg);
+          toast('Use the individual Morning, Deity or Cleaning reports.');
           break;
         }
         case 'qr-share-image': stop(); {
