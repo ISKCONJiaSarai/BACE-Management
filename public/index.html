@@ -30912,7 +30912,7 @@
         '<button type="button" data-report-print disabled style="min-height:44px;border:0;border-radius:8px;padding:0 12px;font:700 13.5px system-ui;background:#fff;color:#0f172a;cursor:pointer">Print / Save as PDF</button>' +
         '<button type="button" data-report-close aria-label="Close report preview" autofocus style="min-height:44px;border:1px solid #94a3b8;border-radius:8px;padding:0 10px;font:600 13.5px system-ui;background:#0f172a;color:#fff;cursor:pointer">✕</button></header>' +
         '<p data-report-message role="status" hidden style="margin:0;padding:6px 12px;font:13px system-ui;background:#fff;color:#0f172a"></p>' +
-        '<iframe title="Report document" sandbox="allow-same-origin allow-modals" style="display:block;flex:1;min-height:0;width:100%;border:0"></iframe>' +
+        '<div data-report-paper-scroll style="flex:1;min-height:0;overflow:auto;background:#cbd5e1;overscroll-behavior:contain"><div data-report-paper style="position:relative;margin:10px auto;background:#fff;box-shadow:0 5px 18px rgba(15,23,42,.16)"><iframe title="Report document" sandbox="allow-same-origin allow-modals" style="display:block;position:absolute;top:0;left:0;border:0;transform-origin:top left"></iframe></div></div>' +
         '<div style="height:env(safe-area-inset-bottom,0px);flex:none"></div></div>';
 
       const frame = dialog.querySelector('iframe');
@@ -30921,6 +30921,8 @@
       const closeButton = dialog.querySelector('[data-report-close]');
       const oldOverflow = document.body.style.overflow;
       function cleanUp() {
+        modeObserver?.disconnect();documentObserver?.disconnect();
+        window.removeEventListener("resize",queueFit);if(fitFrame)cancelAnimationFrame(fitFrame);
         dialog.remove();
         document.body.style.overflow = oldOverflow;
         if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
@@ -30940,42 +30942,42 @@
           message.hidden = false;
         }
       };
-      frame.addEventListener('load', () => {
-        if (!frame.contentDocument?.documentElement?.hasAttribute('data-bace-report-preview')) return;
-        printButton.disabled = false;
-        message.hidden = true;
+      const scroll=dialog.querySelector('[data-report-paper-scroll]'),paper=dialog.querySelector('[data-report-paper]');
+      let modeObserver, documentObserver, paperWidth=703, renderId=0, fitFrame=0;
+      const fitPaper=()=>{
+        const d=frame.contentDocument;if(!d?.documentElement?.hasAttribute('data-bace-report-preview'))return;
+        const scale=Math.min(1,Math.max(1,scroll.clientWidth-16)/paperWidth);
+        const height=Math.max(1,Math.ceil(d.body.getBoundingClientRect().height));
+        const set=(el,key,value)=>{if(el.style[key]!==value)el.style[key]=value;};
+        set(frame,'height',height+'px');set(frame,'transform','scale('+scale+')');
+        set(paper,'width',paperWidth*scale+'px');set(paper,'height',Math.ceil(height*scale)+'px');
+      };
+      const queueFit=()=>{if(!fitFrame)fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitPaper();});};
+      frame.addEventListener('load',()=>{
+        const d=frame.contentDocument;if(!d?.documentElement?.hasAttribute('data-bace-report-preview'))return;
+        const rev=renderId;
+        documentObserver?.disconnect();
+        if(typeof ResizeObserver==='function'){documentObserver=new ResizeObserver(queueFit);documentObserver.observe(d.body);}
+        fitPaper();
+        const assets=[d.fonts?.ready,...Array.from(d.images).map(img=>img.decode?.().catch(()=>{}))];
+        Promise.race([Promise.allSettled(assets),new Promise(resolve=>setTimeout(resolve,1200))]).then(()=>{
+          if(dialog.isConnected&&rev===renderId){fitPaper();printButton.disabled=false;message.hidden=true;}
+        });
       });
+      if(typeof ResizeObserver==='function'){modeObserver=new ResizeObserver(queueFit);modeObserver.observe(scroll);}
+      window.addEventListener('resize',queueFit);
 
-      // Reflow the preview, not the printable A4 document. Do not use CSS zoom:
-      // iOS can size the embedded viewport differently from the outer dialog.
-      const previewScreenStyles = '<style>@media screen {' +
-        'html[data-bace-report-preview]{background:#cbd5e1;-webkit-text-size-adjust:100%}' +
-        'html[data-bace-report-preview] body{margin:10px auto;width:calc(100% - 20px);padding:clamp(14px,4vw,42px);box-shadow:0 8px 28px rgba(15,23,42,.18)}' +
-        'html[data-bace-report-preview] .no-print-bar{display:none}' +
-        'html[data-bace-report-preview] .table-box{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}' +
-        'html[data-bace-report-preview] .table-box table{table-layout:auto}' +
-        'html[data-bace-report-preview] .table-box th{overflow-wrap:normal;word-break:normal}' +
-        'html[data-bace-report-preview] .morning-attendance-register table{min-width:720px}' +
-        'html[data-bace-report-preview] .preview-table-hint{display:none}' +
-        '@media(max-width:640px){' +
-        'html[data-bace-report-preview] .header-grid{grid-template-columns:1fr 1fr;column-gap:12px;row-gap:10px}' +
-        'html[data-bace-report-preview] .header-grid .header-center{grid-row:2;grid-column:1/-1;min-width:0;text-align:center}' +
-        'html[data-bace-report-preview] .header-grid .header-right{grid-row:1;grid-column:2}' +
-        'html[data-bace-report-preview] .report-title{font-size:clamp(17px,5vw,24px);line-height:1.24;overflow-wrap:normal}' +
-        'html[data-bace-report-preview] .report-subtitle .report-duration{flex-basis:100%;text-align:center;line-height:1.4}' +
-        'html[data-bace-report-preview] .report-subtitle .report-duration-separator{display:none}' +
-        'html[data-bace-report-preview] .meta-box,html[data-bace-report-preview] .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}' +
-        'html[data-bace-report-preview] .meta-item{min-width:0}' +
-        'html[data-bace-report-preview] .pdf-bar-grid{gap:6px;padding-left:0;padding-right:0}' +
-        'html[data-bace-report-preview] .preview-table-hint{display:block!important;margin:0 0 6px;font-size:12px;color:#475569}' +
-        '}}@media print{.preview-table-hint{display:none!important}}</style>';
-
-      const setPreviewHtml = (docHtml) => {
-        if (!docHtml) return;
-        printButton.disabled = true;
-        frame.srcdoc = docHtml
-          .replace('<html>', '<html data-bace-report-preview>')
-          .replace('</head>', previewScreenStyles + '</head>');
+      const previewScreenStyles='<style>@media screen{'+
+        'html[data-bace-report-preview]{background:#fff;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}'+
+        'html[data-bace-report-preview] body{box-sizing:border-box;margin:0;padding:0;width:100%;max-width:none;min-height:0;box-shadow:none;overflow:visible;display:flow-root}'+
+        'html[data-bace-report-preview] .no-print-bar,html[data-bace-report-preview] .preview-table-hint{display:none!important}'+
+        '}@media print{.preview-table-hint{display:none!important}}</style>';
+      const setPreviewHtml=(docHtml)=>{
+        if(!docHtml||!dialog.isConnected&&renderId)return;
+        renderId++;printButton.disabled=true;
+        paperWidth=(/@page\s*\{[^}]*size:\s*A4 landscape/i.test(docHtml)?277:186)*96/25.4;
+        frame.style.width=paperWidth+'px';
+        frame.srcdoc=docHtml.replace('<html>','<html data-bace-report-preview>').replace('</head>',previewScreenStyles+'</head>');
       };
       if (printDoc) setPreviewHtml(printDoc);
       document.body.appendChild(dialog);
@@ -43288,7 +43290,7 @@ label {
       const sessionsById=new Map(batchActs(bid).map(a=>[a.id,a.date]));
       const inPeriod=date=>!!date&&date>=range.from&&date<=range.to;
       if(!token)return;
-      const prev=openReportPreview(null,b.name+' · Student Progress');
+      const prev=openReportPreview(null,'Student Progress Report');
       if(!preachAttendance.get(bid)?.ready)await loadPreachAttendance(bid,true);
       let allNotes=[],notesUnavailable=false;
       if(token){
@@ -43336,12 +43338,6 @@ label {
       // Compute infographic stats
       const rates=rows.map(m=>stuMap.get(m.id)?.rate).filter(r=>r!=null);
       const avgAtt=rates.length?Math.round(rates.reduce((s,v)=>s+v,0)/rates.length*10)/10:null;
-      const attDist=[
-        {lbl:'Regular (≥75%)',v:rates.filter(r=>r>=75).length,c:'#10b981'},
-        {lbl:'Moderate (50–74%)',v:rates.filter(r=>r>=50&&r<75).length,c:'#6366f1'},
-        {lbl:'Needs Care (<50%)',v:rates.filter(r=>r<50).length,c:'#ef4444'},
-        {lbl:'Unmarked',v:rows.length-rates.length,c:'#94a3b8'}
-      ];
       const sadhanas=rows.map(m=>preachMemberSadhana(bid,m));
       const jVals=sadhanas.filter(s=>s.rounds!=null&&s.rounds>=0).map(s=>s.rounds);
       const avgJapa=jVals.length?Math.round(jVals.reduce((s,v)=>s+v,0)/jVals.length*10)/10:null;
@@ -43366,9 +43362,9 @@ label {
         +`<div class="p-a4-kpi"><small>Avg Japa</small><strong>${avgJapa==null?'–':avgJapa+' rds'}</strong></div>`
         +`<div class="p-a4-kpi"><small>Follow-ups (Done / Pend.)</small><strong>${totalFuDone} / ${totalFuPend}</strong></div>`
         +`</div>`
-        +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">${segBar('Attendance Distribution',attDist)}${segBar('Japa Sadhana Distribution',japaDist)}</div>`;
+        +`<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:14px">${segBar('Japa Sadhana Distribution',japaDist)}</div>`;
 
-      const bodyHtml=kpiHtml+(rows.length?'<div class="p-a4-sec"><h2>Student-by-Student Progress, Calling &amp; Follow-up Summary</h2>'
+      const bodyHtml=kpiHtml+(rows.length?'<div class="p-a4-sec"><h2>Student details</h2>'
         +'<table style="font-size:11.5px">'
         +'<colgroup><col style="width:15%"><col style="width:11%"><col style="width:16%"><col style="width:10%"><col style="width:14%"><col style="width:34%"></colgroup>'
         +'<thead><tr><th>Student &amp; Facilitator</th><th>Attendance</th><th>Sadhana</th><th>Calling</th><th>Follow-ups</th><th>Remarks &amp; Care Summary</th></tr></thead><tbody>'
@@ -43402,7 +43398,7 @@ label {
             +`<td style="font-size:11px;color:#1e293b;line-height:1.45;white-space:pre-line">${esc(remSummary)}</td>`
             +`</tr>`;
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
-      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress, Calling & Follow-up Report',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml}));
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml}));
     }
     function callingReportSafeText(value) {
       return String(value || '')
