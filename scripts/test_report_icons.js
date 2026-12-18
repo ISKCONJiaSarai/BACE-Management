@@ -1,0 +1,34 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync('public/index.html','utf8');
+const get=(first,next)=>{const a=html.indexOf(first),b=html.indexOf(next,a+1);assert.ok(a>=0&&b>a);return html.slice(a,b);};
+const iconCode=get('    const BACE_REPORT_ICONS','    function devoteeDemographicsChart');
+test('inline print and dashboard icons have distinct vector paths, labels stay as text',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(iconCode,ctx);
+ const keys=['people','japa','temple','mic','trend','grad','campus','pin','work','study','bars','target','list'];
+ const svg=keys.map(k=>ctx.baceReportIcon(k));
+ assert.equal(new Set(svg.map(x=>x.match(/ d="([^"]+)"/)[1])).size,keys.length);
+ assert.ok(svg.every(x=>x.includes('aria-hidden="true"')&&x.includes('focusable="false"')&&x.includes('<path')));
+ assert.match(html,/<h2>'\+baceReportIcon\('people',16\)/);
+ assert.match(html,/section-title">\$\{baceReportIcon\('target',17,true\)\} Attendance Breakdown/);
+});
+test('Devotee Analysis export paints the same dashboard icon lineup, then creates one PNG',async()=>{
+ const used=[], paths=[], pixels=[];
+ const ctx=new Proxy({stroke(p){if(p)paths.push(p.path);},measureText:t=>({width:t.length*8}),fillText(s){pixels.push(s);},createLinearGradient:()=>({addColorStop(){}})}, {get(o,k){return k in o?o[k]:()=>{};}});
+ const canvas={getContext:()=>ctx,toDataURL(type){assert.equal(type,'image/png');return 'data:image/png;base64,fixture';}};
+ let rendered=0;
+ const sandbox={window:{},document:{createElement:tag=>{assert.equal(tag,'canvas');return canvas;}},Image:class{set src(_) {this.onload();}}, BACE_PRABHUPADA_SRC:'',APP:{},DB:{sadhana:[]},currentDirectoryRows:()=>[{id:'example',name:'Example',sadhana:{rounds:16}}],canViewInDirectory:()=>true,isHiddenFromDirectory:()=>false,classifyDevoteeLocation:()=>'BACE Residents',getDevoteeRealAttendance:()=>({overall:90}),devoteeRoles:()=>[],classifyDevoteeDemographics:()=>'IIT Delhi',activeDepts:()=>[],drawUnifiedPosterHeader(){},drawCanvasRoundRect(){},useSafePosterText:ctx=>ctx,render:()=>rendered++,Path2D:class{constructor(p){this.path=p;}}};
+ vm.createContext(sandbox);
+ vm.runInContext(iconCode+get('    async function captureDevoteeStatsScreenshot','    async function shareDevoteeStatsPages')+'; globalThis.icons=BACE_REPORT_ICONS;',sandbox);
+ const native=sandbox.drawBaceReportIcon;
+ sandbox.drawBaceReportIcon=(c,k,...args)=>{used.push(k);native(c,k,...args);};
+ await sandbox.captureDevoteeStatsScreenshot();
+ assert.deepEqual(used,['people','japa','temple','mic','japa','grad','trend','campus','campus','work','study','grad','pin','temple']);
+ assert.deepEqual(paths,used.map(k=>sandbox.icons[k][2]));
+ assert.equal(canvas.width,1080);assert.equal(canvas.height,1480);
+ assert.equal(sandbox.APP.modal,'devotee-stats-photo'); assert.equal(rendered,1);
+ assert.equal(sandbox.APP.devoteeStatsShare.urls[0],'data:image/png;base64,fixture');
+ assert.ok(pixels.includes('Spiritual Levels'));
+});

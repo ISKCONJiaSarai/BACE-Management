@@ -27902,9 +27902,45 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     }
 
     /* Segmented Ribbon + Demographic Cards */
+
+    // One vector source keeps dashboard, photo and print icons identical without emoji fonts.
+    const BACE_REPORT_ICONS = Object.freeze({
+      people: ["#584291","#EDE5FA","M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M9 11a3 3 0 1 0 0-6a3 3 0 1 0 0 6M17 5a3 3 0 0 1 0 6m4 9v-2a4 4 0 0 0-3-4"],
+      japa: ["#087A56","#D8F4E8","M12 3v1m5 1 1 1m3 5h-1m-3 5-1 1M7 16l1 1m-5-6h1m2-6 1-1m3 17 2-4 2 4m-2-4v5"],
+      temple: ["#A44812","#FFF0D8","M3 21h18M5 21V12h14v9M3 12h18M6 12l2-5h8l2 5M9 7l3-5 3 5M10 21v-5h4v5"],
+      mic: ["#7043AD","#F0E4FA","M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zm-3 5v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"],
+      trend: ["#2459A0","#E6EFFF","M4 4v16h16M7 15l4-4 3 2 5-6m-4 0h4v4"],
+      grad: ["#6B429C","#F3E9FD","m2 9 10-5 10 5-10 5zm5 2.5v5c3 3 7 3 10 0v-5m5-2.5v6"],
+      campus: ["#9F5615","#FFF1D8","M3 9 12 4l9 5zM3 20h18M5 17h14M7 9v8m5-8v8m5-8v8"],
+      pin: ["#A13E55","#FBE7EC","M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Zm-4.7 0a2.3 2.3 0 1 0-4.6 0 2.3 2.3 0 0 0 4.6 0Z"],
+      work: ["#097658","#D8F4E8","M3 8h18v12H3zm6 0V5h6v3M3 13h18m-10 0v2h2v-2"],
+      study: ["#7043AD","#F0E4FA","M4 5h5a3 3 0 0 1 3 3v12a4 4 0 0 0-4-3H4Zm16 0h-5a3 3 0 0 0-3 3v12a4 4 0 0 1 4-3h4Z"],
+      bars: ["#584291","#EDE5FA","M4 4v16h16M8 16v-4m4 4V8m4 8v-6"],
+      target: ["#097658","#D8F4E8","M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-4 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-4 0h.01"],
+      list: ["#2459A0","#E6EFFF","M5 4h14v17H5zm4 5h6m-6 4h6m-6 4h6"]
+    });
+    function baceReportIcon(key, size=20, tile=true) {
+      key=Object.hasOwn(BACE_REPORT_ICONS,key)?key:'bars';
+      const [ink,bg,path]=BACE_REPORT_ICONS[key];
+      return '<svg xmlns="http://www.w3.org/2000/svg" data-bace-icon="'+key+'" width="'+size+'" height="'+size+'" viewBox="0 0 30 30" aria-hidden="true" focusable="false" style="display:inline-block;vertical-align:middle;flex:none">'+
+        (tile?'<rect width="30" height="30" rx="8" fill="'+bg+'"/>':'')+
+        '<path transform="translate(3 3)" d="'+path+'" fill="none" stroke="'+ink+'" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    function drawBaceReportIcon(ctx,key,x,y,size){
+      const [ink,bg,path]=BACE_REPORT_ICONS[key] || BACE_REPORT_ICONS.bars;
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.scale(size/30,size/30);
+      drawCanvasRoundRect(ctx,0,0,30,30,8,bg,null,0);
+      ctx.translate(3,3);
+      ctx.strokeStyle=ink;ctx.lineWidth=1.75;ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.stroke(new Path2D(path));
+      ctx.restore();
+    }
+
     function devoteeDemographicsChart(items) {
       const total = items.reduce((sum, i) => sum + i.count, 0) || 1;
-      const iconMap = { 'IIT Delhi': '🎓', 'Working Professionals': '💼', 'Coaching / Exam Prep': '📚', 'Other Colleges': '🏛️' };
+      const iconMap = { 'IIT Delhi': 'campus', 'Working Professionals': 'work', 'Coaching / Exam Prep': 'study', 'Other Colleges': 'grad' };
 
       return '<div class="dash-demog-wrap">' +
         '<div class="dash-demog-ribbon" title="Demographic distribution ribbon">' +
@@ -27915,7 +27951,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         '</div>' +
         '<div class="dash-demog-grid">' +
         items.map((it, idx) => {
-          const ic = iconMap[it.valKey] || '🎓';
+          const ic = baceReportIcon(iconMap[it.valKey] || 'grad',22,false);
           const pct = Math.round((it.count / total) * 100);
           const isFull = (idx === 0 && items.length === 3);
           return '<div class="dash-demog-tile' + (isFull ? ' full' : '') + '" data-act="dash-filter-devotees" data-filter-key="org" data-filter-val="' + esc(it.valKey) + '" style="--tile-color:' + it.color + (isFull ? ';grid-column:1 / -1' : '') + '" title="Click to filter ' + esc(it.label) + '">' +
@@ -28113,7 +28149,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-kpi-card" data-act="dash-filter-devotees" data-filter-key="all" title="Click to view all devotees in directory">
         <div class="dev-kpi-top">
           <span class="dev-kpi-label">Total Devotees</span>
-          <span class="dev-kpi-icon">👥</span>
+          <span class="dev-kpi-icon">${baceReportIcon('people',22,false)}</span>
         </div>
         <div class="dev-kpi-val">${devotees.length}</div>
         <div class="dev-kpi-sub">
@@ -28125,7 +28161,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-kpi-card" data-act="dash-filter-devotees" data-filter-key="rounds" data-filter-val="16" title="Click to filter devotees chanting 16 rounds">
         <div class="dev-kpi-top">
           <span class="dev-kpi-label">16+ Rounds Fixed</span>
-          <span class="dev-kpi-icon" style="color:#10B981;background:rgba(16,185,129,0.1)">📿</span>
+          <span class="dev-kpi-icon" style="color:#10B981;background:rgba(16,185,129,0.1)">${baceReportIcon('japa',22,false)}</span>
         </div>
         <div class="dev-kpi-val" style="color:#10B981">${r16Plus}</div>
         <div class="dev-kpi-sub">
@@ -28137,7 +28173,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-kpi-card" data-act="dash-filter-devotees" data-filter-key="residence" data-filter-val="BACE Residents" title="Click to view devotees residing in BACE">
         <div class="dev-kpi-top">
           <span class="dev-kpi-label">BACE Residents</span>
-          <span class="dev-kpi-icon" style="color:#FF6600;background:rgba(255,102,0,0.1)">🛕</span>
+          <span class="dev-kpi-icon" style="color:#FF6600;background:rgba(255,102,0,0.1)">${baceReportIcon('temple',22,false)}</span>
         </div>
         <div class="dev-kpi-val" style="color:#FF6600">${locBace}</div>
         <div class="dev-kpi-sub">
@@ -28149,7 +28185,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-kpi-card" data-act="dash-filter-devotees" data-filter-key="role" data-filter-val="leader" title="Click to view preachers, facilitators & coordinators">
         <div class="dev-kpi-top">
           <span class="dev-kpi-label">Total Preachers</span>
-          <span class="dev-kpi-icon" style="color:#8B5CF6;background:rgba(139,92,246,0.1)">🎙️</span>
+          <span class="dev-kpi-icon" style="color:#8B5CF6;background:rgba(139,92,246,0.1)">${baceReportIcon('mic',22,false)}</span>
         </div>
         <div class="dev-kpi-val" style="color:#8B5CF6">${preacherCount}</div>
         <div class="dev-kpi-sub">
@@ -28165,7 +28201,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-dash-card">
         <div class="dev-dash-card-header">
           <div>
-            <div class="dev-dash-card-title"><span>📿</span> Japa Rounds</div>
+            <div class="dev-dash-card-title">${baceReportIcon('japa',20,true)} Japa Rounds</div>
             <div class="dev-dash-card-sub">Avg: <b>${avgRounds} rounds/day</b></div>
           </div>
         </div>
@@ -28178,7 +28214,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-dash-card">
         <div class="dev-dash-card-header">
           <div>
-            <div class="dev-dash-card-title"><span>📈</span> Attendance Tiers</div>
+            <div class="dev-dash-card-title">${baceReportIcon('trend',20,true)} Attendance Tiers</div>
             <div class="dev-dash-card-sub">Community avg: <b>${avgAtt}%</b></div>
           </div>
         </div>
@@ -28191,7 +28227,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-dash-card">
         <div class="dev-dash-card-header">
           <div>
-            <div class="dev-dash-card-title"><span>🎓</span> Spiritual Levels</div>
+            <div class="dev-dash-card-title">${baceReportIcon('grad',20,true)} Spiritual Levels</div>
             <div class="dev-dash-card-sub">Community progression ladder</div>
           </div>
         </div>
@@ -28204,7 +28240,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-dash-card">
         <div class="dev-dash-card-header">
           <div>
-            <div class="dev-dash-card-title"><span>🏛️</span> Demographics</div>
+            <div class="dev-dash-card-title">${baceReportIcon('campus',20,true)} Demographics</div>
             <div class="dev-dash-card-sub">Campus & career background</div>
           </div>
         </div>
@@ -28217,7 +28253,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-dash-card">
         <div class="dev-dash-card-header">
           <div>
-            <div class="dev-dash-card-title"><span>📍</span> Residence Clusters</div>
+            <div class="dev-dash-card-title">${baceReportIcon('pin',20,true)} Residence Clusters</div>
             <div class="dev-dash-card-sub">Ashram, Jia Sarai & NCR</div>
           </div>
         </div>
@@ -28230,7 +28266,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       <div class="dev-dash-card">
         <div class="dev-dash-card-header">
           <div>
-            <div class="dev-dash-card-title"><span>🛕</span> Seva Allocation</div>
+            <div class="dev-dash-card-title">${baceReportIcon('temple',20,true)} Seva Allocation</div>
             <div class="dev-dash-card-sub">Active volunteer engagement</div>
           </div>
         </div>
@@ -31982,7 +32018,7 @@ label {
       })}
 
   ${baceTeamPanel(baceReportDepartment('morning'))}
-  <div class="section-title">📊 Executive Key Metrics</div>
+  <div class="section-title">${baceReportIcon('bars',17,true)} Executive Key Metrics</div>
   <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
     <div class="stat-card">
       <div class="lbl">Total Devotees</div>
@@ -32002,7 +32038,7 @@ label {
     </div>
   </div>
 
-  <div class="section-title">🎯 Attendance Breakdown (${periodTitle})</div>
+  <div class="section-title">${baceReportIcon('target',17,true)} Attendance Breakdown (${periodTitle})</div>
   <div class="pdf-bar-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0">
       <span style="font-size:11.5px;font-weight:800;color:#0f172a">📊 Sadhana Arrival &amp; Check-in Distribution</span>
@@ -32031,7 +32067,7 @@ label {
     </div>
   </div>
 
-  <div class="section-title">📋 Devotee Attendance Register (${visibleDevs.length} Devotees Listed)</div>
+  <div class="section-title">${baceReportIcon('list',17,true)} Devotee Attendance Register (${visibleDevs.length} Devotees Listed)</div>
   <p class="preview-table-hint" style="display:none">Swipe the table to see all columns.</p>
   <div class="table-box morning-attendance-register" tabindex="0" role="region" aria-label="Devotee Attendance Register">
     <table>
@@ -32137,7 +32173,7 @@ label {
       })}
 
   ${baceTeamPanel(baceReportDepartment('morning'))}
-  <div class="section-title">📊 Executive Key Metrics</div>
+  <div class="section-title">${baceReportIcon('bars',17,true)} Executive Key Metrics</div>
   <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
     <div class="stat-card">
       <div class="lbl">Devotees Tracked</div>
@@ -32157,7 +32193,7 @@ label {
     </div>
   </div>
 
-  <div class="section-title">📊 Sadhana Performance &amp; Growth Matrix (${list.length} Devotees)</div>
+  <div class="section-title">${baceReportIcon('bars',17,true)} Sadhana Performance &amp; Growth Matrix (${list.length} Devotees)</div>
   <div class="table-box">
     <table>
       <thead>
@@ -36080,7 +36116,7 @@ label {
       })}
 
   ${baceTeamPanel(baceReportDepartment(deptKey))}
-  <div class="section-title">📊 Executive Key Metrics</div>
+  <div class="section-title">${baceReportIcon('bars',17,true)} Executive Key Metrics</div>
   <div class="stats-grid" style="grid-template-columns: repeat(5, 1fr);">
     <div class="stat-card">
       <div class="lbl">Active Servants</div>
@@ -36104,7 +36140,7 @@ label {
     </div>
   </div>
 
-  <div class="section-title">📋 Individual Devotee Seva Register (${stats.length} Devotees)</div>
+  <div class="section-title">${baceReportIcon('list',17,true)} Individual Devotee Seva Register (${stats.length} Devotees)</div>
   <div class="table-box">
     <table>
       <thead>
@@ -43325,7 +43361,7 @@ label {
     }
     function baceTeamPanel(entity,batchTeam=false,title=''){
       const roles=baceTeamRoleRows(entity,batchTeam);if(!roles.length)return '';
-      return '<section class="bace-report-team"><h2>'+esc(title||(batchTeam?'Batch team':'Department team'))+'</h2><dl>'+roles.map(([role,names])=>'<div><dt>'+esc(role)+'</dt><dd>'+esc(names)+'</dd></div>').join('')+'</dl></section>';
+      return '<section class="bace-report-team"><h2>'+baceReportIcon('people',16)+' '+esc(title||(batchTeam?'Batch team':'Department team'))+'</h2><dl>'+roles.map(([role,names])=>'<div><dt>'+esc(role)+'</dt><dd>'+esc(names)+'</dd></div>').join('')+'</dl></section>';
     }
     function baceReportDepartment(key){
       const needle={morning:'morning program',deity:'deity',cleaning:'cleaning'}[key];
@@ -43335,7 +43371,7 @@ label {
       const notes=batchActs(b.id).filter(a=>a.date>=range.from&&a.date<=range.to&&String(a.report||'').trim()).map(a=>'<p><strong>'+esc(fmtD(a.date))+'</strong> '+esc(a.report)+'</p>').join('');
       const actions=batchActs(b.id).filter(a=>a.date>=range.from&&a.date<=range.to&&(a.budget?.allocated||a.budget?.spent));
       let accounts='';if(actions.length){const allocated=actions.reduce((x,a)=>x+(Number(a.budget?.allocated)||0),0),spent=actions.reduce((x,a)=>x+(Number(a.budget?.spent)||0),0);accounts='<h2>Accounts</h2><p>Allocated: '+esc(money(allocated))+' &nbsp; Spent: '+esc(money(spent))+' &nbsp; Balance: '+esc(money(allocated-spent))+'</p>';}
-      return '<section class="p-a4-sec">'+(notes?'<h2>Class notes</h2>'+notes:'')+accounts+'</section>';
+      return '<section class="p-a4-sec">'+(notes?'<h2>'+baceReportIcon('study',17)+' Class notes</h2>'+notes:'')+accounts+'</section>';
     }
     async function openBatchOverviewPDF(bid,requestedRange=null){
       const b=batch(bid);if(!b?.access?.report)return;
@@ -43353,9 +43389,9 @@ label {
         +'<div class="p-a4-kpi"><small>Attendance rate</small><strong>'+esc(stats?.rate==null?'Unknown':stats.rate+'%')+'</strong></div>'
         +'<div class="p-a4-kpi"><small>Students attended</small><strong>'+esc(rep?String(uniqueAttended):'Not recorded')+'</strong></div>'
         +'</div>'
-        +'<div class="p-a4-sec"><h2>Attendance by class</h2>'+baceComparisonColumns(stats?.activities||[])+'</div>'
-        +'<div class="p-a4-sec"><h2>Attendance Breakdown</h2>'+preachBreakdownHtml(stats,true)+'</div>'
-        +'<div class="p-a4-sec"><h2>Class details</h2>'+bacePreachClassTable(b,heldActs)+'</div>'
+        +'<div class="p-a4-sec"><h2>'+baceReportIcon('trend',17)+' Attendance by class</h2>'+baceComparisonColumns(stats?.activities||[])+'</div>'
+        +'<div class="p-a4-sec"><h2>'+baceReportIcon('target',17)+' Attendance Breakdown</h2>'+preachBreakdownHtml(stats,true)+'</div>'
+        +'<div class="p-a4-sec"><h2>'+baceReportIcon('list',17)+' Class details</h2>'+bacePreachClassTable(b,heldActs)+'</div>'
         +(upcoming.length?'<div class="p-a4-sec"><h2>Upcoming Classes</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Time</th></tr></thead><tbody>'+upcoming.map(a=>'<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(preachSessionTitle(a,b))+'</td><td>'+esc(preachSessionSpeaker(a)||'—')+'</td><td>'+esc(a.time||a.start||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
       const pm=bacePreviousMonth(range.from),prior=computePreachReport(bid,pm,pm)?.batch?.rate;
       prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml:baceTeamPanel(b,true)+bodyHtml+baceReportComparison(stats?.rate,prior)+baceBatchReportExtras(b,range)}));
@@ -48605,15 +48641,17 @@ label {
       await Promise.all([new Promise(resolve=>{const i=new Image();i.onload=()=>{window._baceLogoImg=i;resolve();};i.onerror=resolve;i.src='/logo.png?v=2';}),new Promise(resolve=>{const i=new Image();i.onload=()=>{window._bacePrabhupadaImg=i;resolve();};i.onerror=resolve;i.src=BACE_PRABHUPADA_SRC||'/prabhupada.png';})]);
       drawUnifiedPosterHeader(ctx,0,0,W,148,'ISKCON BACE - JIA SARAI','Community Analytics Overview');
 
+      ctx.textBaseline = 'alphabetic';
+
       // 4 KPI Cards Row
       const pad = 32, gap = 16;
       const kpiW = (W - pad * 2 - gap * 3) / 4;
       const kpiY = 172, kpiH = 128;
       const kpis = [
-        { lbl: 'TOTAL DEVOTEES', val: devotees.length, sub: 'Directory', col: '#45218B' },
-        { lbl: '16+ ROUNDS FIXED', val: r16, sub: (devotees.length ? Math.round((r16 / devotees.length) * 100) : 0) + '% fixed', col: '#10B981' },
-        { lbl: 'BACE RESIDENTS', val: locBace, sub: 'Ashram sevaks', col: '#EA580C' },
-        { lbl: 'TOTAL PREACHERS', val: preacherCount, sub: 'Fac & Coords', col: '#8B5CF6' }
+        { lbl: 'TOTAL DEVOTEES', icon: 'people', val: devotees.length, sub: 'Directory', col: '#45218B' },
+        { lbl: '16+ ROUNDS FIXED', icon: 'japa', val: r16, sub: (devotees.length ? Math.round((r16 / devotees.length) * 100) : 0) + '% fixed', col: '#10B981' },
+        { lbl: 'BACE RESIDENTS', icon: 'temple', val: locBace, sub: 'Ashram sevaks', col: '#EA580C' },
+        { lbl: 'TOTAL PREACHERS', icon: 'mic', val: preacherCount, sub: 'Fac & Coords', col: '#8B5CF6' }
       ];
       kpis.forEach((k, idx) => {
         const x = pad + idx * (kpiW + gap);
@@ -48627,7 +48665,8 @@ label {
         ctx.fillRect(x + 18, kpiY, kpiW - 36, 4);
         ctx.fillStyle = '#6B6280';
         ctx.font = '700 13px Manrope, sans-serif';
-        ctx.fillText(k.lbl, x + 18, kpiY + 30, kpiW - 36);
+        drawBaceReportIcon(ctx,k.icon, x + kpiW - 53, kpiY + 18, 34);
+        ctx.fillText(k.lbl, x + 18, kpiY + 34, kpiW - 77);
         ctx.fillStyle = k.col;
         ctx.font = '800 38px Manrope, sans-serif';
         ctx.fillText(String(k.val), x + 18, kpiY + 77);
@@ -48636,7 +48675,7 @@ label {
         ctx.fillText(k.sub, x + 18, kpiY + 112, kpiW - 36);
       });
 
-      const drawCard = (x, y, w, h, title, sub) => {
+      const drawCard = (x, y, w, h, title, sub, icon) => {
         ctx.textAlign = "left";
         rRect(x, y, w, h, 18);
         ctx.fillStyle = '#FFFFFF';
@@ -48646,10 +48685,11 @@ label {
         ctx.stroke();
         ctx.fillStyle = '#21163F';
         ctx.font = '800 20px Manrope, sans-serif';
-        ctx.fillText(cleanPosterText(title).trim(), x + 22, y + 36);
+        drawBaceReportIcon(ctx,icon, x + 22, y + 22, 38);
+        ctx.fillText(title, x + 71, y + 39, w - 95);
         ctx.fillStyle = '#716A82';
         ctx.font = '600 14px Manrope, sans-serif';
-        ctx.fillText(sub, x + 22, y + 58);
+        ctx.fillText(sub, x + 71, y + 59, w - 95);
       };
 
       const colW = (W - pad * 2 - 20) / 2;
@@ -48657,7 +48697,7 @@ label {
 
       // Card 1: Japa Rounds (Donut + Legend)
       const avgR = devotees.length ? (totR / devotees.length).toFixed(1) : '0';
-      drawCard(pad, r1Y, colW, r1H, '📿 Japa Rounds', `Average: ${avgR} rounds/day`);
+      drawCard(pad, r1Y, colW, r1H, 'Japa Rounds', `Average: ${avgR} rounds/day`, 'japa');
       const slices = [
         { lbl: '16+ Rounds', val: r16, col: '#10B981' },
         { lbl: '8–15 Rounds', val: r8, col: '#6366F1' },
@@ -48707,7 +48747,7 @@ label {
 
       // Card 2: Spiritual Levels (4 Batch Level Categories)
       const rX = pad + colW + 20;
-      drawCard(rX, r1Y, colW, r1H, '🎓 Spiritual Levels', '4 Batch Level Categories');
+      drawCard(rX, r1Y, colW, r1H, 'Spiritual Levels', '4 Batch Level Categories', 'grad');
       const lvls = [
         { tag: 'L4', lbl: 'Discipleship', val: b4, col: '#DC2626' },
         { tag: 'L3', lbl: 'Committed', val: b3, col: '#D97706' },
@@ -48746,7 +48786,7 @@ label {
       // Row 2: Attendance Tiers & Demographics
       const r2Y = 682, r2H = 340;
       const avgA = devotees.length ? Math.round(totAtt / devotees.length) : 0;
-      drawCard(pad, r2Y, colW, r2H, '📈 Attendance Tiers', `Community avg: ${avgA}%`);
+      drawCard(pad, r2Y, colW, r2H, 'Attendance Tiers', `Community avg: ${avgA}%`, 'trend');
       const atts = [
         { lbl: 'Regular (≥80%)', val: attHigh, col: '#10B981' },
         { lbl: 'Moderate (60–79%)', val: attReg, col: '#3B82F6' },
@@ -48772,12 +48812,12 @@ label {
         ctx.fill();
       });
 
-      drawCard(rX, r2Y, colW, r2H, '🏛️ Demographics', 'Campus, Coaching & Work');
+      drawCard(rX, r2Y, colW, r2H, 'Demographics', 'Campus, Coaching & Work', 'campus');
       const demos = [
-        { lbl: 'IIT Delhi', sub: 'Students', val: dIit, col: '#FF6600', em: '🎓' },
-        { lbl: 'Working Pros', sub: 'Corporate', val: dWork, col: '#10B981', em: '💼' },
-        { lbl: 'Coaching / Prep', sub: 'Exams', val: dCoach, col: '#8B5CF6', em: '📚' },
-        { lbl: 'Other Colleges', sub: 'Campuses', val: dOther, col: '#3B82F6', em: '🏛️' }
+        { lbl: 'IIT Delhi', sub: 'Students', val: dIit, col: '#FF6600', icon: 'campus' },
+        { lbl: 'Working Pros', sub: 'Corporate', val: dWork, col: '#10B981', icon: 'work' },
+        { lbl: 'Coaching / Prep', sub: 'Exams', val: dCoach, col: '#8B5CF6', icon: 'study' },
+        { lbl: 'Other Colleges', sub: 'Campuses', val: dOther, col: '#3B82F6', icon: 'grad' }
       ];
       const tileW = (colW - 56) / 2, tileH = 102;
       demos.forEach((dm, i) => {
@@ -48792,8 +48832,7 @@ label {
         ctx.stroke();
         ctx.fillStyle = dm.col;
         ctx.fillRect(tx, ty + 14, 4, tileH - 28);
-        ctx.font = '20px Manrope, sans-serif';
-        ctx.fillText(dm.em, tx + 14, ty + 36);
+        drawBaceReportIcon(ctx,dm.icon, tx + 14, ty + 15, 30);
         ctx.fillStyle = '#21163F';
         ctx.font = '800 28px Manrope, sans-serif';
         ctx.textAlign = 'right';
@@ -48810,7 +48849,7 @@ label {
 
       // Row 3: Residence Clusters & Seva Allocation
       const r3Y = 1042, r3H = 355;
-      drawCard(pad, r3Y, colW, r3H, '📍 Residence Clusters', 'Ashram, Jia Sarai & NCR');
+      drawCard(pad, r3Y, colW, r3H, 'Residence Clusters', 'Ashram, Jia Sarai & NCR', 'pin');
       const locs = [
         { lbl: 'BACE Residents', val: locBace, col: '#FF6600' },
         { lbl: 'Jia Sarai Local', val: locJia, col: '#10B981' },
@@ -48833,7 +48872,7 @@ label {
         ctx.textAlign = 'left';
       });
 
-      drawCard(rX, r3Y, colW, r3H, '🛕 Seva Allocation', 'Department Distribution');
+      drawCard(rX, r3Y, colW, r3H, 'Seva Allocation', 'Department Distribution', 'temple');
       const sevaColors = ['#FF6600', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B'];
       depts.slice(0, 5).forEach((dp, i) => {
         const y = r3Y + 95 + i * 50;
