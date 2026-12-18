@@ -26041,6 +26041,10 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
               </select>
             </div>
           </div>
+          <div class="field" style="min-width:0">
+            <label for="onboarding-initiated-name">Initiated Name (optional)</label>
+            <input id="onboarding-initiated-name" type="text" name="initiatedName" maxlength="120" value="${esc(d.initiatedName || '')}" style="width:100%;min-width:0;box-sizing:border-box">
+          </div>
 
           <div class="form-row">
             <div class="field" style="min-width:0">
@@ -26332,13 +26336,14 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
                   id: targetId || ('d_' + Date.now()),
                   status: 'Pending Approval'
                 });
-                d._suggestedMatchId = item.suggestedMatch?.id || item.suggestedMatch?._id || '';
+                d._approvalMatches = item.similarMatches || [];
                 DB.devotees.unshift(d);
                 addedAny = true;
               } else {
+                if (d.name !== item.devotee.name || (d.initiatedName || '') !== (item.devotee.initiatedName || '') || JSON.stringify(d._approvalMatches || []) !== JSON.stringify(item.similarMatches || [])) addedAny = true;
                 Object.assign(d, normalizeDevotee({ ...d, ...item.devotee }));
                 if (targetId) d.id = targetId;
-                d._suggestedMatchId = item.suggestedMatch?.id || item.suggestedMatch?._id || d._suggestedMatchId || '';
+                d._approvalMatches = item.similarMatches || [];
                 if (d.status !== 'Pending Approval') {
                   d.status = 'Pending Approval';
                   addedAny = true;
@@ -28751,6 +28756,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
           return `<div class="dev-prof-grid">
             ${profSection('👤', 'Basic Information', [
               kvRow('Full name', esc(d.name)),
+              ...(d.initiatedName ? [kvRow('Initiated Name', esc(d.initiatedName))] : []),
               kvRow('Gender', `<span class="badge ${d.gender === 'Female' ? 'b-amber' : 'b-indigo'}">${esc(d.gender || 'Male')}</span>`),
               kvRow('Status', sbadge(d.status)),
               kvRow('Date of birth', d.dob ? fmtD(d.dob) : '—')
@@ -44290,7 +44296,7 @@ label {
 
     function saveDevoteesToStorage() {
       try {
-        const list = (DB.devotees || []).map(d => ({
+        const list = (DB.devotees || []).map(({initiatedName, _approvalMatches, ...d}) => ({
           ...d,
           id: d.id, _id: d._id, customId: d.customId, name: d.name, email: d.email, phone: d.phone,
           batch: d.batch, level: d.level, facilitator: d.facilitator,
@@ -45943,20 +45949,27 @@ label {
        ${pendingDevs.map(d => {
          const dPhone = String(d.phone || '').replace(/\D/g, '').slice(-10);
          const dEmail = String(d.email || '').toLowerCase().trim();
-         const allScored = existingNonPending
+         const existingById = new Map(existingNonPending.map(ex => [String(ex.id),ex]));
+         for (const m of d._approvalMatches || []) {
+           const ex = [...existingById.values()].find(ex => [ex.id,ex._id,ex.customId].includes(m.id) || ex._id === m._id);
+           if (!ex) existingById.set(String(m.id),m);
+         }
+         const allScored = [...existingById.values()]
            .filter(ex => ex.id !== d.id)
            .map(ex => {
              const exPhone = String(ex.phone || '').replace(/\D/g, '').slice(-10);
              const exEmail = String(ex.email || '').toLowerCase().trim();
              const contactMatch = (dPhone && exPhone && dPhone === exPhone) || (dEmail && exEmail && dEmail === exEmail);
-             const score = contactMatch ? 1 : scorePendingNameMatch(d.name, ex.name);
+             const names = [d.name,d.initiatedName].filter(Boolean);
+             const aliases = [ex.name,ex.initiatedName].filter(Boolean);
+             const remote = (d._approvalMatches || []).find(m => m.id === ex.id || (m._id && m._id === ex._id));
+             const nameKey = n=>n.normalize('NFC').toLowerCase().trim().replace(/\s+/g,' ');
+             const score = contactMatch ? 1 : Math.max(remote?.score||0,...names.flatMap(n=>aliases.map(alias=>nameKey(n)===nameKey(alias)?1:scorePendingNameMatch(n,alias))));
              return { ex, score };
            })
            .sort((a, b) => b.score - a.score || (a.ex.name || '').localeCompare(b.ex.name || ''));
-         const serverMatch = d._suggestedMatchId ? existingNonPending.find(ex => ex.id === d._suggestedMatchId || ex.customId === d._suggestedMatchId || ex._id === d._suggestedMatchId) : null;
-         const topClientMatch = allScored[0] && allScored[0].score >= 0.55 ? allScored[0].ex : null;
-         const bestMatch = serverMatch || topClientMatch;
-         const scoredMatches = allScored.filter(m => m.score >= 0.5 || (bestMatch && m.ex.id === bestMatch.id));
+         const scoredMatches = allScored.filter(m => m.score >= 0.5).slice(0, 8);
+         const bestMatch = scoredMatches[0]?.ex;
          return `
          <div class="card pad" style="border:1px solid var(--line);border-radius:16px;background:var(--paper-card);box-shadow:var(--sh-1);display:flex;flex-direction:column;justify-content:space-between">
            <div>
@@ -45964,6 +45977,7 @@ label {
                ${av(d.name, 'l')}
                <div style="flex:1;min-width:0">
                  <div style="font-size:16px;font-weight:700;color:var(--ink)">${esc(d.name)}</div>
+                 ${d.initiatedName ? `<div class="tiny" style="margin-top:2px">Initiated Name: ${esc(d.initiatedName)}</div>` : ''}
                  <div class="tiny" style="color:var(--ink-2);margin-top:2px">${esc(d.email || 'No email')} · ${esc(d.phone || 'No phone')}</div>
                  <div style="margin-top:5px">${badge('Pending Approval', 'amber')} ${d.org ? badge(d.org, 'saffron') : ''}</div>
                </div>
@@ -45983,16 +45997,16 @@ label {
              <div style="margin-bottom:12px;padding:10px;border-radius:10px;background:var(--paper-warm,#f8f6f2);border:1px solid var(--line)">
                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
                  <span class="tiny" style="font-weight:700;color:var(--ink-2)">Link to existing profile</span>
-                 ${bestMatch ? `<span class="tiny" style="font-weight:700;color:#b45309;background:#fef3c7;padding:2px 8px;border-radius:999px">Match: ${esc(bestMatch.name)}</span>` : ''}
+                 ${bestMatch ? `<span class="tiny" style="font-weight:700;color:#b45309;background:#fef3c7;padding:2px 8px;border-radius:999px">Possible match: ${esc(bestMatch.name)}</span>` : ''}
                </div>
                <select class="inp" data-link-select="${esc(d.id)}" style="width:100%;font-size:13px;padding:8px 10px">
-                 <option value="">Create new profile</option>
+                 ${bestMatch ? '<option value="">Is this the same devotee? Choose an option</option>' : ''}
+                 <option value="new">Approve as a new profile</option>
                  ${scoredMatches.map(({ ex, score }) => {
                    const bName = ex.batch ? (batch(ex.batch)?.name || '') : '';
                    const tag = score >= 0.55 ? ' ★' : '';
-                   const label = `${ex.name}${bName ? ' · ' + bName : ''}${ex.phone ? ' · ' + ex.phone : ''}${tag}`;
-                   const sel = bestMatch && bestMatch.id === ex.id ? 'selected' : '';
-                   return `<option value="${esc(ex.id)}" ${sel}>${esc(label)}</option>`;
+                   const label = `${ex.name}${ex.initiatedName ? ' / ' + ex.initiatedName : ''}${bName ? ' · ' + bName : ''}${ex.phone ? ' · ' + ex.phone : ''}${tag}`;
+                   return `<option value="${esc(ex.id)}">Link to ${esc(label)}</option>`;
                  }).join('')}
                </select>
                <label class="tiny" style="display:block;margin-top:10px;font-weight:700">Batch
@@ -47142,6 +47156,7 @@ label {
               if (serverDev._id && !localDev._id) localDev._id = String(serverDev._id);
               if (targetId && !localDev.customId) localDev.customId = targetId;
               if (serverDev.name) localDev.name = serverDev.name;
+              if (serverDev.initiatedName !== undefined) localDev.initiatedName = serverDev.initiatedName;
               if (serverDev.gender) localDev.gender = serverDev.gender;
               if (serverDev.phone) localDev.phone = serverDev.phone;
               if (serverDev.email) localDev.email = serverDev.email;
@@ -47560,6 +47575,7 @@ label {
               if (serverDev._id && !localDev._id) { localDev._id = String(serverDev._id); changed = true; }
               if (targetId && !localDev.customId) { localDev.customId = targetId; changed = true; }
               if (serverDev.name) localDev.name = serverDev.name;
+              if (serverDev.initiatedName !== undefined && localDev.initiatedName !== serverDev.initiatedName) { localDev.initiatedName = serverDev.initiatedName; changed = true; }
               if (serverDev.gender) localDev.gender = serverDev.gender;
               if (serverDev.phone !== undefined && localDev.phone !== serverDev.phone) { localDev.phone = serverDev.phone; changed = true; }
               if (serverDev.email !== undefined && localDev.email !== serverDev.email) { localDev.email = serverDev.email; changed = true; }
@@ -49095,6 +49111,7 @@ label {
       openForm(d ? 'Edit devotee' : 'Add devotee', [
         FLD('_g1', 'Basic Information', 'group'),
         FLD('name', 'Full name', 'text', { v: d?.name || '', ph: 'e.g. Mukunda Datta Das' }),
+        FLD('initiatedName', 'Initiated Name (optional)', 'text', { v: d?.initiatedName || '' }),
         FLD('gender', 'Gender', 'select', { v: d?.gender || 'Male', opts: ['Male', 'Female'], half: 1 }),
         FLD('status', 'Status', 'select', { v: d?.status || 'Active', opts: ['Active', 'Inactive', 'New', 'Irregular'], half: 1 }),
         FLD('dob', 'Date of birth', 'date', { v: d?.dob || '' }),
@@ -49591,6 +49608,7 @@ label {
 
         const payload = {
           name: d.name,
+          initiatedName: d.initiatedName,
           phone: d.phone,
           email: d.email,
           dob: d.dob || undefined,
@@ -49753,7 +49771,9 @@ label {
       const d = dv(id) || DB.devotees.find(x => x.id === id || x.customId === id);
       const name = d ? d.name : 'Devotee';
       const linkSel = document.querySelector(`[data-link-select="${id}"]`);
-      const linkToDevoteeId = linkSel ? String(linkSel.value || '').trim() : '';
+      const linkChoice = linkSel ? String(linkSel.value || '').trim() : '';
+      if (linkSel && !linkChoice) { toast('Choose whether to link the existing profile or approve as new.'); return; }
+      const linkToDevoteeId = linkChoice === 'new' ? '' : linkChoice;
       const selectedBatch = document.querySelector(`[data-approve-batch="${id}"]`)?.value || '';
       const field = key => document.querySelector(`[data-approve-${key}="${id}"]`)?.value || '';
       const role = field('role');
@@ -51576,6 +51596,7 @@ label {
             if (prevRole !== roleKey) d.history.push({ type: 'Role', from: ROLES[prevRole]?.name || prevRole, to: roleObj.name, date: iso(TODAY) });
             Object.assign(d, {
               name: v.name.trim(),
+              initiatedName: String(v.initiatedName || '').trim().slice(0, 120),
               gender: (v.gender === 'Female' || v.gender === 'female' || v.gender === 'F') ? 'Female' : 'Male',
               phone: v.phone.trim(),
               email: v.email.trim(),
@@ -51651,6 +51672,7 @@ label {
             const d = normalizeDevotee({
               id: uid('d'),
               name: v.name.trim(),
+              initiatedName: String(v.initiatedName || '').trim().slice(0, 120),
               gender: (v.gender === 'Female' || v.gender === 'female' || v.gender === 'F') ? 'Female' : 'Male',
               dob: v.dob || '',
               phone: v.phone.trim(),

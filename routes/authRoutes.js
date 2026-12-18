@@ -203,7 +203,7 @@ router.post('/google', async (req, res) => {
     const determinedRole = isBaceAdmin ? 'admin' : (isCounsellor ? 'counsellor' : (isSuryaAreaLeader ? 'area_leader' : devoteeRole));
     
     // An existing devotee configured in the temple database is automatically approved (unless explicitly Inactive)
-    const isExistingValidDevotee = devoteeDoc && isEmailInDb && devoteeDoc.status !== 'Inactive';
+    const isExistingValidDevotee = devoteeDoc && isEmailInDb && !['Inactive', 'Pending Approval'].includes(devoteeDoc.status);
     const isAutoApproved = isBaceAdmin || isSuryaAreaLeader || isCounsellor || isExistingValidDevotee;
 
     // Promote devotee to Active if they are now approved
@@ -396,11 +396,11 @@ router.get('/me', protect, async (req, res) => {
     if (user.email) {
       const devsWithEmail = await Devotee.find({
         email: { $regex: new RegExp('^' + escapeRegex(user.email.toLowerCase().trim()) + '$', 'i') }
-      }).sort({ createdAt: 1 });
+      }).select('+initiatedName').sort({ createdAt: 1 });
       devoteeDoc = devsWithEmail.find(d => !d.customId?.startsWith('d_g_')) || devsWithEmail[0];
     }
     if (!devoteeDoc && user.devotee) {
-      devoteeDoc = await Devotee.findById(user.devotee);
+      devoteeDoc = await Devotee.findById(user.devotee).select('+initiatedName');
     }
     if (devoteeDoc) {
       user.devotee = devoteeDoc._id;
@@ -413,7 +413,7 @@ router.get('/me', protect, async (req, res) => {
       await devoteeDoc.save();
     }
 
-    const isValidDevotee = devoteeDoc && devoteeDoc.status !== 'Inactive';
+    const isValidDevotee = devoteeDoc && !['Inactive', 'Pending Approval'].includes(devoteeDoc.status);
 
     if (!devoteeDoc && !isBace && !isSurya && !isCounsellor) {
       // Devotee was deleted from the main database
@@ -509,7 +509,7 @@ router.post('/complete-profile', protect, async (req, res) => {
       });
     }
 
-    let devoteeDoc = await Devotee.findById(user.devotee);
+    let devoteeDoc = await Devotee.findById(user.devotee).select("+initiatedName");
 
     if (!devoteeDoc) {
       const customId = `d_${Date.now()}`;
@@ -523,6 +523,7 @@ router.post('/complete-profile', protect, async (req, res) => {
 
     const {
       name,
+      initiatedName,
       gender,
       dob,
       phone,
@@ -547,7 +548,11 @@ router.post('/complete-profile', protect, async (req, res) => {
       source
     } = req.body;
 
+    if (initiatedName !== undefined && (typeof initiatedName !== 'string' || initiatedName.trim().length > 120)) {
+      return res.status(400).json({success:false,message:'Enter an initiated name of up to 120 characters.'});
+    }
     if (name) devoteeDoc.name = name.trim();
+    if (initiatedName !== undefined) devoteeDoc.initiatedName = initiatedName.trim();
     if (gender) devoteeDoc.gender = gender;
     if (dob) devoteeDoc.dob = new Date(dob);
     if (phone) devoteeDoc.phone = phone.trim();
@@ -627,6 +632,13 @@ router.post('/complete-profile', protect, async (req, res) => {
 /**
  * Compute name similarity score (0..1) between two devotee names.
  */
+function scoreProfileNames(applicant, existing) {
+  const names = person => [person?.name, person?.initiatedName].filter(n => typeof n === 'string' && n.trim());
+  const normalize = name => name.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
+  return Math.max(0, ...names(applicant).flatMap(a => names(existing).map(b =>
+    normalize(a) === normalize(b) ? 1 : scoreDevoteeNameMatch(a, b))));
+}
+
 function scoreDevoteeNameMatch(nameA, nameB) {
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   const a = norm(nameA);
@@ -743,17 +755,17 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
   try {
     const pendingUsers = await User.find({
       approvalStatus: { $in: ['pending_approval', 'pending_profile'] }
-    }).populate('devotee');
+    }).populate({path:'devotee',select:'+initiatedName'});
 
     // Also get devotees with status 'Pending Approval' who may not have a user yet
     const pendingDevotees = await Devotee.find({
       status: 'Pending Approval'
-    }).sort({ createdAt: -1 });
+    }).select('+initiatedName').sort({ createdAt: -1 });
 
     // Existing non-pending devotees for name-similarity matching (excluding legacy directory duplicates)
     const rawExistingDevotees = await Devotee.find({
       status: { $ne: 'Pending Approval' }
-    }).select('_id customId name email phone dob address residence batch dept careGroup facilitator mentor roles history batchRole appointment status createdAt morningAttendance').lean();
+    }).select('_id customId name +initiatedName email phone dob address residence batch dept careGroup facilitator mentor roles history batchRole appointment status createdAt morningAttendance').lean();
     const dupCandidates = rawExistingDevotees.filter(isLegacyMorningCopy);
     const linkedIds = new Set(dupCandidates.length
       ? (await User.find({ devotee: { $in: dupCandidates.map(d => d._id) } }).distinct('devotee')).map(String)
@@ -761,17 +773,18 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
     const dupCopies = getDirectoryDuplicateMap(rawExistingDevotees, linkedIds);
     const existingDevotees = rawExistingDevotees.filter(ex => !dupCopies.has(String(ex._id)));
 
-    const attachMatches = (devName, currentDevId) => {
-      if (!devName) return { suggestedMatch: null, similarMatches: [] };
+    const attachMatches = (applicant, currentDevId) => {
+      if (!applicant.name && !applicant.initiatedName) return { suggestedMatch: null, similarMatches: [] };
       const scored = [];
       for (const ex of existingDevotees) {
         if (currentDevId && String(ex._id) === String(currentDevId)) continue;
-        const score = scoreDevoteeNameMatch(devName, ex.name);
+        const score = scoreProfileNames(applicant, ex);
         if (score >= 0.45) {
           scored.push({
             id: ex.customId || String(ex._id),
             _id: String(ex._id),
             name: ex.name,
+            initiatedName: ex.initiatedName || '',
             email: ex.email || '',
             phone: ex.phone || '',
             batch: ex.batch ? String(ex.batch) : '',
@@ -790,7 +803,7 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
 
     const results = pendingUsers.map(u => {
       const devName = u.devotee?.name || u.username;
-      const matches = attachMatches(devName, u.devotee?._id);
+      const matches = attachMatches({name:devName, initiatedName:u.devotee?.initiatedName}, u.devotee?._id);
       return {
         userId: u._id,
         username: u.username,
@@ -808,7 +821,7 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
       const devIdStr = d._id?.toString();
       const devEmail = (d.email || '').toLowerCase().trim();
       if (!seenDevoteeIds.has(devIdStr) && (!devEmail || !seenEmails.has(devEmail))) {
-        const matches = attachMatches(d.name, devIdStr);
+        const matches = attachMatches(d, devIdStr);
         results.push({
           userId: null,
           username: d.email?.split('@')[0] || d.name,
@@ -848,7 +861,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         { _id: targetId.match(/^[0-9a-fA-F]{24}$/) ? targetId : null },
         { customId: targetId }
       ].filter(x => Object.values(x)[0] !== null)
-    });
+    }).select('+initiatedName');
 
     let user = await User.findOne({
       $or: [
@@ -859,7 +872,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     });
 
     if (!devotee && user?.devotee) {
-      devotee = await Devotee.findById(user.devotee);
+      devotee = await Devotee.findById(user.devotee).select('+initiatedName');
     }
 
     if (!devotee && !user) {
@@ -892,6 +905,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     }
 
     let mergedFromId = null;
+    let linkedExisting = false;
     let pendingToRemove = null;
     let selectedBatch = null;
     if (batch !== undefined && batch !== null && batch !== '') {
@@ -912,7 +926,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
           { _id: linkStr.match(/^[0-9a-fA-F]{24}$/) ? linkStr : null },
           { customId: linkStr }
         ].filter(x => Object.values(x)[0] !== null)
-      });
+      }).select('+initiatedName');
 
       if (!existingTarget) {
         return res.status(404).json({ success: false, message: 'Selected existing devotee profile not found' });
@@ -920,8 +934,15 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
 
       if (!devotee || existingTarget._id.toString() !== devotee._id.toString()) {
         const pendingDoc = devotee;
-        const chosenName = (exactName || pendingDoc?.name || existingTarget.name || '').trim();
-        if (chosenName) existingTarget.name = chosenName;
+        if (existingTarget.status === 'Pending Approval' || existingTarget.status === 'Inactive') {
+          return res.status(409).json({ success: false, message: 'Select an active, confirmed existing devotee profile.' });
+        }
+        const alreadyLinked = await User.findOne({ devotee: existingTarget._id, approvalStatus: 'approved' });
+        if (alreadyLinked && String(alreadyLinked._id) !== String(user?._id || '')) {
+          return res.status(409).json({ success: false, message: 'This profile already has an approved account. Ask the devotee to use that account.' });
+        }
+        linkedExisting = true;
+        if (!existingTarget.initiatedName && pendingDoc?.initiatedName) existingTarget.initiatedName = pendingDoc.initiatedName;
         existingTarget.status = 'Active';
 
         if (pendingDoc) {
@@ -983,9 +1004,9 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     };
 
     if (devotee) {
-      if (exactName && String(exactName).trim()) {
+      if (!linkedExisting && exactName && String(exactName).trim()) {
         devotee.name = ensurePrSuffix(exactName);
-      } else if (devotee.name) {
+      } else if (!linkedExisting && devotee.name) {
         devotee.name = ensurePrSuffix(devotee.name);
       }
       devotee.status = 'Active';

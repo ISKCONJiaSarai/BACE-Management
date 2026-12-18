@@ -136,6 +136,7 @@ const DevoteeSchema = new mongoose.Schema({
     trim: true,
     index: true
   },
+  initiatedName: { type: String, trim: true, maxlength: 120, default: '', select: false },
   gender: {
     type: String,
     enum: ['Male', 'Female', 'M', 'F', 'Other'],

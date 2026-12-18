@@ -16,7 +16,7 @@ function fixture(){
  const cmp=(row,q)=>q.$or.some(filter=>Object.entries(filter).every(([k,v])=>row[k]===v));
  const sb={require:()=>({findOne:async()=>department,updateOne:updateOne(department)}),router:{post(...args){handler=args.at(-1)}},protect(){},requireAdminOrAreaLeader(){},mongoose:{Types:{ObjectId:{isValid:x=>/^[a-f0-9]{24}$/i.test(x)}}},
    Batch:{findOne:async q=>batches.find(x=>cmp(x,q)),findById:async id=>batches.find(x=>x._id===id),updateOne:async(q,u)=>updateOne(batches.find(x=>x._id===q._id))(q,u)},
-   Devotee:{findOne:async q=>[pending,existing].find(x=>cmp(x,q)),deleteOne:async()=>writes.push('pending removed')},User:{findOne:async()=>user}};
+   Devotee:{findOne:q=>({select:async()=>[pending,existing].find(x=>cmp(x,q))}),deleteOne:async()=>writes.push('pending removed')},User:{findOne:async q=>q.approvalStatus ? (existing.account || null) : user}};
  vm.runInNewContext(source.slice(start,end),sb);
  return {pending,existing,user,writes,batches,department,run:async body=>{const out={};await handler({params:{id:'pending'},user:{_id:'admin'},body},{status(s){out.code=s;return this},json(o){out.body=o;return this}});return out}};
 }
@@ -29,7 +29,7 @@ test('approval action posts selected batch and refreshes the confirmed roster',a
  assert.match(full,/data-approve-batch=/);
  const begin=full.indexOf('    async function approveDevoteeAction'),finish=full.indexOf('    async function rejectDevoteeAction',begin);
  const d={id:'pending',name:'Applicant'}, ref={id:'b5',name:'Arjun Sabha'};let req,roster;
- const sb={DB:{devotees:[d],users:[]},dv:()=>d,localStorage:{getItem:()=> 'test-token'},document:{querySelector:q=>({value:q.includes('approve-batch')?bid:''})},normalizeDevotee:x=>x,
+ const sb={DB:{devotees:[d],users:[]},dv:()=>d,localStorage:{getItem:()=> 'test-token'},document:{querySelector:q=>({value:q.includes('approve-batch')?bid:q.includes('data-link-select')?'new':''})},normalizeDevotee:x=>x,
    fetch:async (url,o)=>{req=JSON.parse(o.body);return {ok:true,json:async()=>({success:true,devotee:{_id:pendingId,customId:'pending',name:'Applicant Pr',batch:bid,status:'Active'}})}}, batch:x=>x===bid||x==='b5'?ref:null,
    loadPreachAttendance:(...v)=>roster=v,saveDevoteesToStorage(){},logAudit(){},toast(){},render(){},console};
  const c=vm.createContext(sb);vm.runInContext(full.slice(begin,finish),c);await sb.approveDevoteeAction('pending');
@@ -60,4 +60,36 @@ test('missing scope and occupied posts never approve or replace anyone',async()=
  assert.equal(f.batches[0].coordinator,existingId);
  assert.equal(f.user.approvalStatus,'pending_approval');
  assert.deepEqual(f.writes,[]);
+});
+
+test('explicit linking preserves full and initiated names even when the applicant used their initiated name to register',async()=>{
+ const f=fixture(); f.existing.initiatedName='Madhava Das'; f.pending.name='Madhava Das';
+ assert.equal((await f.run({linkToDevoteeId:'existing',exactName:f.pending.name})).body.success,true);
+ assert.equal(f.existing.name,'Existing'); assert.equal(f.existing.initiatedName,'Madhava Das');
+});
+test('link adds a missing initiated name but does not replace an already linked account',async()=>{
+ const f=fixture(); f.pending.initiatedName='Madhava Das'; f.existing.account={_id:'other'};
+ assert.equal((await f.run({linkToDevoteeId:'existing'})).code,409); assert.deepEqual(f.writes,[]);
+ delete f.existing.account;
+ assert.equal((await f.run({linkToDevoteeId:'existing'})).body.success,true);
+ assert.equal(f.existing.initiatedName,'Madhava Das');
+});
+test('approval matching checks both names on both sides',()=>{
+ const from=source.indexOf('function scoreProfileNames');
+ const to=source.indexOf("router.get('/users",from);
+ const ctx=vm.createContext({});
+ vm.runInContext(source.slice(from,to),ctx);
+ assert.equal(ctx.scoreProfileNames({name:'Mādhava Das'},{name:'Arun Sharma',initiatedName:'Mādhava Das'}),1);
+ assert.equal(ctx.scoreProfileNames({name:'Different',initiatedName:'Arun Sharma'},{name:'Arun Sharma'}),1);
+ assert.equal(ctx.scoreProfileNames({name:'',initiatedName:''},{name:'Arun Sharma'}),0);
+});
+
+test('a suggested match requires an explicit approval choice before any request',async()=>{
+ const full=fs.readFileSync('public/index.html','utf8');
+ const begin=full.indexOf('    async function approveDevoteeAction'),finish=full.indexOf('    async function rejectDevoteeAction',begin);
+ const d={id:'pending',name:'Applicant'}; let alert, calls=0;
+ const sb={DB:{devotees:[d]},dv:()=>d,localStorage:{getItem:()=> 'test'},document:{querySelector:()=>({value:''})},fetch:()=>{calls++;},toast:m=>alert=m};
+ vm.runInNewContext(full.slice(begin,finish),sb);
+ await sb.approveDevoteeAction('pending');
+ assert.equal(calls,0); assert.match(alert,/Choose whether to link/);
 });

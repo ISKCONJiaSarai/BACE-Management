@@ -11,6 +11,9 @@ const escapeRegex = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 
 async function resolveDevoteeRelations(data) {
   const clean = { ...data };
+  if (clean.initiatedName !== undefined && (typeof clean.initiatedName !== 'string' || clean.initiatedName.trim().length > 120)) {
+    throw new Error('Enter an initiated name of up to 120 characters.');
+  }
 
   // Resolve Batch
   if (clean.batch) {
@@ -168,8 +171,8 @@ const isAdminDevotee = (doc) => {
 // @route   GET /api/devotees
 // @desc    Get all devotees (with optional query filters, excluding BACE Administrator)
 router.get('/', (req,res,next)=>{
-  if(req.query.batch===undefined)return next();
-  if(!validRef(req.query.batch))return res.sendStatus(400);
+  if(req.query.batch===undefined&&!req.headers.authorization)return next();
+  if(req.query.batch!==undefined&&!validRef(req.query.batch))return res.sendStatus(400);
   requireApproved[0](req,res,()=>requireApproved[1](req,res,()=>requireApproved[2](req,res,next)));
 }, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -202,7 +205,9 @@ router.get('/', (req,res,next)=>{
       ];
     }
 
-    const devotees = await Devotee.find(filter)
+    const query = Devotee.find(filter);
+    if (req.user) query.select('+initiatedName');
+    const devotees = await query
       .populate('dept', 'name icon')
       .populate('batch', 'name level')
       .populate('careGroup', 'name')
