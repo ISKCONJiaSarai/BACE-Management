@@ -5,14 +5,14 @@ const {buildSteps}=require('../public/bace-demo');
 test('roles see guidance and actions for their actual permissions',()=>{
  const titles=(role,args={})=>buildSteps({role,...args}).map(x=>x.title);
  assert(!titles('devotee').includes('Administration'));
- assert(buildSteps({role:'preaching_coord',batch:'b1'},false).some(x=>x.title==='Replay the demo'));
- const track=buildSteps({role:'preaching_coord',batch:'b1'});
+ assert(buildSteps({role:'preaching_coord',batch:'b1',batchReports:true},false).some(x=>x.title==='Replay the demo'));
+ const track=buildSteps({role:'preaching_coord',batch:'b1',batchReports:true});
  assert.match(track.find(x=>x.title==='Your preaching batches').target,/bace-hub-batch/);assert.match(track.find(x=>x.title==='Class & Care').target,/batchView/);
  for(const name of ['Choose a session','Save attendance','Find Student Progress','Calling Report'])assert(track.some(x=>x.title===name));
  assert(!titles('devotee').includes('Batch reports'));
- assert(titles('facilitator',{batch:'b1'}).includes('Class & Care'));
- assert(!titles('facilitator',{batch:'b1'}).includes('Batch reports'));
- assert(titles('preaching_coord',{batch:'b1'}).includes('Batch reports'));
+ assert(titles('facilitator',{batch:'b1',batchReports:false}).includes('Class & Care'));
+ assert(!titles('facilitator',{batch:'b1',batchReports:false}).includes('Batch reports'));
+ assert(titles('preaching_coord',{batch:'b1',batchReports:true}).includes('Batch reports'));
  assert(!titles('preaching_manager',{administration:true}).includes('Your department'));
  assert(titles('preaching_manager',{administration:true}).includes('Administration'));
  assert(titles('dept_head').includes('Your department'));
@@ -118,4 +118,15 @@ test('detailed tour introduces each section before its controls',()=>{
   if(steps.some(s=>s.title==='Class & Care'))assert(seq('Find Preaching','Find the batch level','Your preaching batches','Class & Care','Open Attendance','Choose a session','Mark the class','Save attendance','Find Student Progress','Review Student Progress','Find Follow-up','Review Follow-up'));
   if(steps.some(s=>s.title==='Administration'))assert(seq('Find the menu','Find Administration','Administration'));
  }
+});
+
+test('detailed guidance covers exports and keeps report steps permission-scoped',()=>{
+ const base={role:'preaching_coord',batch:'batch-example',department:'dept1',departmentRoute:'#/dept/dept1',departmentModule:'cleaning'};
+ const full=buildSteps({...base,batchReports:true,schedule:true,combined:true});
+ const titles=full.map(s=>s.title);
+ for(const t of ['Find student actions','Call the student','Open WhatsApp','Note the response','Write and save the note','Save or share the Calling Report','Find Student PDF','Save the Batch PDF','Choose batches and months','Download or share the schedule','Share the roster image','Find the department stats image'])assert(titles.includes(t),t);
+ assert(titles.indexOf('Find student actions')<titles.indexOf('Note the response'));
+ assert(titles.indexOf('Calling Report')<titles.indexOf('Save or share the Calling Report'));
+ const limited=buildSteps(base).map(s=>s.title);
+ for(const t of ['Calling Report','Find Student PDF','Batch reports','Find Combined Reports','Find the schedule'])assert(!limited.includes(t),t);
 });
