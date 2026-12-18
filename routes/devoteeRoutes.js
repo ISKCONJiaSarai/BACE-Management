@@ -126,11 +126,11 @@ async function resolveDevoteeRelations(data) {
 const getRoleFromAppointment = (appt, isFacilitator) => {
   const a = (appt || '').toLowerCase();
   if (a.includes('area leader')) return 'area_leader';
-  if (a.includes('overall coordinator') || (a.includes('coordinator') && !a.includes('batch'))) return 'coordinator';
+  if (a.includes('overall coordinator') || a === 'coordinator') return 'coordinator';
   if (a.includes('preaching manager')) return 'preaching_manager';
   if (a.includes('care manager')) return 'care_manager';
   if (a.includes('internal manager')) return 'internal_manager';
-  if (a.includes('department head') || a.includes('dept head')) return 'dept_head';
+  if (a.includes('department head') || a.includes('dept head') || a.includes('department coordinator') || a.includes('department in-charge')) return 'dept_head';
   if (a.includes('preaching coordinator')) return 'preaching_coord';
   if (a.includes('facilitator') || isFacilitator) return 'facilitator';
   return 'devotee';
@@ -581,6 +581,7 @@ router.post('/bulk', ...requireApproved, requireAdminOrAreaLeader, async (req, r
 router.post('/import-csv', ...requireApproved, requireDevoteeImportPermission, async (req, res) => {
   try {
     const { devotees, targetBatchId } = req.body;
+    const managerImport = req.importScope.isPreachingManager === true;
 
     if (!Array.isArray(devotees) || devotees.length === 0) {
       return res.status(400).json({ success: false, message: 'Devotees array is required and cannot be empty' });
@@ -639,11 +640,18 @@ router.post('/import-csv', ...requireApproved, requireDevoteeImportPermission, a
       defaultBatchObjectId = batchMap.get(allowedBatchIds[0]) || null;
     }
 
+    if (managerImport && (!defaultBatchObjectId || !allBatches.some(b => String(b._id) === String(defaultBatchObjectId) && b.status === 'Active'))) {
+      return res.status(400).json({success:false,message:'Choose an active preaching batch before importing.'});
+    }
+
     let addedCount = 0;
     let updatedCount = 0;
     const processedDevotees = [];
 
-    for (const row of devotees) {
+    for (const originalRow of devotees) {
+      if (!originalRow || typeof originalRow !== 'object' || Array.isArray(originalRow)) continue;
+      // This import only handles batch profiles, not access, roles or login identity.
+      const row = managerImport ? Object.fromEntries(['name','devotee','Devotee Name','matchExistingId','phone','residence','address','attendanceMode','gender','org','occupation','highestEducation','presentStudiesOrJob','emergency','rounds','skills'].filter(key=>Object.hasOwn(originalRow,key)).map(key=>[key,originalRow[key]])) : originalRow;
       const rawName = String(row.name || row.devotee || row['Devotee Name'] || '').trim();
       if (!rawName) continue;
 
@@ -723,7 +731,7 @@ router.post('/import-csv', ...requireApproved, requireDevoteeImportPermission, a
         if (!existing) {
           existing = await Devotee.findOne({ customId: mid });
         }
-        if (existing && rawName) {
+        if (existing && rawName && !managerImport) {
           existing.name = rawName;
         }
       }
@@ -743,6 +751,7 @@ router.post('/import-csv', ...requireApproved, requireDevoteeImportPermission, a
       if (existing) {
         // Protect BACE Administrator
         if (isAdminDevotee(existing)) continue;
+        if (managerImport && String(existing.batch || '') !== String(defaultBatchObjectId)) continue;
 
         // If batch coordinator is updating, ensure devotee is in their batch
         if (isRestrictedCoordinator && existing.batch && !allowedBatchIds.includes(String(existing.batch))) {
@@ -831,7 +840,7 @@ router.post('/import-csv', ...requireApproved, requireDevoteeImportPermission, a
           highestEducation: row.highestEducation ? String(row.highestEducation).trim() : '',
           presentStudiesOrJob: row.presentStudiesOrJob ? String(row.presentStudiesOrJob).trim() : '',
           emergency: row.emergency ? String(row.emergency).trim() : '',
-          attendancePct: row.attendancePct !== undefined && row.attendancePct !== '' ? Math.min(100, Math.max(0, Number(row.attendancePct))) : 85,
+          attendancePct: row.attendancePct !== undefined && row.attendancePct !== '' ? Math.min(100, Math.max(0, Number(row.attendancePct))) : (managerImport ? 0 : 85),
           appointment: (!isRestrictedCoordinator && row.appointment && row.appointment !== 'BACE Administrator') ? String(row.appointment).trim() : null,
           joined: (row.joined && !isNaN(new Date(row.joined).getTime())) ? new Date(row.joined) : new Date(),
           sadhana: {

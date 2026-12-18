@@ -7,16 +7,18 @@ const start=source.indexOf("router.post('/approve-devotee"), end=source.indexOf(
 const bid='a'.repeat(24),oid='b'.repeat(24),pendingId='c'.repeat(24),existingId='d'.repeat(24);
 function fixture(){
  const writes=[];let handler;
- const batches=[{_id:bid,customId:'b5',name:'Arjun Sabha',level:2},{_id:oid,customId:'b1',name:'Gita for Life',level:1}];
+ const batches=[{_id:bid,customId:'b5',name:'Arjun Sabha',level:2,status:'Active'},{_id:oid,customId:'b1',name:'Gita for Life',level:1,status:'Active'}];
+ const department={_id:'e'.repeat(24),customId:'dp8',status:'Active'};
+ const updateOne=record=>async(q,changes)=>{assert.equal(q._id,record._id); Object.assign(record,changes.$set);writes.push('scope');return {matchedCount:1};};
  const pending={_id:pendingId,customId:'pending',name:'Applicant',email:'fixture@example.invalid',status:'Pending Approval',save:async()=>writes.push('profile')};
  const existing={_id:existingId,customId:'existing',name:'Existing',batch:oid,level:1,status:'Active',history:[{type:'Status'}],save:async()=>writes.push('profile')};
  const user={_id:'f'.repeat(24),username:'Old',role:'devotee',devotee:pendingId,approvalStatus:'pending_approval',save:async()=>writes.push('user')};
  const cmp=(row,q)=>q.$or.some(filter=>Object.entries(filter).every(([k,v])=>row[k]===v));
- const sb={router:{post(...args){handler=args.at(-1)}},protect(){},requireAdminOrAreaLeader(){},mongoose:{Types:{ObjectId:{isValid:x=>/^[a-f0-9]{24}$/i.test(x)}}},
-   Batch:{findOne:async q=>batches.find(x=>cmp(x,q)),findById:async id=>batches.find(x=>x._id===id)},
+ const sb={require:()=>({findOne:async()=>department,updateOne:updateOne(department)}),router:{post(...args){handler=args.at(-1)}},protect(){},requireAdminOrAreaLeader(){},mongoose:{Types:{ObjectId:{isValid:x=>/^[a-f0-9]{24}$/i.test(x)}}},
+   Batch:{findOne:async q=>batches.find(x=>cmp(x,q)),findById:async id=>batches.find(x=>x._id===id),updateOne:async(q,u)=>updateOne(batches.find(x=>x._id===q._id))(q,u)},
    Devotee:{findOne:async q=>[pending,existing].find(x=>cmp(x,q)),deleteOne:async()=>writes.push('pending removed')},User:{findOne:async()=>user}};
  vm.runInNewContext(source.slice(start,end),sb);
- return {pending,existing,user,writes,run:async body=>{const out={};await handler({params:{id:'pending'},user:{_id:'admin'},body},{status(s){out.code=s;return this},json(o){out.body=o;return this}});return out}};
+ return {pending,existing,user,writes,batches,department,run:async body=>{const out={};await handler({params:{id:'pending'},user:{_id:'admin'},body},{status(s){out.code=s;return this},json(o){out.body=o;return this}});return out}};
 }
 test('approval persists chosen canonical batch, level and membership history',async()=>{const f=fixture(),r=await f.run({batch:bid});assert.equal(r.body.success,true);assert.equal(f.pending.batch,bid);assert.equal(f.pending.level,2);assert.equal(f.pending.history[0].to,'Arjun Sabha');assert.equal(f.user.devotee,pendingId);assert.deepEqual(f.writes,['profile','user']);});
 test('linked approval keeps older history and assigns selected batch before removing pending profile',async()=>{const f=fixture(),r=await f.run({batch:'b5',linkToDevoteeId:'existing'});assert.equal(r.body.success,true);assert.equal(f.existing.batch,bid);assert.equal(f.existing.history[1].from,'Gita for Life');assert.equal(f.user.devotee,existingId);assert.deepEqual(f.writes,['profile','user','pending removed']);});
@@ -32,4 +34,30 @@ test('approval action posts selected batch and refreshes the confirmed roster',a
    loadPreachAttendance:(...v)=>roster=v,saveDevoteesToStorage(){},logAudit(){},toast(){},render(){},console};
  const c=vm.createContext(sb);vm.runInContext(full.slice(begin,finish),c);await sb.approveDevoteeAction('pending');
  assert.equal(req.batch,bid);assert.equal(d.batch,'b5');assert.equal(d.status,'Active');assert.deepEqual(roster,['b5',true]);
+});
+
+test('department role records the exact appointment and assigned department',async()=>{
+ const f=fixture(),r=await f.run({role:'dept_head',dept:'dp8',deptDuty:'coordinator'});
+ assert.equal(r.body.success,true);
+ assert.equal(f.pending.dept,f.department._id);
+ assert.equal(f.pending.appointment,'Department Coordinator');
+ assert.equal(f.department.head,pendingId);
+ assert.equal(f.user.role,'dept_head');
+});
+test('preaching coordinator persists the exact leadership batch separately from membership',async()=>{
+ const f=fixture(),r=await f.run({role:'preaching_coord',batch:oid,leadBatch:bid,batchDuty:'incharge'});
+ assert.equal(r.body.success,true);
+ assert.equal(f.pending.batch,oid);
+ assert.equal(f.batches[0].incharge,pendingId);
+ assert.equal(f.batches[1].incharge,undefined);
+ assert.equal(f.user.role,'preaching_coord');
+});
+test('missing scope and occupied posts never approve or replace anyone',async()=>{
+ const f=fixture();
+ assert.equal((await f.run({role:'dept_head'})).code,400);
+ f.batches[0].coordinator=existingId;
+ assert.equal((await f.run({role:'preaching_coord',leadBatch:bid,batchDuty:'coordinator'})).code,409);
+ assert.equal(f.batches[0].coordinator,existingId);
+ assert.equal(f.user.approvalStatus,'pending_approval');
+ assert.deepEqual(f.writes,[]);
 });

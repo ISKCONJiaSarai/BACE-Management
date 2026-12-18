@@ -176,11 +176,11 @@ router.post('/google', async (req, res) => {
       const appt = (devoteeDoc.appointment || '').toLowerCase();
       const bRole = (devoteeDoc.batchRole || '').toLowerCase();
       if (isSuryaAreaLeader || appt.includes('area leader')) devoteeRole = 'area_leader';
-      else if (appt.includes('overall coordinator') || (appt.includes('coordinator') && !appt.includes('batch'))) devoteeRole = 'coordinator';
+      else if (appt.includes('overall coordinator') || appt === 'coordinator') devoteeRole = 'coordinator';
       else if (appt.includes('preaching manager')) devoteeRole = 'preaching_manager';
       else if (appt.includes('care manager')) devoteeRole = 'care_manager';
       else if (appt.includes('internal manager')) devoteeRole = 'internal_manager';
-      else if (appt.includes('department head') || appt.includes('dept head')) devoteeRole = 'dept_head';
+      else if (appt.includes('department head') || appt.includes('dept head') || appt.includes('department coordinator') || appt.includes('department in-charge')) devoteeRole = 'dept_head';
       else if (appt.includes('preaching coordinator') || bRole === 'coordinator') devoteeRole = 'preaching_coord';
       else if (appt.includes('facilitator') || devoteeDoc.isFacilitator) devoteeRole = 'facilitator';
     }
@@ -421,11 +421,11 @@ router.get('/me', protect, async (req, res) => {
         const appt = (devoteeDoc.appointment || '').toLowerCase();
         let expectedRole = 'devotee';
         if (appt.includes('area leader')) expectedRole = 'area_leader';
-        else if (appt.includes('overall coordinator') || (appt.includes('coordinator') && !appt.includes('batch'))) expectedRole = 'coordinator';
+        else if (appt.includes('overall coordinator') || appt === 'coordinator') expectedRole = 'coordinator';
         else if (appt.includes('preaching manager')) expectedRole = 'preaching_manager';
         else if (appt.includes('care manager')) expectedRole = 'care_manager';
         else if (appt.includes('internal manager')) expectedRole = 'internal_manager';
-        else if (appt.includes('department head') || appt.includes('dept head')) expectedRole = 'dept_head';
+        else if (appt.includes('department head') || appt.includes('dept head') || appt.includes('department coordinator') || appt.includes('department in-charge')) expectedRole = 'dept_head';
         else if (appt.includes('preaching coordinator')) expectedRole = 'preaching_coord';
         else if (appt.includes('facilitator') || devoteeDoc.isFacilitator) expectedRole = 'facilitator';
 
@@ -825,7 +825,7 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
 router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (req, res) => {
   try {
     const targetId = req.params.id;
-    const { batch, dept, role, linkToDevoteeId, exactName } = req.body || {};
+    const { batch, dept, role, deptDuty, leadBatch, batchDuty, linkToDevoteeId, exactName } = req.body || {};
 
     // Find pending devotee by _id or customId
     let devotee = await Devotee.findOne({
@@ -849,6 +849,31 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
 
     if (!devotee && !user) {
       return res.status(404).json({ success: false, message: 'Devotee / User not found' });
+    }
+
+    const newRoles = ['dept_head', 'preaching_coord', 'preaching_manager'];
+    if (role && !newRoles.includes(role)) return res.status(400).json({success:false,message:'Choose a listed approval role.'});
+    if (role && (!user || user.approvalStatus !== 'pending_approval' || user.active === false || user.role !== 'devotee')) {
+      return res.status(409).json({success:false,message:'Use Admin Users to change the role of an existing account.'});
+    }
+    const refs = raw => {
+      if (typeof raw !== 'string' || !raw.trim() || raw.length > 160) return null;
+      const value=raw.trim();
+      return {$or:[...(mongoose.Types.ObjectId.isValid(value)?[{_id:value}]:[]),{customId:value}]};
+    };
+    let scope = null;
+    if (role === 'dept_head' || role === 'preaching_coord') {
+      const isDept = role === 'dept_head';
+      const Model = isDept ? require('../models/Department') : Batch;
+      const duty = isDept ? deptDuty : batchDuty;
+      const slot = isDept && duty === 'coordinator' ? 'head' : duty;
+      const ref = refs(isDept ? dept : leadBatch);
+      if (!ref || !(isDept ? ['head','incharge'] : ['coordinator','incharge']).includes(slot)) {
+        return res.status(400).json({success:false,message:isDept?'Choose a department and responsibility.':'Choose a batch and responsibility.'});
+      }
+      const record = await Model.findOne(ref);
+      if (!record || record.status !== 'Active') return res.status(400).json({success:false,message:'Choose an active department or batch.'});
+      scope = {Model, slot, record, isDept, duty};
     }
 
     let mergedFromId = null;
@@ -918,6 +943,23 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       }
     }
 
+    if (scope) {
+      if (!devotee) return res.status(409).json({success:false,message:'Link a devotee profile before assigning this role.'});
+      const current = scope.record[scope.slot];
+      const canonicalId = String(devotee._id);
+      const currentId = String(current?._id || current || '');
+      if (currentId && currentId !== canonicalId && currentId !== String(devotee.customId || '')) {
+        return res.status(409).json({success:false,message:'This responsibility is already assigned. Change it in the department or batch first.'});
+      }
+      const storedId = scope.isDept && scope.slot === 'incharge' ? canonicalId : devotee._id;
+      const patch = {$set:{[scope.slot]:storedId}};
+      if (!scope.isDept) patch.$inc = {revision:1};
+      const filter = {_id:scope.record._id,status:'Active',[scope.slot]:current==null?null:current};
+      if (!(await scope.Model.updateOne(filter,patch)).matchedCount) {
+        return res.status(409).json({success:false,message:'The assignment changed. Reload and try again.'});
+      }
+    }
+
     const ensurePrSuffix = (raw) => {
       const n = String(raw || '').trim();
       if (!n) return n;
@@ -939,7 +981,12 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         devotee.history = devotee.history || [];
         devotee.history.push({ type: 'Batch', from: prior?.name || '-', to: selectedBatch.name, date: new Date() });
       }
-      if (dept) {
+      if (scope?.isDept) {
+        devotee.dept = scope.record._id;
+        devotee.appointment = {head:'Department Head', coordinator:'Department Coordinator', incharge:'Department In-charge'}[scope.duty];
+      } else if (role === 'preaching_coord' || role === 'preaching_manager') {
+        devotee.appointment = role === 'preaching_manager' ? 'Preaching Manager' : 'Preaching Coordinator';
+      } else if (dept && !role) {
         if (mongoose.Types.ObjectId.isValid(dept)) {
           devotee.dept = dept;
         } else {
@@ -970,11 +1017,11 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         const appt = (devotee.appointment || '').toLowerCase();
         const bRole = (devotee.batchRole || '').toLowerCase();
         if (appt.includes('area leader')) user.role = 'area_leader';
-        else if (appt.includes('overall coordinator') || (appt.includes('coordinator') && !appt.includes('batch'))) user.role = 'coordinator';
+        else if (appt.includes('overall coordinator') || appt === 'coordinator') user.role = 'coordinator';
         else if (appt.includes('preaching manager')) user.role = 'preaching_manager';
         else if (appt.includes('care manager')) user.role = 'care_manager';
         else if (appt.includes('internal manager')) user.role = 'internal_manager';
-        else if (appt.includes('department head') || appt.includes('dept head')) user.role = 'dept_head';
+        else if (appt.includes('department head') || appt.includes('dept head') || appt.includes('department coordinator') || appt.includes('department in-charge')) user.role = 'dept_head';
         else if (appt.includes('preaching coordinator') || bRole === 'coordinator') user.role = 'preaching_coord';
         else if (appt.includes('facilitator') || devotee.isFacilitator) user.role = 'facilitator';
       }

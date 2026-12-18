@@ -4,6 +4,8 @@ const { Department } = require('../models');
 
 const { protect } = require('../middleware/auth');
 const departmentWriters = new Set(['admin', 'area_leader', 'counsellor']);
+const managementEditors = new Set(['coordinator','internal_manager']);
+const managementFields = ['name','desc','icon','color','reportFreq'];
 router.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
@@ -15,9 +17,13 @@ router.use((req, res, next) => {
   }
   if (!process.env.JWT_SECRET) return res.status(503).json({ success: false });
   return protect(req, res, () => {
-    if (req.user.active === false || req.user.approvalStatus !== 'approved' ||
-        !departmentWriters.has(req.user.role)) return res.status(403).json({ success: false });
-    next();
+    if (req.user.active === false || req.user.approvalStatus !== 'approved') return res.status(403).json({ success: false });
+    if (departmentWriters.has(req.user.role)) return next();
+    if (req.method === 'PUT' && managementEditors.has(req.user.role)) {
+      req.editManagementBasics = true;
+      return next();
+    }
+    return res.status(403).json({ success: false });
   });
 });
 // @route   GET /api/departments
@@ -80,6 +86,17 @@ router.put('/:id', async (req, res) => {
     const { id } = req.params;
     const d = req.body;
     const filter = mongooseIdValid(id) ? { _id: id } : { customId: id };
+
+    if (req.editManagementBasics) {
+      if (!d || typeof d !== 'object' || Array.isArray(d) || !Object.keys(d).length || Object.keys(d).some(k => !managementFields.includes(k)))
+        return res.status(403).json({ success:false, message:'Only department details can be edited with this role.' });
+      const unit = await Department.findOne(filter);
+      if (!unit || unit.status !== 'Active' || String(unit.category || '').trim().toLowerCase() === 'preaching')
+        return res.status(404).json({ success:false, message:'No active Management department found.' });
+      const updated = await Department.findOneAndUpdate({...filter,status:'Active',category:unit.category ?? null}, {$set:d}, {new:true,runValidators:true});
+      if (!updated) return res.status(409).json({success:false,message:'The department changed. Reload before editing.'});
+      return res.json({success:true,department:updated});
+    }
 
     const updateFields = {};
     if (d.name !== undefined) updateFields.name = d.name;

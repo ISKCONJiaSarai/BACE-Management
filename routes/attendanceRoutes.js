@@ -12,7 +12,7 @@ const morningRemarkSchema=new mongoose.Schema({
 morningRemarkSchema.index({periodType:1,periodId:1,devotee:1},{unique:true});
 const MorningRemark=mongoose.models.MorningRemark||mongoose.model('MorningRemark',morningRemarkSchema);
 async function morningRemarkScope(req){
-  if(rights(req.user,req.devotee).privileged || ['area_leader','coordinator','preaching_coord','preaching_manager'].includes(req.user.role))return {};
+  if(rights(req.user,req.devotee).privileged || ['area_leader','coordinator','preaching_manager'].includes(req.user.role))return {};
   if(!req.devotee)return null;
   const allowed=scopes(req.user,req.devotee,await Batch.find().lean(),'edit').filter(x=>/^[a-f0-9]{24}$/i.test(x));
   return allowed.length?{batch:{$in:allowed}}:null;

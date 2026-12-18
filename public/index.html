@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 
 <head>
   <meta charset="utf-8">
@@ -8,7 +8,15 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="theme-color" content="#140B2E">
+  <meta name="theme-color" content="#FF6600">
+  <script>
+    try {
+      if (localStorage.getItem('bace_theme') === 'dark') {
+        document.documentElement.dataset.theme = 'dark';
+        document.querySelector('meta[name="theme-color"]').content = '#18191E';
+      }
+    } catch (_) {}
+  </script>
   <meta name="color-scheme" content="light dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22420,7 +22428,7 @@
 @media(prefers-reduced-motion:reduce){.preach-level[open]>.preach-inner,.preach-report-main{animation:none}}
 .bace-field-picker{display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:32px;color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:8px;margin-inline:3px}.bace-field-picker svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.7}input[data-bace-picker-ui]::-webkit-calendar-picker-indicator,input[data-bace-picker-ui]::-webkit-inner-spin-button{display:none!important;-webkit-appearance:none!important}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-ai-pending-context-1217">
+<link rel="stylesheet" href="/preaching-hub.css?v=bace-mobile-upload-1218">
 <script src="/preaching-reports.js"></script>
 </head>
 
@@ -23308,7 +23316,11 @@
       if ((DB.batches || []).some(b => b.coordinator === devId || (d && d.batchRole === 'Coordinator' && d.batch === b.id))) return true;
       return false;
     }
+    function canUseDevoteeUpload() {
+      return approvedBaceSession() && APP.user.role === 'preaching_manager';
+    }
     function canImportCsv(batchId) {
+      if (canUseDevoteeUpload()) return !batchId || (batch(batchId)?.status === 'Active' && batchAccess(batchId,'configure'));
       const curUser = (APP && APP.user) || {};
       const curEmail = (curUser.email || '').toLowerCase().trim();
       const isAdmin = curUser.role === 'admin' || isBaceAdminEmail(curEmail);
@@ -23797,7 +23809,7 @@
       mobileDrawerOpen: false, mobileSearchOpen: false,
       mobileNavOpen: false, mobileNavSections: {}, mobileNavExpanded: null, todayPanelOpen: localStorage.getItem('bace_today_panel') !== '0', todayPinned: localStorage.getItem('bace_today_pinned') === '1',
       mobileTodayOpen: false, morningTableCollapsed: localStorage.getItem('bace_morning_table_collapsed') === '1',
-      theme: localStorage.getItem('bace_theme') || 'dark',
+      theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
       nav: { open: getSavedNavOpen() }, sbScroll: 0, chat: { thread: null },
       range: { from: iso(dayOff(-30)), to: iso(dayOff(30)) }, crumbLeaf: null, draft: {}, lastRenderedRoute: null
     };
@@ -25073,7 +25085,7 @@
       const myDevId = myDev ? (myDev.id || myDev._id || APP.user.devotee) : (APP.user.devotee || '');
       const menuItems = [
         { t: 'Notifications', em: '🔔', r: '#/notifications', on: route === 'notifications', badge: unread },
-        { t: 'Administration', em: '⚙️', r: '#/admin', on: route === 'admin', m: 'admin' },
+        { t: 'Administration', em: '⚙️', r: '#/admin', on: route === 'admin', hidden: !canOpenAdminConsole() },
       ];
 
       return `<div class="mobile-nav-dropdown" id="mobileNavDropdown" role="dialog" aria-label="Navigation Menu">
@@ -25082,7 +25094,7 @@
         <span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${APP.theme === 'dark' ? '☀️' : '🌙'}</span>
         <span>${APP.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
       </button>
-      ${menuItems.filter(i => !i.m || can(i.m)).map(i => `<a href="${i.r}" class="${i.on ? 'on' : ''}" data-act="mobile-nav-go" data-r="${i.r}"><span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${i.em}</span><span style="flex:1">${i.t}</span>${i.badge ? `<span class="cnt hot" style="margin-left:auto">${i.badge}</span>` : ''}</a>`).join('')}
+      ${menuItems.filter(i => !i.hidden && (!i.m || can(i.m))).map(i => `<a href="${i.r}" class="${i.on ? 'on' : ''}" data-act="mobile-nav-go" data-r="${i.r}"><span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${i.em}</span><span style="flex:1">${i.t}</span>${i.badge ? `<span class="cnt hot" style="margin-left:auto">${i.badge}</span>` : ''}</a>`).join('')}
     </div>
     <div class="mnav-divider" style="margin-top:6px"></div>
     <div class="mnav-user-footer" style="padding:10px 14px 12px;display:flex;flex-direction:column;gap:10px">
@@ -25328,6 +25340,21 @@
       return items;
     }
 
+    function todaySevaSection(personal, shared, renderShared, limit) {
+      const ownIds = new Set(personal.filter(item => item.type === 'seva').map(item => String(item.id)));
+      const other = shared.filter(item => !ownIds.has(String(item.id)));
+      const rows = personal.slice(0, limit).map(it => `
+        <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}" role="button" tabindex="0">
+          <span class="tp-dot" style="background:${it.color};color:${it.color}"></span>
+          <div class="tp-text">
+            <span class="tp-title">${it.em} ${esc(it.name)}</span>
+            <span class="tp-meta">${esc(it.badge)}${it.location ? ' · ' + esc(it.location) : ''}</span>
+          </div>
+          ${it.time ? `<span class="tp-time">${esc(it.time)}</span>` : ''}
+        </div>`).join('');
+      return `<div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${personal.length + other.length}</span></div>${rows}${other.length || !rows ? renderShared(other, 'var(--saffron)', 'seva') : ''}</div>`;
+    }
+
     /* ========== GLOBAL TODAY PANEL ========== */
     function globalTodayPanel() {
       const t = iso(TODAY);
@@ -25366,24 +25393,10 @@
       </div>
     `).join('');
       }
-      const mySvcHtml = myDev ? `<div class="tp-section">
-      <div class="tp-section-title">🙏 My Services Today <span class="tp-count-badge">${myServicesToday.length}</span></div>
-      ${myServicesToday.length ? myServicesToday.slice(0, 8).map(it => `
-        <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}" role="button" tabindex="0" title="Click to open ${esc(it.badge)}: ${esc(it.name)}">
-          <span class="tp-dot" style="background:${it.color};color:${it.color}"></span>
-          <div class="tp-text">
-            <span class="tp-title">${it.em} ${esc(it.name)}</span>
-            <span class="tp-meta">${esc(it.badge)}${it.location ? ' · ' + esc(it.location) : ''}</span>
-          </div>
-          ${it.time ? `<span class="tp-time">${esc(it.time)}</span>` : ''}
-          <span class="tp-arrow">›</span>
-        </div>`).join('') : `<div class="tp-empty">✨ No personal service scheduled today</div>`}
-    </div>` : '';
       const panelContent = `
-    ${mySvcHtml}
     <div class="tp-section"><div class="tp-section-title">⚡ Events <span class="tp-count-badge">${evs.length}</span></div>${tpItems(evs, 'var(--mustard)', 'event')}</div>
     <div class="tp-section"><div class="tp-section-title">📖 Classes <span class="tp-count-badge">${cls.length}</span></div>${tpItems(cls, 'var(--indigo)', 'class')}</div>
-    <div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${svc.length}</span></div>${tpItems(svc, 'var(--saffron)', 'seva')}</div>
+    ${todaySevaSection(myServicesToday, svc, tpItems, 8)}
     ${festivals.length ? `<div class="tp-section"><div class="tp-section-title">🪔 Festival <span class="tp-count-badge">${festivals.length}</span></div>${festivals.map(f => `
       <div class="tp-item" data-act="open-today-item" data-type="festival" data-id="${f.id}" role="button" tabindex="0" title="Click to view festival: ${esc(f.name)}">
         <span class="tp-dot" style="background:var(--amber);color:var(--amber)"></span>
@@ -25528,18 +25541,9 @@
         <button class="icon-btn" data-act="close-mobile-today" style="border:none" aria-label="Close today updates">${ic('x')}</button>
       </div>
       <div class="sheet-body">
-        ${myDev ? `<div class="tp-section"><div class="tp-section-title">🙏 My Services Today <span class="tp-count-badge">${myServicesToday.length}</span></div>${myServicesToday.length ? myServicesToday.slice(0, 8).map(it => `
-          <div class="tp-item" data-act="open-today-item" data-type="${esc(it.type)}" data-id="${esc(it.id)}">
-            <span class="tp-dot" style="background:${it.color};color:${it.color}"></span>
-            <div class="tp-text">
-              <span class="tp-title">${it.em} ${esc(it.name)}</span>
-              <span class="tp-meta">${esc(it.badge)}${it.location ? ' · ' + esc(it.location) : ''}</span>
-            </div>
-            ${it.time ? `<span class="tp-time">${esc(it.time)}</span>` : ''}
-          </div>`).join('') : `<div class="tp-empty" style="padding:8px">No personal service today</div>`}</div>` : ''}
         <div class="tp-section"><div class="tp-section-title">⚡ Events <span class="tp-count-badge">${evs.length}</span></div>${tpMobileItems(evs, 'var(--mustard)', 'event')}</div>
         <div class="tp-section"><div class="tp-section-title">📖 Classes <span class="tp-count-badge">${cls.length}</span></div>${tpMobileItems(cls, 'var(--indigo)', 'class')}</div>
-        <div class="tp-section"><div class="tp-section-title">🛕 Seva <span class="tp-count-badge">${svc.length}</span></div>${tpMobileItems(svc, 'var(--saffron)', 'seva')}</div>
+        ${todaySevaSection(myServicesToday, svc, tpMobileItems, 8)}
         ${canSeeFollowupsDue() ? `<div class="tp-section"><div class="tp-section-title">⏰ Follow-ups Due <span class="tp-count-badge">${fus.length}</span></div>${fus.length ? fus.slice(0, 5).map(f => `
           <div class="tp-item" data-act="open-today-item" data-type="followup" data-id="${f.id}">
             <span class="tp-dot" style="background:var(--danger)"></span>
@@ -28497,9 +28501,9 @@
        </button>
      </div>`;
 
-      const topActions = `${canImportCsv() ? `<button class="btn hide-mobile" data-act="open-import-csv" style="margin-right:8px">${ic('upload')}Import CSV</button>` : ''}${canAddDevotee() ? `<button class="btn pri sm" data-act="add-devotee" style="padding:6px 11px;min-height:36px;font-size:12px;white-space:nowrap">${ic('plus')}<span>Add</span><span class="hide-mobile">&nbsp;devotee</span></button>` : ''}`;
+      const topActions = `${canUseDevoteeUpload() ? `<button type="button" class="btn sm icon-only" data-act="open-import-csv" data-upload-origin="directory" aria-label="Upload devotee database" title="Upload devotee database (CSV)">${ic('upload')}</button>` : ''}${canAddDevotee() ? `<button class="btn pri sm" data-act="add-devotee" style="padding:6px 11px;min-height:36px;font-size:12px;white-space:nowrap">${ic('plus')}<span>Add</span><span class="hide-mobile">&nbsp;devotee</span></button>` : ''}`;
 
-      const pageHead = head('👥 Devotee Community', currentTab === 'dashboard' ? 'Devotee Analytics' : 'Devotee directory',
+      const pageHead = head('👥 Devotee Community', currentTab === 'dashboard' ? 'Devotee Analysis' : 'Devotee directory',
         '',
         topActions, 'devotee-page-head has-dash-actions page-head-inline');
 
@@ -46321,7 +46325,28 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         (items ? "<ul>" + items + "</ul>" : '<p class="tiny">None found on this device.</p>'),
         (items ? '<button type="button" class="btn sm" data-act="download-device-recovery">Download private backup</button>' : "") + recoveryHistoryPreview(records) + '<p class="tiny"><label>Compare another device’s backup <input type="file" accept=".json,application/json" data-act="compare-device-recovery"></label></p><div id="bace-recovery-comparison" role="status"></div>');
     }
+    function delegatedConsoleTabs() {
+      if (!approvedBaceSession()) return [];
+      const role=APP.user.role;
+      if (role==='coordinator') return ['Departments','Batches'];
+      if (role==='internal_manager') return ['Departments'];
+      if (role==='preaching_manager') return ['Batches'];
+      return [];
+    }
+    function canOpenAdminConsole() {
+      return can('admin') || delegatedConsoleTabs().length > 0;
+    }
+    function viewDelegatedConsole() {
+      const tabs=delegatedConsoleTabs();
+      if (!tabs.length) return '';
+      const tab=tabs.includes(APP.tab.admin)?APP.tab.admin:tabs[0];
+      const departments=tab==='Departments';
+      const rows=departments ? managementDepartments().filter(d=>d.status==='Active'&&String(d.category||'').trim().toLowerCase()!=='preaching') : (DB.batches||[]).filter(b=>b.access?.configure);
+      const list=rows.map(row=>`<div class="li"><span class="grow"><b>${esc(row.name)}</b></span><button type="button" class="btn sm" data-act="${departments?'edit-dept':'edit-batch'}" data-id="${esc(row.id)}">Edit</button></div>`).join('');
+      return head('Administration','Admin Console','Edit settings for your area only.')+`<div class="tabs">${tabs.map(key=>`<button type="button" class="${tab===key?'on':''}" data-act="tab" data-k="admin" data-v="${key}">${key}</button>`).join('')}</div>`+section(tab, departments&&departmentSyncNotice() || (list?`<div class="list">${list}</div>`:emptyState('No editable records','No records are available in this area.')));
+    }
     function viewAdmin() {
+      if (!can('admin')) return viewDelegatedConsole();
       fetchServerPendingApprovals();
       const pendingDevs = DB.devotees.filter(d => d.status === 'Pending Approval');
       let savedAdminTab = '';
@@ -46461,6 +46486,40 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
                    ${DB.batches.filter(b => !['Inactive', 'Archived', 'Completed'].includes(b.status)).map(b => `<option value="${esc(b._id || b.id)}">${esc(b.name)}</option>`).join('')}
                  </select>
                </label>
+               <div data-approve-roles style="display:grid;gap:6px;margin-top:8px">
+                 <label class="tiny" style="font-weight:700">Access role
+                   <select class="inp" data-approve-role="${esc(d.id)}" style="display:block;width:100%;font-size:13px" onchange="const r=this.closest('[data-approve-roles]');r.querySelector('[data-approve-scope]').hidden=!['dept_head','preaching_coord'].includes(this.value);r.querySelector('[data-approve-dept-fields]').hidden=this.value!=='dept_head';r.querySelector('[data-approve-preach-fields]').hidden=this.value!=='preaching_coord';">
+                     <option value="">Keep current role</option>
+                     <option value="dept_head">Department lead · One department</option>
+                     <option value="preaching_coord">Preaching Coordinator · One batch</option>
+                     <option value="preaching_manager">Preaching Manager · All preaching</option>
+                   </select>
+                 </label>
+                 <div data-approve-scope hidden>
+                   <div data-approve-dept-fields hidden>
+                     <label class="tiny">Department
+                       <select class="inp" data-approve-dept="${esc(d.id)}" style="display:block;width:100%;font-size:13px">
+                         <option value="">Choose department</option>
+                         ${DB.departments.filter(x=>!['Inactive','Archived'].includes(x.status)).map(x=>`<option value="${esc(x._id || x.id)}">${esc(x.name)}</option>`).join('')}
+                       </select>
+                     </label>
+                     <label class="tiny">Responsibility
+                       <select class="inp" data-approve-dept-duty="${esc(d.id)}" style="display:block;width:100%;font-size:13px"><option value="head">Department Head</option><option value="coordinator">Department Coordinator</option><option value="incharge">Department In-charge</option></select>
+                     </label>
+                   </div>
+                   <div data-approve-preach-fields hidden>
+                     <label class="tiny">Batch they lead (separate from membership)
+                       <select class="inp" data-approve-lead-batch="${esc(d.id)}" style="display:block;width:100%;font-size:13px">
+                         <option value="">Choose batch</option>
+                         ${DB.batches.filter(b=>b.status==='Active').map(b=>`<option value="${esc(b._id || b.id)}">${esc(b.name)}</option>`).join('')}
+                       </select>
+                     </label>
+                     <label class="tiny">Responsibility
+                       <select class="inp" data-approve-batch-duty="${esc(d.id)}" style="display:block;width:100%;font-size:13px"><option value="coordinator">Batch Coordinator</option><option value="incharge">Batch In-charge</option></select>
+                     </label>
+                   </div>
+                 </div>
+               </div>
              </div>
            </div>
            <div style="display:flex;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px">
@@ -46632,7 +46691,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     /* ---------------- mobile "More" menu ---------------- */
     function viewMore() {
       const groups = [['🛕 BACE Management', PILLARS[0].items], ['📖 BACE Preaching', PILLARS[1].items],
-      ['Community & Tools', [...NAV_BOTTOM, ...NAV_TOP, ...(can('reports') ? [{ t: 'Reports', em: '📊', r: '#/reports', m: 'reports' }] : []), ...(can('admin') ? [{ t: 'Admin Console', em: '⚙️', r: '#/admin', m: 'admin' }] : [])]]];
+      ['Community & Tools', [...NAV_BOTTOM, ...NAV_TOP, ...(can('reports') ? [{ t: 'Reports', em: '📊', r: '#/reports', m: 'reports' }] : []), ...(canOpenAdminConsole() ? [{ t: 'Admin Console', em: '⚙️', r: '#/admin' }] : [])]]];
       return head('☰ More', 'Everything', 'All modules, permissions applied') +
         groups.map(([t, items]) => section(t, `<div class="list">${items.filter(i => i.r && (!i.m || can(i.m))).map(i => `
      <a class="li click" href="${i.r}"><span style="font-size:15px">${i.em || '•'}</span><span class="grow"><span class="t">${esc(i.t)}</span></span>${ic('arrow')}</a>`).join('')}</div>`)).join('<div style="height:15px"></div>') +
@@ -47082,7 +47141,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
        </div>
      </div>
      <div class="list" style="margin-top:12px;border:1px solid var(--line);border-radius:12px">
-       ${can('admin') ? `<button class="li click" data-act="go" data-r="#/admin"><span style="font-size:15px">⚙️</span><span class="grow"><span class="t">Admin Console</span><span class="d">Protected people, roles, departments &amp; audit</span></span>${ic('arrow')}</button>` : ''}
+       ${canOpenAdminConsole() ? `<button class="li click" data-act="go" data-r="#/admin"><span style="font-size:15px">⚙️</span><span class="grow"><span class="t">Admin Console</span><span class="d">Protected people, roles, departments &amp; audit</span></span>${ic('arrow')}</button>` : ''}
        <button class="li click" data-act="toggle-theme"><span style="font-size:15px">${APP.theme === 'dark' ? '☀️' : '🌙'}</span><span class="grow"><span class="t">${APP.theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}</span></span>${ic('arrow')}</button>
      </div>
    </div>
@@ -47377,6 +47436,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       const token = localStorage.getItem('bace_token');
       const targetBatchId = APP.importTargetBatch || null;
+      if (canUseDevoteeUpload() && !targetBatchId) { toast('Choose a preaching batch before importing.'); return; }
       const pData = APP.parsedImportData;
       const partials = pData.partialMatches || [];
       if (partials.some(pm => !pm.decision)) {
@@ -47671,7 +47731,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const pData = APP.parsedImportData;
       const curUser = APP.user || {};
       const isSuper = curUser.role === 'admin' || curUser.role === 'counsellor' || curUser.role === 'area_leader' || isBaceAdminEmail(curUser.email) || isSuryaEmail(curUser.email) || isCounsellorEmail(curUser.email);
-      const myBatches = isSuper ? (DB.batches || []) : (DB.batches || []).filter(b => ownsBatch(b.id) || b.coordinator === curUser.devotee || b.coordinator === curUser.id);
+      const isManager = canUseDevoteeUpload();
+      const myBatches = (DB.batches || []).filter(b => isManager ? b.status==='Active' && b.access?.configure === true : isSuper || ownsBatch(b.id) || b.coordinator === curUser.devotee || b.coordinator === curUser.id);
 
       return `<div class="scrim"><div class="modal" data-stop="1" style="max-width:440px;max-height:90vh;overflow-y:auto">
     <div class="modal-h" style="border-bottom:1px solid var(--line);padding:14px 18px">
@@ -47681,7 +47742,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     <div class="modal-b" style="padding:18px;display:flex;flex-direction:column;gap:12px">
       ${targetB ? `<div class="badge b-indigo" style="align-self:flex-start">${esc(targetB.name)}</div>` : `
         <select data-act="import-target-batch" style="width:100%;padding:9px 11px;border-radius:9px;border:1.5px solid var(--line);font-size:13px;background:var(--surface);color:var(--ink)">
-          ${isSuper ? '<option value="">Auto-detect batch from CSV</option>' : ''}
+          ${isManager ? '<option value="">Choose preaching batch</option>' : isSuper ? '<option value="">Auto-detect batch from CSV</option>' : ''}
           ${myBatches.map(b => `<option value="${b.id}" ${APP.importTargetBatch === b.id ? 'selected' : ''}>${esc(b.name)} (Level ${b.level})</option>`).join('')}
         </select>
       `}
@@ -49402,6 +49463,15 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     /* ---------------- openers ---------------- */
     function openDeptForm(id) {
       const d = id ? dept(id) : null;
+      if (!can('admin')) {
+        if (!delegatedConsoleTabs().includes('Departments') || !d || d.status!=='Active' || String(d.category||'').trim().toLowerCase()==='preaching') return;
+        openForm('Edit department', [
+          FLD('name','Department name','text',{v:d.name}),
+          FLD('desc','Description','textarea',{v:d.desc}),
+          FLD('reportFreq','Reporting frequency','select',{v:d.reportFreq,opts:['Daily','Weekly','Fortnightly','Monthly'],half:1})
+        ], 'save-dept',{id});
+        return;
+      }
       openForm(d ? 'Edit department' : 'Create department', [
         FLD('name', 'Department name', 'text', { v: d?.name, ph: 'e.g. Guest Care' }),
         FLD('desc', 'Description', 'textarea', { v: d?.desc, ph: 'What this department is responsible for' }),
@@ -49417,6 +49487,15 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     }
     function openBatchForm(id) {
       const b = id ? batch(id) : null;
+      if (b?.access?.configure && !b.access.manage) {
+        openForm('Edit batch', [
+          FLD('name','Batch name','text',{v:b.name}), FLD('desc','Description','textarea',{v:b.desc}),
+          FLD('freq','Meeting frequency','select',{v:b.freq||'Weekly',opts:['Weekly','Fortnightly','Monthly'],half:1}),
+          FLD('day','Meeting day','select',{v:b.day||'Thursday',opts:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],half:1}),
+          FLD('time','Class time','text',{v:b.time,half:1})
+        ], 'save-batch',{id});
+        return;
+      }
       const allDevs = DB.devotees.map(x => [x.id, x.name]);
       const hFacs = getHierarchyFacilitators();
       const volIds = (b?.volunteers || []);
@@ -49686,7 +49765,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           case 'calendar': return viewCalendar();
           case 'messages': go('#/'); return '';// Hidden Phase 1
           case 'notifications': return viewNotifications();
-          case 'admin': return guard('admin', viewAdmin);
+          case 'admin': return canOpenAdminConsole() ? viewAdmin() : denied();
           case 'more': return viewMore();
           case 'activity': {
             const a = act(arg);
@@ -50127,6 +50206,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const linkSel = document.querySelector(`[data-link-select="${id}"]`);
       const linkToDevoteeId = linkSel ? String(linkSel.value || '').trim() : '';
       const selectedBatch = document.querySelector(`[data-approve-batch="${id}"]`)?.value || '';
+      const field = key => document.querySelector(`[data-approve-${key}="${id}"]`)?.value || '';
+      const role = field('role');
+      const dept = role === 'dept_head' ? field('dept') : '';
+      const leadBatch = role === 'preaching_coord' ? field('lead-batch') : '';
+      if (role === 'dept_head' && !dept) { toast('Choose the department they will lead.'); return; }
+      if (role === 'preaching_coord' && !leadBatch) { toast('Choose the batch they will lead.'); return; }
+
       if (!token) { toast('Sign in again before approving.'); return; }
       const activeToken = () => localStorage.getItem('bace_token') === token;
       try {
@@ -50139,6 +50225,11 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
             body: JSON.stringify({
               linkToDevoteeId: linkToDevoteeId || undefined,
               batch: selectedBatch || undefined,
+              role: role || undefined,
+              dept: dept || undefined,
+              deptDuty: dept ? field('dept-duty') : undefined,
+              leadBatch: leadBatch || undefined,
+              batchDuty: leadBatch ? field('batch-duty') : undefined,
               exactName: d?.name || undefined
             })
           });
@@ -50158,7 +50249,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           else DB.devotees.unshift(canonical);
           if (resData.mergedFromId && d && d.id !== canonical.id) DB.devotees = DB.devotees.filter(x => x.id !== d.id);
           const u = DB.users.find(x => x.devotee === id || x.id === id || x.id === resData.user?._id);
-          if (u) { u.approvalStatus = 'approved'; u.devotee = canonical.id; }
+          if (u) { u.approvalStatus = 'approved'; u.devotee = canonical.id; if (resData.user?.role) u.role = resData.user.role; }
+          if (role) { void loadUsersFromServer(); void loadDepartmentsFromBackend(true); void loadBatchesFromBackend(true); }
           const b = batch(canonical.batch);
           if (b && typeof loadPreachAttendance === 'function') void loadPreachAttendance(b.id, true);
           saveDevoteesToStorage();
@@ -50665,8 +50757,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           updateMultiSelectUI(name);
           break
         }
-        case 'approve-devotee': stop(); approveDevoteeAction(id); break;
-        case 'reject-devotee': stop(); rejectDevoteeAction(id); break;
+        case 'approve-devotee': stop(); if(can('admin'))approveDevoteeAction(id); break;
+        case 'reject-devotee': stop(); if(can('admin'))rejectDevoteeAction(id); break;
         case 're-apply': if (APP.user) APP.user.approvalStatus = 'pending_profile'; render(); break;
         case 'go': go(t.dataset.r); break;
         case 'drill': go(t.dataset.r); break;
@@ -51132,7 +51224,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         case 'open-import-csv': {
           stop();
           const batchId = t.dataset.batch || null;
-          if (!canImportCsv(batchId)) {
+          if ((t.dataset.uploadOrigin === 'directory' && !canUseDevoteeUpload()) || !canImportCsv(batchId)) {
             toast('CSV Import is restricted to Batch Coordinators, Area Leaders, and Admins', '⚠️');
             break;
           }
@@ -51643,11 +51735,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const ctx = form.ctx;
           const existing = ctx.id ? dept(ctx.id) : null;
           if (ctx.id && !existing) { toast('Department not found. Reload the shared list.'); break; }
-          const fields = { name: v.name.trim(), desc: v.desc,
+          const fullAccess = can('admin');
+          if (!fullAccess && (!delegatedConsoleTabs().includes('Departments') || !existing || existing.status!=='Active' || String(existing.category||'').trim().toLowerCase()==='preaching')) break;
+          const fields = fullAccess ? { name: v.name.trim(), desc: v.desc,
             head: v.head?.trim() ? (dv(v.head.trim())?.id || v.head.trim()) : null,
             incharge: v.incharge?.trim() ? (dv(v.incharge.trim())?.id || v.incharge.trim()) : '',
             icon: v.icon, color: v.color, reportFreq: v.reportFreq, status: v.status,
-            budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 } };
+            budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 } } : {name:v.name.trim(),desc:v.desc,reportFreq:v.reportFreq};
           const d = existing || { id: uid('dp'), category: 'Administration', module: null, assistants: [], perf: 0, ...fields };
           form.savingDepartment = true;
           void saveDepartments(d, existing ? { fields } : { create: true }).then(ok => {

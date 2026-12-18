@@ -46,6 +46,23 @@ async function run(){
  async function open(role,width,companion=false){iframe.style.cssText='width:'+width+'px;height:740px';const next=iframe.src.includes('version=1')?'2':'1';iframe.src='/?staff='+role+'&version='+next+(companion?'&baceCompanion=1':'')+'#/calendar';await new Promise(r=>iframe.addEventListener('load',r,{once:true}));await wait(()=>body().querySelector('.bace-ai-fab')?.style.display==='grid'&&!body().querySelector('#appSplashScreen'));if(!companion)body().querySelector('.bace-ai-fab').click();await wait(()=>!body().querySelector('#bace-ai-panel').hidden);}
  try{
    await open('admin',375);
+   if (iframe.contentDocument.documentElement.dataset.theme!=='light') throw Error('Default theme is not light');
+   const rectFor = sel => body().querySelector(sel).getBoundingClientRect();
+   const layout = () => {
+     const ai=rectFor('.bace-ai-fab'), updates=rectFor('.mobile-today-btn'), nav=rectFor('.botnav');
+     if(Math.abs((ai.top+ai.bottom)-(updates.top+updates.bottom))>2 || ai.bottom>nav.top-4 || updates.right>ai.left-4) throw Error('Mobile buttons overlap or are not aligned');
+   };
+   layout();
+   iframe.style.width='320px'; layout(); iframe.style.width='375px';
+   const todayBtn=body().querySelector('.mobile-today-btn');
+   todayBtn.click();
+   await wait(()=>body().querySelector('.mobile-today-sheet'));
+   const sectionTitles=[...body().querySelectorAll('.mobile-today-sheet .tp-section-title')].map(e=>e.innerText);
+   if(sectionTitles.filter(x=>x.toLowerCase().includes('seva')).length!==1 || sectionTitles.some(x=>x.toLowerCase().includes('my services today'))) throw Error('Today Updates has duplicate Seva sections');
+   body().querySelector('.mobile-today-sheet button[data-act="close-mobile-today"]').click();
+   await wait(()=>!body().querySelector('.mobile-today-sheet'));
+   if(body().querySelector('#bace-ai-panel').hidden)body().querySelector('.bace-ai-fab').click();
+
    const w=iframe.contentWindow, f=w.rosterFixture, C=w.BaceCleaningRoster;
    const today=f.iso(f.dayOff(0)), tomorrow=f.iso(f.dayOff(1));
    const sun=f.iso(f.dayOff((7-new Date(today+'T12:00:00Z').getUTCDay())%7));

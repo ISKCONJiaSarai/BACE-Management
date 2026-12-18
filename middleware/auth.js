@@ -108,17 +108,22 @@ const requireDevoteeImportPermission = async (req, res, next) => {
     return next();
   }
 
+  if (req.user.role === 'preaching_manager') {
+    req.importScope = { all: false, isPreachingManager: true };
+    return next();
+  }
+
   // Check Batch Coordinator permissions
   const Batch = require('../models/Batch');
   const coordinatedBatchIds = new Set();
 
   const dev = req.devotee;
-  if (dev && dev.batch && (dev.batchRole === 'Coordinator' || dev.appointment === 'Coordinator' || req.user.role === 'preaching_coord')) {
+  if (dev && dev.batch && (req.user.role !== 'preaching_coord' && (dev.batchRole === 'Coordinator' || dev.appointment === 'Coordinator'))) {
     coordinatedBatchIds.add(String(dev.batch));
   }
 
   if (dev && dev._id) {
-    const batches = await Batch.find({ coordinator: dev._id });
+    const batches = await Batch.find({ $or: [{coordinator:dev._id},{incharge:dev._id}] });
     batches.forEach(b => {
       coordinatedBatchIds.add(String(b._id));
       if (b.customId) coordinatedBatchIds.add(String(b.customId));

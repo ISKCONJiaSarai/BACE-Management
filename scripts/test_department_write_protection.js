@@ -4,11 +4,12 @@ const express = require('express');
 const original = Module._load;
 let ops = 0;
 const existing = { customId: 'dp3', name: 'Morning Program', status: 'Active' };
-const roles = { leader: ['area_leader', 'approved'], member: ['devotee', 'approved'], pending: ['admin', 'pending_approval'] };
+const roles = { leader: ['area_leader', 'approved'], member: ['devotee', 'approved'], pending: ['admin', 'pending_approval'], internal: ['internal_manager', 'approved'], oc: ['coordinator', 'approved'], preaching: ['preaching_manager', 'approved'] };
 Module._load = function(id, parent, ...rest) {
   if (parent?.filename?.endsWith('departmentRoutes.js')) {
     if (id === '../models') return { Department: {
       find: () => ({ sort: async () => [existing] }),
+      findOne: async filter => filter.customId==='dp3'?existing:filter.customId==='preach'?{category:'Preaching',status:'Active'}:null,
       exists: async filter => filter.$or.some(({name,customId}) => name === existing.name || customId === existing.customId),
       create: async data => { ops++; return data; },
       findOneAndUpdate: async (_, update) => { ops++; return { ...existing, ...update.$set }; }
@@ -43,10 +44,17 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert.equal((await send('POST', '/sync', 'leader', {departments:[existing]})).status, 410);
     assert.equal((await send('POST', '', 'leader', {...existing, status:'Inactive'})).status, 409);
     assert.equal(ops, 0);
+    assert.equal((await send('PUT','/dp3','internal',{name:'New name'})).status,200);
+    assert.equal((await send('PUT','/dp3','oc',{reportFreq:'Weekly'})).status,200);
+    assert.equal((await send('PUT','/dp3','preaching',{name:'No'})).status,403);
+    assert.equal((await send('PUT','/preach','internal',{name:'No'})).status,404);
+    assert.equal((await send('PUT','/dp3','oc',{status:'Archived'})).status,403);
+    assert.equal((await send('POST','','internal',{name:'No'})).status,403);
+    assert.equal((await send('DELETE','/dp3','oc')).status,403);
     const updated = await send('PUT', '/dp3', 'leader', {status:'Archived'});
     assert.equal((await updated.json()).department.status, 'Archived');
     assert.equal((await send('POST', '', 'leader', {id:'dp4',name:'New Department'})).status, 201);
-    assert.equal(ops, 2);
+    assert.equal(ops, 4);
     console.log('PASS: stale bulk sync, duplicate create and unauthorized writes cannot change shared department statuses.');
   } catch (err) { console.error(err); process.exitCode = 1; }
   finally { server.close(); server.closeAllConnections(); }
