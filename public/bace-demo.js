@@ -59,24 +59,24 @@
           step(route,'Start in Overview','Overview shows the batch’s class schedule and attendance trend.','[data-k="batchView"][data-v="overview"]',{tab:'overview'}),
           step(route,'Class & Care','Class & Care is beside Overview. Open it to see Attendance and the student tools.','[data-k="batchView"][data-v="attendance"]',{tab:'overview',next:'Open Class & Care'}),
           care('Open Attendance','Use the Attendance tab to open the class register.','[data-k="batchAttView"][data-v="mark"]'),
-          care('Choose a session','Choose a class date in the session box. If it says No class, there is no session to mark yet.','.bace-strip-session, .bace-no-class, .bace-att-subtabs'),
-          care('Find or filter students','Use Find member to search by name. Use the status filter to review marks.','.bace-roster-strip'),
-          care('Mark the class','Swipe left for Present, swipe right for Absent, or tap the student for Excused.','.preach-att-row:not([hidden]), .bace-swipe-guide, .bace-att-subtabs'),
-          care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"], .bace-att-subtabs'),
-          care('Find student actions','Tap the three dots to the right of a student. Call, WhatsApp and Note response open on that row.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs'),
-          care('Call the student','Use the phone icon to open your dialler. It is available only if there is a phone number.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs',{example:['Phone icon: Call']}),
-          care('Open WhatsApp','Use the WhatsApp icon to open the student’s chat. You decide what to send.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs',{example:['WhatsApp icon: Open chat']}),
-          care('Note the response','Tap Note response and select what the student said.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs',{example:['Coming','Not coming','No answer','Not sure']}),
-          care('Write and save the note','Add a short comment or the reason they cannot come. Save records it for that student and session. Use × to close without saving.','[data-act="toggle-member-inline-acts"], .bace-att-subtabs',{example:['Short note','Save']})
+          care('Choose a session','Choose a class date in the session box. If it says No class, there is no session to mark yet.','.bace-strip-session, .bace-no-class'),
+          care('Find or filter students','Use Find member to search by name. Use the status filter to review marks.','[data-preach-search], [data-act="toggle-preach-search"][aria-label="Find member"]'),
+          care('Mark the class','Swipe left for Present, swipe right for Absent, or tap the student for Excused.','.preach-att-row:not([hidden]), .bace-swipe-guide'),
+          care('Save attendance','Review the marks, then tap Save Attendance. Unmarked students are saved as Absent.','[data-act="preach-att-save"]'),
+          care('Find student actions','Tap the three dots to the right of a student. Call, WhatsApp and Note response open on that row.','[data-act="toggle-member-inline-acts"]'),
+          care('Call the student','Use the phone icon to open your dialler. It is available only if there is a phone number.','[data-act="toggle-member-inline-acts"]',{example:['Phone icon: Call']}),
+          care('Open WhatsApp','Use the WhatsApp icon to open the student’s chat. You decide what to send.','[data-act="toggle-member-inline-acts"]',{example:['WhatsApp icon: Open chat']}),
+          care('Note the response','Tap Note response and select what the student said.','[data-act="toggle-member-inline-acts"]',{example:['Coming','Not coming','No answer','Not sure']}),
+          care('Write and save the note','Add a short comment or the reason they cannot come. Save records it for that student and session. Use × to close without saving.','[data-act="toggle-member-inline-acts"]',{example:['Short note','Save']})
         );
         if(ctx.batchReports)steps.push(
-          care('Calling Report','With the session selected, tap the gold report icon beside the attendance filters.','[data-act="open-calling-report-pdf"], .bace-att-subtabs'),
-          care('Read the Calling Report','Check responses and attendance at the top. Below, find students grouped by facilitator, with saved comments summarized per student.','[data-act="open-calling-report-pdf"], .bace-att-subtabs'),
-          care('Save or share the Calling Report','Download Photo saves the report as a PNG. Copy Photo copies it where supported; Share to WhatsApp lets you choose a chat.','[data-act="open-calling-report-pdf"], .bace-att-subtabs',{example:['Download Photo (PNG)','Copy Photo','Share to WhatsApp']})
+          care('Calling Report','With the session selected, tap the gold report icon beside the attendance filters.','[data-act="open-calling-report-pdf"]'),
+          care('Read the Calling Report','Check responses and attendance at the top. Below, find students grouped by facilitator, with saved comments summarized per student.','[data-act="open-calling-report-pdf"]'),
+          care('Save or share the Calling Report','Download Photo saves the report as a PNG. Copy Photo copies it where supported; Share to WhatsApp lets you choose a chat.','[data-act="open-calling-report-pdf"]',{example:['Download Photo (PNG)','Copy Photo','Share to WhatsApp']})
         );
         steps.push(
           care('Find Student Progress','Student Progress is beside Attendance. Open it to see attendance, japa, hearing and reading.','[data-k="batchAttView"][data-v="progress"]',{next:'Open Student Progress'}),
-          care('Review Student Progress','Find the student, then review the progress shown for them.','[data-k="batchAttView"][data-v="progress"]',{classTab:'progress'}),
+          care('Review Student Progress','Find the student, then review the progress shown for them.','.view [data-k="batchAttView"][data-v="progress"]',{classTab:'progress'}),
           care('Find Follow-up','Follow-up is beside Student Progress. Open it to see the next action for each student.','[data-k="batchAttView"][data-v="followup"]',{classTab:'progress',next:'Open Follow-up'}),
           care('Review Follow-up','Use this list to review who needs a follow-up.','[data-k="batchAttView"][data-v="followup"]',{classTab:'followup'})
         );
@@ -127,7 +127,19 @@
     steps.push(step(home,'Replay anytime','Open Menu and choose Demo. On a computer you can also find it under your account.','.header-mobile-menu, .header-controls [data-act="account"]'));
     return steps;
   }
-  if(typeof module==='object'&&module.exports){module.exports={buildSteps};return;}
+  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  function arrowPath(card,target){
+    const cx=(target.left+target.right)/2,cy=(target.top+target.bottom)/2;
+    const down=card.bottom<=target.top,up=card.top>=target.bottom;
+    const start=down||up
+      ?[clamp(cx,card.left+10,card.right-10),down?card.bottom:card.top]
+      :[card.right<=target.left?card.right:card.left,clamp(cy,card.top+8,card.bottom-8)];
+    const end=down||up?[cx,down?target.top:target.bottom]:[card.right<=target.left?target.left:target.right,cy];
+    const dx=end[0]-start[0],dy=end[1]-start[1],len=Math.hypot(dx,dy)||1;
+    const ux=dx/len,uy=dy/len, hx=end[0]-8*ux,hy=end[1]-8*uy;
+    return 'M '+start.join(' ')+' L '+end.join(' ')+' M '+(hx+4*uy)+' '+(hy-4*ux)+' L '+end.join(' ')+' L '+(hx-4*uy)+' '+(hy+4*ux);
+  }
+  if(typeof module==='object'&&module.exports){module.exports={buildSteps,arrowPath};return;}
   const auth = (ctx,method) => fetch('/api/auth/demo',{method,cache:'no-store',headers:{Authorization:'Bearer '+ctx.token},signal:AbortSignal.timeout(8000)});
   const seenKey=ctx=>'bace_demo_seen:'+ctx.account;
   const seen=ctx=>{try{return localStorage.getItem(seenKey(ctx))==='1';}catch{return false;}};
@@ -139,7 +151,7 @@
     dlg.className='bace-demo';
     dlg.setAttribute('aria-labelledby','bace-demo-title');
     dlg.setAttribute('aria-describedby','bace-demo-copy');
-    dlg.innerHTML='<div class="bace-demo-spot" aria-hidden="true" hidden></div><div class="bace-demo-arrow" aria-hidden="true" hidden>&#8595;</div><article class="bace-demo-card"><header><span class="bace-demo-count"></span><button type="button" data-tour="skip" aria-label="Skip demo">Skip</button></header><h2 id="bace-demo-title" tabindex="-1"></h2><p id="bace-demo-copy"></p><div class="bace-demo-example" aria-label="Example controls" hidden></div><footer><button type="button" data-tour="back">Back</button><button type="button" data-tour="next" class="bace-demo-next">Next</button></footer></article>';
+    dlg.innerHTML='<div class="bace-demo-spot" aria-hidden="true" hidden></div><svg class="bace-demo-arrow" aria-hidden="true" hidden><path class="bace-demo-arrow-path"/></svg><article class="bace-demo-card"><header><span class="bace-demo-count"></span><button type="button" data-tour="skip" aria-label="Skip demo">Skip</button></header><h2 id="bace-demo-title" tabindex="-1"></h2><p id="bace-demo-copy"></p><div class="bace-demo-example" aria-label="Example controls" hidden></div><footer><button type="button" data-tour="back">Back</button><button type="button" data-tour="next" class="bace-demo-next">Next</button></footer></article>';
     document.body.append(dlg);
     dlg.addEventListener('cancel',e=>{e.preventDefault();finish(true);});
     dlg.addEventListener('click',e=>{
@@ -154,7 +166,7 @@
     });
     return {
       dlg, spot:dlg.querySelector('.bace-demo-spot'), arrow:dlg.querySelector('.bace-demo-arrow'),
-      card:dlg.querySelector('.bace-demo-card'), title:dlg.querySelector('h2'), copy:dlg.querySelector('p'),
+      arrowPath:dlg.querySelector('.bace-demo-arrow-path'),card:dlg.querySelector('.bace-demo-card'), title:dlg.querySelector('h2'), copy:dlg.querySelector('p'),
       example:dlg.querySelector('.bace-demo-example'), count:dlg.querySelector('.bace-demo-count'), back:dlg.querySelector('[data-tour="back"]'), next:dlg.querySelector('[data-tour="next"]')
     };
   }
@@ -162,7 +174,7 @@
     return card.bottom<=target.top||card.top>=target.bottom||card.right<=target.left||card.left>=target.right;
   }
   const visible = el => {
-    if(!el||el.closest('[hidden]'))return false;
+    if(!el||el.closest('[hidden],[aria-hidden="true"]'))return false;
     if(el.closest('.bace-hub-reveal[inert]'))return false;
     const r=el.getBoundingClientRect(), css=getComputedStyle(el);
     return r.width>1&&r.height>1&&css.visibility!=='hidden'&&Number(css.opacity)!==0;
@@ -174,7 +186,6 @@
     const target=matched&&step.target.split(',').map(sel=>[...document.querySelectorAll(sel)].find(visible)).find(Boolean);
     const viewport=window.visualViewport;
     const winW=viewport?.width||innerWidth,winH=viewport?.height||innerHeight,edge=12;
-    const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
     const chrome=Array.from(document.querySelectorAll('.botnav, .mobile-today-btn, .bace-ai-fab')).filter(visible).map(el=>el.getBoundingClientRect());
     const bottomEdge=Math.min(winH-edge,...chrome.filter(r=>r.top>winH*.65).map(r=>r.top-8));
     const pageTop=Math.max(edge,Math.min(110,document.querySelector('.app-header')?.getBoundingClientRect().bottom||edge));
@@ -188,6 +199,7 @@
     const r=target?.getBoundingClientRect();
     const show=!!r&&r.right>0&&r.left<winW&&r.bottom>0&&r.top<winH;
     ui.spot.hidden=!show;ui.arrow.hidden=true;
+    let spotRect;
     if(show){
       const left=clamp(r.left-4,2,winW-2),right=clamp(r.right+4,2,winW-2);
       const top=clamp(r.top-4,2,winH-2),bottom=clamp(r.bottom+4,2,winH-2),center=(left+right)/2;
@@ -198,13 +210,11 @@
       }
       const below=canFitBelow||!canFitAbove&&bottomEdge-bottom>=top-pageTop;
       const fits=canFitBelow||canFitAbove;
+      spotRect={left,right,top,bottom};
       Object.assign(ui.spot.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
       if(fits){
         x=clamp(center-cardWidth/2,edge,winW-edge-cardWidth);
         y=below?bottom+gap:top-cardHeight-gap;
-        ui.arrow.hidden=false;
-        ui.arrow.textContent=below?'\u2191':'\u2193';
-        Object.assign(ui.arrow.style,{left:clamp(center,edge+10,winW-edge-10)+'px',top:(below?bottom+2:top-21)+'px'});
       }else if(y<bottom&&y+cardHeight>top){
         const opposite=Math.max(edge,pageTop);
         if(opposite+cardHeight<=top)y=opposite;
@@ -212,10 +222,16 @@
         else ui.spot.hidden=true;
       }
     }
-    if(r&&!fitWithin({left:x,top:y,right:x+cardWidth,bottom:y+cardHeight},r)){ui.spot.hidden=true;ui.arrow.hidden=true;}
+    x=clamp(x,edge,winW-cardWidth-edge); y=clamp(y,edge,winH-cardHeight-edge);
+    const cardRect={left:x,top:y,right:x+cardWidth,bottom:y+cardHeight};
+    if(spotRect&&!fitWithin(cardRect,spotRect))ui.spot.hidden=true;
+    if(spotRect&&!ui.spot.hidden){
+      ui.arrowPath.setAttribute('d',arrowPath(cardRect,spotRect));
+      ui.arrow.hidden=false;
+    }
     ui.dlg.classList.toggle('has-spot',!ui.spot.hidden);
-    ui.card.style.left=clamp(x,edge,winW-cardWidth-edge)+'px';
-    ui.card.style.top=clamp(y,edge,winH-cardHeight-edge)+'px';
+    ui.card.style.left=x+'px';
+    ui.card.style.top=y+'px';
   }
   const enqueuePlace=()=>{if(state&&!frame)frame=requestAnimationFrame(()=>{frame=0;place();});};
   function activate(index){
@@ -223,6 +239,7 @@
     if(!state||!before||before.token!==state.ctx.token){finish(false);return;}
     const step=state.steps[index];
     state.step=index;state.target=null;state.adjusted=null;
+    ui.spot.hidden=true;ui.arrow.hidden=true;ui.dlg.classList.toggle('has-spot',false);
     ui.title.textContent=step.title;ui.copy.textContent=step.copy;
     ui.example.hidden=!step.example?.length;
     ui.example.textContent=step.example?.join('  /  ')||'';
@@ -230,7 +247,7 @@
     ui.back.hidden=index===0;
     ui.next.textContent=index+1===state.steps.length?'Done':step.next||'Next';
     ui.title.focus({preventScroll:true});
-    if(step.route&&(before.route!==step.route||step.tab||step.calView||step.directory||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory});
+    if(step.route&&(before.route!==step.route||(step.tab&&(before.batchTab!==step.tab||(step.classTab&&before.classTab!==step.classTab)))||(step.calView&&step.calView!==before.calView)||step.directory||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory});
     if(step.showMenu)before.showMenu?.();
     enqueuePlace();
     for(const ms of [110,320,700])setTimeout(enqueuePlace,ms);

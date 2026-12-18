@@ -1,7 +1,7 @@
 
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{test}=require('node:test');
 const source=fs.readFileSync('public/bace-demo.js','utf8');
-const {buildSteps}=require('../public/bace-demo');
+const {buildSteps,arrowPath}=require('../public/bace-demo');
 test('roles see guidance and actions for their actual permissions',()=>{
  const titles=(role,args={})=>buildSteps({role,...args}).map(x=>x.title);
  assert(!titles('devotee').includes('Administration'));
@@ -139,4 +139,14 @@ test('only the menu has a replay button and additional workflows are covered',()
  const names=steps.map(s=>s.title);
  for(const t of ['Search across BACE','Use voice in BACE AI','Review your profile','Read a notification','Find the Morning Programme report','Save Morning Programme reports','Filter the reports'])assert(names.includes(t),t);
  assert(!buildSteps({role:'devotee'}).some(s=>s.title==='Filter the reports'));
+});
+
+test('connector ends on the exact highlighted control after the card is positioned',()=>{
+ const target={left:40,right:110,top:150,bottom:185};
+ assert.match(arrowPath({left:12,right:316,top:220,bottom:390},target),/^M 75 220 L 75 185 /);
+ assert.match(arrowPath({left:60,right:300,top:12,bottom:120},target),/^M 75 120 L 75 150 /);
+ assert.match(arrowPath({left:180,right:320,top:130,bottom:200},target),/^M 180 167.5 L 110 167.5 /);
+ const care=buildSteps({role:'preaching_coord',batch:'b1',batchReports:true});
+ assert.equal(care.find(x=>x.title==='Open Attendance').target,'[data-k="batchAttView"][data-v="mark"]');
+ assert.equal(care.find(x=>x.title==='Calling Report').target,'[data-act="open-calling-report-pdf"]');
 });
