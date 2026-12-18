@@ -80,6 +80,7 @@ const UserSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  baceTourSeenAt: { type: Date, default: null },
   lastLogin: {
     type: Date
   }

@@ -9,6 +9,21 @@ const Devotee = require('../models/Devotee');
 const { getDirectoryDuplicateMap, isLegacyMorningCopy } = require('./directoryVisibility');
 const { protect, requireAdminOrAreaLeader, getAdminEmails } = require('../middleware/auth');
 
+const { requireApproved } = require('../middleware/preachingAccess');
+
+const tourAccount = (req, res, next) => req.user.profileCompleted ? next() : res.sendStatus(403);
+router.get('/demo', ...requireApproved, tourAccount, (req, res) => res.json({ seen: !!req.user.baceTourSeenAt }));
+router.put('/demo', ...requireApproved, tourAccount, async (req, res, next) => {
+  try {
+    const result = await User.updateOne(
+      { _id: req.user._id, active: { $ne: false }, approvalStatus: 'approved', profileCompleted: true },
+      { $set: { baceTourSeenAt: new Date() } }
+    );
+    if (!result.matchedCount) return res.sendStatus(403);
+    res.json({ seen: true });
+  } catch (error) { next(error); }
+});
+
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 function isBaceAdminEmail(email) {

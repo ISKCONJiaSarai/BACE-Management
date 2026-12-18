@@ -1,0 +1,96 @@
+
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{test}=require('node:test');
+const source=fs.readFileSync('public/bace-demo.js','utf8');
+const {buildSteps}=require('../public/bace-demo');
+test('roles see guidance and actions for their actual permissions',()=>{
+ const titles=(role,args={})=>buildSteps({role,...args}).map(x=>x.title);
+ assert(!titles('devotee').includes('Administration'));
+ assert(!titles('devotee').includes('Batch reports'));
+ assert(titles('facilitator',{batch:'b1'}).includes('Class & Care'));
+ assert(!titles('facilitator',{batch:'b1'}).includes('Batch reports'));
+ assert(titles('preaching_coord',{batch:'b1'}).includes('Batch reports'));
+ assert(!titles('preaching_manager',{administration:true}).includes('Your department'));
+ assert(titles('preaching_manager',{administration:true}).includes('Administration'));
+ assert(titles('dept_head').includes('Your department'));
+ assert(!titles('dept_head').includes('Class & Care'));
+ assert(titles('internal_manager',{administration:true}).includes('Administration'));
+ assert(titles('coordinator',{administration:true}).includes('Your department'));
+});
+function browser(store,server){
+ let timer,frame,ctx=null,dialog;
+ function node(){
+  const n={hidden:false,offsetHeight:144,offsetWidth:290,isConnected:true,style:{},classList:{toggle(){}},
+   closest:()=>null,querySelector:sel=>n.kids[sel]||=(node()),kids:{},
+   getBoundingClientRect:()=>({width:100,height:40,top:35,right:170,left:70,bottom:75}),
+   focus(){},setAttribute(){},addEventListener(k,f){n[k]=f;}};
+  return n;
+ }
+ const document={body:{append(){}},activeElement:node(),createElement(){dialog=node();dialog.showModal=()=>dialog.open=true;dialog.close=()=>dialog.open=false;return dialog;},
+  querySelectorAll:()=>[node()],querySelector:()=>node(),addEventListener(){}};
+ const api=[];
+ const sb={
+  document,innerHeight:700,innerWidth:320,getComputedStyle:()=>({visibility:'visible',opacity:'1'}),CSS:{escape:x=>x},
+  window:{baceDemoContext:()=>ctx},addEventListener(){},setTimeout(cb){timer=cb;return 1;},requestAnimationFrame(cb){frame=cb;return 1;},
+  AbortSignal:{timeout(){}},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+  fetch:async(url,o)=>{
+   assert.equal(url,'/api/auth/demo');const token=o.headers.Authorization.slice(7);api.push([o.method,token]);
+   if(o.method==='PUT')server.set(token,true);
+   return {ok:true,json:async()=>({seen:!!server.get(token)})};
+  }
+ };
+ vm.runInNewContext(source,sb);
+ async function flush(){
+  const t=timer;timer=undefined;if(t)t();
+  for(let i=0;i<8;i++)await Promise.resolve();
+  const r=frame;frame=undefined;if(r)r();
+ }
+ const as=(account,extra={})=>{
+  ctx=account?{account,token:account,role:'devotee',route:'#/calendar',navigate:(route)=>{ctx.route=route;sb.window.BaceDemo.update();},...extra}:null;
+  sb.window.BaceDemo.update();
+ };
+ return {as,flush,api,dialog:()=>dialog,route:()=>ctx?.route,replay:()=>sb.window.BaceDemo.replay(),
+  click:key=>dialog.click({target:{closest:()=>({dataset:{tour:key}})}})};
+}
+test('auto-show runs once per account, shares state across devices, and manual replay still works',async()=>{
+ const server=new Map(),store=new Map();
+ const b=browser(store,server);await b.flush();assert.equal(b.api.length,0);
+ b.as('one',{blocked:true});await b.flush();assert.equal(b.api.length,0);
+ b.as('one');await b.flush();
+ assert.equal(b.dialog().open,true);assert.equal(b.dialog().querySelector('h2').textContent,'Welcome to BACE');
+ assert.deepEqual(b.api,[['GET','one'],['PUT','one']]);
+ b.click('next');await b.flush();assert.equal(b.route(),'#/');
+ assert.equal(b.dialog().querySelector('h2').textContent,'Your seva today');
+ assert.equal(b.dialog().querySelector('.bace-demo-spot').hidden,false);
+ b.click('skip');assert.equal(b.dialog().open,false);assert.equal(b.route(),'#/calendar');
+ const other=browser(new Map(),server);other.as('one');await other.flush();assert(!other.dialog());
+ other.replay();assert.equal(other.dialog().open,true);
+ other.as('two');await other.flush();assert.equal(other.dialog().open,true);
+ assert.deepEqual(other.api,[['GET','one'],['PUT','one'],['GET','two'],['PUT','two']]);
+ other.as(null);assert.equal(other.dialog().open,false);
+});
+test('completion writes only the authenticated active, approved, complete account',async()=>{
+ const full=fs.readFileSync('routes/authRoutes.js','utf8');
+ const routes={}; const writes=[];
+ const sandbox={User:{updateOne:async(filter,data)=>{writes.push([filter,data]);return{matchedCount:1}}},requireApproved:[()=>{}],
+  router:{get:(path,...args)=>routes.GET=args,put:(path,...args)=>routes.PUT=args}};
+ vm.runInNewContext(full.slice(full.indexOf('const tourAccount'),full.indexOf('const client = new OAuth2Client')),sandbox);
+ let code;
+ routes.GET[1]({user:{profileCompleted:false}},{sendStatus:x=>code=x},()=>{throw Error('incomplete profile allowed');});
+ assert.equal(code,403);
+ const req={user:{_id:'self',profileCompleted:true},body:{account:'someone-else'}};
+ await routes.PUT.at(-1)(req,{json:x=>assert.equal(x.seen,true)},e=>{throw e;});
+ assert.equal(writes[0][0]._id,'self');assert.equal(writes[0][0].approvalStatus,'approved');
+ assert.deepEqual(Object.keys(writes[0][1].$set),['baceTourSeenAt']);
+});
+test('the real site menu and approved-render path wire in the demo',()=>{
+ const full=fs.readFileSync('public/index.html','utf8');
+ assert.match(full,/script defer src="\/bace-demo\.js/);
+ assert.match(full,/function mobileNavDropdown[\s\S]*?data-act="open-bace-demo"[\s\S]*?menuItems.filter/);
+ assert.match(full,/case 'open-bace-demo':[^\n]+BaceDemo\?\.replay/);
+ assert.match(full,/function approvedBaceSession\(\)[\s\S]*?profileCompleted === true/);
+ let compiled=0;
+ for (const m of full.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+  if(m[1].trim()&&m[1].includes('window.baceDemoContext =')){new vm.Script(m[1]);compiled++;}
+ }
+ assert.equal(compiled,1);
+});

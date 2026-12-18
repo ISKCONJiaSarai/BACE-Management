@@ -22430,6 +22430,8 @@
 <link rel="stylesheet" href="/preaching-reports-ui.css">
 <link rel="stylesheet" href="/preaching-hub.css?v=bace-mobile-upload-1218">
 <script src="/preaching-reports.js"></script>
+<link rel="stylesheet" href="/bace-demo.css?v=20261218">
+<script defer src="/bace-demo.js?v=20261218"></script>
 </head>
 
 <body>
@@ -25094,6 +25096,7 @@
         <span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${APP.theme === 'dark' ? '☀️' : '🌙'}</span>
         <span>${APP.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
       </button>
+      ${approvedBaceSession() ? `<button type="button" class="bace-demo-menu" data-act="open-bace-demo"><span aria-hidden="true">&#9655;</span>Demo</button>` : ''}
       ${menuItems.filter(i => !i.hidden && (!i.m || can(i.m))).map(i => `<a href="${i.r}" class="${i.on ? 'on' : ''}" data-act="mobile-nav-go" data-r="${i.r}"><span style="font-size:15px;line-height:1;width:22px;text-align:center;flex-shrink:0">${i.em}</span><span style="flex:1">${i.t}</span>${i.badge ? `<span class="cnt hot" style="margin-left:auto">${i.badge}</span>` : ''}</a>`).join('')}
     </div>
     <div class="mnav-divider" style="margin-top:6px"></div>
@@ -47142,6 +47145,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
        </div>
      </div>
      <div class="list" style="margin-top:12px;border:1px solid var(--line);border-radius:12px">
+       ${approvedBaceSession() ? `<button type="button" class="li click" data-act="open-bace-demo"><span aria-hidden="true">&#9655;</span><span class="grow"><span class="t">Demo</span><span class="d">Replay your BACE walkthrough</span></span></button>` : ''}
        ${canOpenAdminConsole() ? `<button class="li click" data-act="go" data-r="#/admin"><span style="font-size:15px">⚙️</span><span class="grow"><span class="t">Admin Console</span><span class="d">Protected people, roles, departments &amp; audit</span></span>${ic('arrow')}</button>` : ''}
        <button class="li click" data-act="toggle-theme"><span style="font-size:15px">${APP.theme === 'dark' ? '☀️' : '🌙'}</span><span class="grow"><span class="t">${APP.theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}</span></span>${ic('arrow')}</button>
      </div>
@@ -49826,6 +49830,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       prepareReportSession();
       if (reportRoutes() && reportSyncState === 'idle' && APP.user && reportToken()) void loadSharedReports();
       if (!APP.user) {
+        window.BaceDemo?.update();
         if(!app.querySelector('.login-wrap') && !app.querySelector('#googleBtn')){app.innerHTML = viewLogin();initGoogleAuth();}
         return;
       }
@@ -49862,14 +49867,17 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       if (APP._editingPendingProfile || APP.user.approvalStatus === 'pending_profile' || (!APP.user.profileCompleted && !isMasterOrLeader)) {
         app.innerHTML = viewCompleteProfile();
+        window.BaceDemo?.update();
         return;
       }
       if (APP.user.approvalStatus === 'pending_approval' && !isMasterOrLeader) {
         app.innerHTML = viewPendingApproval();
+        window.BaceDemo?.update();
         return;
       }
       if (APP.user.approvalStatus === 'rejected' && !isMasterOrLeader) {
         app.innerHTML = viewRejectedApproval();
+        window.BaceDemo?.update();
         return;
       }
 
@@ -49965,6 +49973,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       // Close any stale detail sheets on navigation, or preserve scroll on same-route re-render
       if (isRouteChange) closeDetailSheet();
       else if (prevPageScrollY > 0) window.scrollTo({ top: prevPageScrollY, behavior: 'auto' });
+      window.BaceDemo?.update();
     }
 
     function renderModalOnly() {
@@ -50938,6 +50947,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           }
           break
         }
+        case 'open-bace-demo': stop(); APP.modal=''; closeMobileNav(null,true); render(); window.BaceDemo?.replay(); break;
         case 'toast': toast(t.dataset.msg || 'Saved'); break;
         case 'install-hint': toast('Use your browser menu → Add to Home Screen', '📱'); break;
         /* ---- openers ---- */
@@ -58212,6 +58222,22 @@ installGlobalInputClearButtons();
       window.addEventListener('storage',event=>{if(event.key==='bace_token'||event.key===null)syncVisibility();});
       syncVisibility();
     })();
+
+    window.baceDemoContext = () => {
+      if(!approvedBaceSession()||bootParams.get('baceCompanion')==='1'||!APP.user.id)return null;
+      const batches=APP.user.role==='facilitator' ? permittedBatches('edit') : permittedBatches('configure');
+      const owned=activeDepts().find(d=>ownsDept(d.id));
+      return {
+        account:String(APP.user.id), token:localStorage.getItem('bace_token'), role:APP.user.role,
+        route:APP.route, blocked:!!(APP._booting||APP.modal||APP.mobileNavOpen||APP.mobileTodayOpen||document.getElementById('app')?.inert||document.querySelector('#bace-ai-panel:not([hidden])')),
+        administration:canOpenAdminConsole(), batch:batches[0]?.id||null, department:owned?.id||null,
+        batchTab:APP.tab.batchView, classTab:APP.tab.batchAttView,
+        navigate:(next,batchTab,classTab) => {
+          if(batchTab){APP.tab.batchView=batchTab;APP.tab.batchAttView=classTab||'mark';}
+          go(next);
+        }
+      };
+    };
 
   </script>
 </body>
