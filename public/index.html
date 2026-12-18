@@ -22456,7 +22456,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
 <style>.view .bace-report-team{padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.view .bace-report-team h2{font-size:14px;margin:0 0 7px}.view .bace-report-team dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0}.view .bace-report-team dt{font-weight:700;font-size:11px;color:var(--ink-2)}.view .bace-report-team dd{margin:0;overflow-wrap:anywhere;font-size:12px}</style>
 <style>.bace-dress-people{display:grid;gap:3px;min-width:0;flex:1}.bace-dress-person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center;text-align:right}.bace-dress-person b{font-size:12.5px;line-height:1.22;min-width:0;overflow-wrap:anywhere}.bace-dress-actions{display:flex;align-items:center;gap:4px}.bace-dress-mark{display:grid;place-items:center;border:1px solid currentColor;border-radius:7px;width:28px;height:28px;padding:0;cursor:pointer;background:var(--surface)}.bace-dress-mark.is-done{color:#177a54}.bace-dress-mark.is-missed{color:#c13c48}.bace-dress-mark.is-muted{color:var(--ink-3);opacity:.46;filter:grayscale(1)}.bace-dress-mark[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}.bace-dress-label{font-size:10px;color:var(--ink-3)}</style>
 <link rel="stylesheet" href="/preaching-reports-ui.css">
-<link rel="stylesheet" href="/preaching-hub.css?v=bace-mobile-upload-1218">
+<link rel="stylesheet" href="/preaching-hub.css?v=attendance-swipes-1218">
 <script src="/preaching-reports.js"></script>
 <link rel="stylesheet" href="/bace-demo.css?v=20261218i">
 <script defer src="/bace-demo.js?v=20261218i"></script>
@@ -43014,59 +43014,65 @@ label {
             +'<button type="button" class="bace-roster-mini-dot" aria-label="Close actions" aria-expanded="true" data-act="toggle-member-inline-acts"'+data+'>'+ic('more')+'</button>'
           +'</div>'
           :'<button type="button" class="bace-roster-mini-dot" aria-label="Member actions" aria-expanded="false" data-act="toggle-member-inline-acts"'+data+'>'+ic('more')+'</button>';
-        const swipeBg=edit&&cid?'<div class="preach-swipe-bg" aria-hidden="true"><span class="preach-swipe-act is-absent">'+ic('x')+'<span>Absent</span></span><span class="preach-swipe-act is-present">'+ic('check')+'<span>Present</span></span></div>':'';
+        const markIcons=[['Present',ic('check')],['Excused','<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="12" rx="5" ry="7"/></svg>'],['Absent',ic('x')]];
+        const rail=(side,label,items)=>'<div class="preach-swipe-rail is-'+side+'" role="group" aria-label="'+label+'" inert>'+items+'</div>';
+        const swipeBg=edit&&cid?rail('contact','Contact and notes',link(phone?'tel:'+phone:'','Call',callIcon(18))+link(phone?'https://wa.me/'+international:'','WhatsApp',waIcon(18))+'<button type="button" class="bace-roster-mini" aria-label="Note response" title="Note response" data-act="preach-member-note-open"'+data+'>'+ic('doc')+'</button>')
+          +rail('attendance','Mark attendance',markIcons.map(([label,icon])=>'<button type="button" class="bace-roster-mini is-'+label.toLowerCase()+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(st===label)+'" data-act="preach-swipe-mark" data-status="'+label+'"'+data+'>'+icon+'</button>').join('')):'';
         return '<div class="preach-att-row" data-preach-person="'+esc(d.name)+'" data-preach-status="'+esc(st)+'"'+(visible?'':' hidden')+
           (edit&&cid?' data-preach-swipe="1"':'')+data+'>'+swipeBg+
-          '<div class="preach-att-fg"><button type="button" class="preach-member-name is-centered" data-act="preach-member-open"'+data+(edit&&cid?' aria-label="'+esc(d.name+' · tap for Excused, Left arrow Present, Right arrow Absent')+'"':'')+'><span class="preach-member-label">'+esc(d.name)+'</span>'+(cid?'<small class="bace-roster-status">'+esc(st==='unmarked'?'Unmarked':st)+'</small>':'')+'</button>'+inlineActs+'</div></div>';
+          '<div class="preach-att-fg"><button type="button" class="preach-member-name is-centered" data-act="preach-member-open"'+data+(edit&&cid?' aria-label="'+esc(d.name+' — show attendance actions')+'"':'')+'><span class="preach-member-label">'+esc(d.name)+'</span>'+(cid?'<small class="bace-roster-status">'+esc(st==='unmarked'?'Unmarked':st)+'</small>':'')+'</button>'+inlineActs+'</div></div>';
       }).join('');
       const unmarked=rows.filter(d=>!status(d)).length;
       const canSave=cid&&rows.length&&!state.saving&&!state.outdated&&!(state.draft.size&&state.draftSession!==cid)&&(unmarked||state.draft.size);
-      return subTabs+'<section data-preach-panel="'+esc(bid)+'">'+toolbar+(edit&&cid?'<div class="bace-swipe-guide">'+ic('back')+'<span>Present</span><span class="bace-swipe-hint">Tap Excused</span><span>Absent</span>'+ic('arrow')+'</div>':'')+
+      return subTabs+'<section data-preach-panel="'+esc(bid)+'">'+toolbar+(edit&&cid?'<div class="bace-swipe-guide"><span>← Attendance</span><span class="bace-swipe-hint">Contact &amp; note →</span></div>':'')+
         (state.outdated?'<p role="alert">Attendance changed on another device.</p><button class="btn sm" data-act="preach-att-discard" data-id="'+esc(bid)+'">Discard my draft</button>':state.draft.size&&state.draftSession!==cid?'<p>Another class has unsaved marks. Select it to save them.</p>':'')+
         '<div class="card bace-roster-list">'+list+'<p class="preach-row" data-preach-empty'+(shown?' hidden':'')+'>'+(rows.length?'No members match these filters.':'No members recorded.')+'</p></div>'+
         (edit&&cid?'<div class="bace-roster-save">'+(unmarked?'<small>'+unmarked+' unmarked will be saved as Absent</small>':'')+'<button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!canSave?'disabled':'')+'>'+(state.saving?'Saving…':'Save Attendance')+'</button></div>':'')+'</section>';
     }
-    let preachSwipe=null, preachLastSwipe=0;
+    let preachSwipe=null, preachSwipeClick=null;
+    function setPreachSwipeRail(row,side){
+      if(side)row.dataset.swipeOpen=side;else delete row.dataset.swipeOpen;
+      row.querySelectorAll('.preach-swipe-rail').forEach(rail=>{rail.inert=!side||!rail.classList.contains('is-'+side);});
+    }
+    function closePreachSwipeRails(except){
+      document.querySelectorAll('[data-preach-swipe][data-swipe-open]').forEach(row=>{if(row!==except)setPreachSwipeRail(row,'');});
+    }
     function cancelPreachSwipe(){
-      if(!preachSwipe)return;
-      clearTimeout(preachSwipe.timer);
-      preachSwipe.row.style.removeProperty('--swipe-shift');
-      delete preachSwipe.row.dataset.swiping;
-      delete preachSwipe.row.dataset.swipeReady;
-      preachSwipe=null;
+      const s=preachSwipe;if(!s)return;
+      preachSwipe=null;s.row.style.removeProperty('--swipe-shift');delete s.row.dataset.swiping;
     }
     document.addEventListener('pointerdown',e=>{
-      const row=e.target.closest?.('[data-preach-person]');
-      if(!row||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('a,.bace-member-menu,.bace-member-inline-acts,.bace-roster-mini-dot,.bace-roster-mini'))return;
-      cancelPreachSwipe();
-      const s={row,id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
-      preachSwipe=s;
+      const row=e.target.closest?.('[data-preach-swipe]');
+      if(e.isPrimary===false||(e.pointerType==='mouse'&&e.button!==0))return;
+      preachSwipeClick=null;
+      if(e.target.closest?.('.preach-swipe-rail,.bace-member-inline-acts,.bace-roster-mini-dot'))return;
+      closePreachSwipeRails(row);cancelPreachSwipe();if(!row)return;
+      preachSwipe={row,id:e.pointerId,x:e.clientX,y:e.clientY,open:row.dataset.swipeOpen||'',axis:''};
     },{passive:true});
-    document.addEventListener('pointermove',e=>{
+    function updatePreachSwipe(e,release=false){
       const s=preachSwipe;if(!s||s.id!==e.pointerId)return;
-      const x=e.clientX-s.x,y=e.clientY-s.y;
-      if(Math.abs(x)>10||Math.abs(y)>10){s.moved=true;clearTimeout(s.timer);}
-      if(s.row.hasAttribute('data-preach-swipe')&&Math.abs(x)>10&&Math.abs(x)>Math.abs(y)*1.35){
-        s.row.dataset.swiping=x>0?'right':'left';
-        if(Math.abs(x)>=44)s.row.dataset.swipeReady='1';else delete s.row.dataset.swipeReady;
-        s.row.style.setProperty('--swipe-shift',Math.max(-96,Math.min(96,x*.72))+'px');
+      const dx=e.clientX-s.x,dy=e.clientY-s.y;
+      if(!s.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=10)s.axis=Math.abs(dx)>Math.abs(dy)*1.35?'x':'y';
+      if(release){
+        cancelPreachSwipe();if(s.axis)preachSwipeClick={row:s.row,until:Date.now()+350};
+        if(s.axis!=='x'||Math.abs(dx)<38)return;
+        const side=dx>0?'contact':'attendance';setPreachSwipeRail(s.row,s.open&&s.open!==side?'':side);return;
       }
-    },{passive:true});
+      if(s.axis!=='x')return;
+      const initial=s.open==='contact'?146:s.open==='attendance'?-146:0;
+      s.row.dataset.swiping='1';
+      s.row.style.setProperty('--swipe-shift',Math.max(-146,Math.min(146,initial+dx))+'px');
+    }
+    document.addEventListener('pointermove',e=>updatePreachSwipe(e),{passive:true});
+    document.addEventListener('pointerup',e=>updatePreachSwipe(e,true),{passive:true});
     document.addEventListener('pointercancel',cancelPreachSwipe,{passive:true});
-    document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-preach-person]')&&preachSwipe)e.preventDefault();});
-    document.addEventListener('pointerup',e=>{
-      const s=preachSwipe;if(!s||s.id!==e.pointerId)return;
-      cancelPreachSwipe();
-      const x=e.clientX-s.x,y=e.clientY-s.y;
-      if(s.moved||Math.abs(x)>10||Math.abs(y)>10)preachLastSwipe=Date.now();
-      if(Math.abs(x)<44||Math.abs(x)<Math.abs(y)*1.35||!s.row.hasAttribute('data-preach-swipe'))return;
-      preachLastSwipe=Date.now();stagePreachAttendance(s.row,x<0?'Present':'Absent');
-    },{passive:true});
     document.addEventListener('keydown',e=>{
-      const btn=e.target.closest?.('.preach-member-name[data-ref]');
-      if(!btn||!batchAccess(btn.dataset.b,'edit'))return;
-      if(e.key==='ArrowLeft'){e.preventDefault();stagePreachAttendance(btn,'Present');}
-      else if(e.key==='ArrowRight'){e.preventDefault();stagePreachAttendance(btn,'Absent');}
+      const btn=e.target.closest?.('.preach-member-name[data-ref]'),row=btn?.closest('[data-preach-swipe]');
+      if(e.key==='Escape'){closePreachSwipeRails();return;}
+      if(!row||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();closePreachSwipeRails(row);
+      const side=e.key==='ArrowLeft'?'attendance':'contact';setPreachSwipeRail(row,side);
+      row.querySelector('.preach-swipe-rail.is-'+side+' button, .preach-swipe-rail.is-'+side+' a')?.focus();
     });
     function stagePreachAttendance(t,value){
       const {b,ref,d}=t.dataset,state=preachAttendance.get(b);
@@ -50557,7 +50563,13 @@ label {
         case 'new-preach-tab':stop();if(APP.newPreachReport){APP.newPreachReport.tab=t.dataset.v==='batch'?'batch':'students';render();}break;
         case 'new-preach-pdf':stop();previewNewPreachingReport();break;
         case 'new-preach-toggle-picker':stop();if(APP.newPreachReport){APP.newPreachReport.pickerOpen=!APP.newPreachReport.pickerOpen;render();}break;
-        case 'preach-member-open':stop();if(Date.now()-preachLastSwipe>400){if(t.dataset.ref&&batchAccess(t.dataset.b,'edit'))stagePreachAttendance(t,'Excused');else openPreachMember(t.dataset.b,t.dataset.d,'');}break;
+        case 'preach-member-open':stop();{
+          const row=t.closest('[data-preach-swipe]');
+          if(row&&preachSwipeClick?.row===row&&Date.now()<preachSwipeClick.until)break;
+          if(row&&t.dataset.ref&&batchAccess(t.dataset.b,'edit')){closePreachSwipeRails(row);setPreachSwipeRail(row,row.dataset.swipeOpen?'':'attendance');}
+          else openPreachMember(t.dataset.b,t.dataset.d,'');break;
+        }
+        case 'preach-swipe-mark':stop();if(['Present','Excused','Absent'].includes(t.dataset.status))stagePreachAttendance(t,t.dataset.status);break;
         case 'preach-member-note-open':stop();openPreachMember(t.dataset.b,t.dataset.d,t.dataset.ref,'note');break;
         case 'preach-member-note-save':stop();void savePreachMemberNote();break;
         case 'toggle-member-inline-acts':stop();{
