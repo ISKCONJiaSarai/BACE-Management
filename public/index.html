@@ -35347,47 +35347,56 @@ label {
           }
         };
 
+        const drawMarkedName = (name, status, y, baseSize = 20) => {
+          const marked = status === 'done' || status === 'missed';
+          const cx = tPillX + tPillW / 2;
+          if (!marked) {
+            ctx.fillText(name, cx, y, tPillW - 20);
+            return;
+          }
+          ctx.font = 'bold ' + baseSize + 'px Inter, sans-serif';
+          const maxNameW = tPillW - 48;
+          const nameW = Math.min(maxNameW, ctx.measureText(name).width);
+          const x = cx + nameW / 2 - 2;
+          ctx.fillText(name, cx - 12, y, maxNameW);
+          ctx.save();
+          ctx.strokeStyle = status === 'done' ? '#047857' : '#DC2626';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          if (status === 'done') {
+            ctx.moveTo(x, y); ctx.lineTo(x + 5, y + 5); ctx.lineTo(x + 14, y - 5);
+          } else {
+            ctx.moveTo(x + 2, y - 5); ctx.lineTo(x + 12, y + 5);
+            ctx.moveTo(x + 12, y - 5); ctx.lineTo(x + 2, y + 5);
+          }
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        const centerY = tPillY + tPillH / 2;
         if (isDatedExtra(s.id)&&!hasAllottedSeva(todaySlot)) {
           // This special duty is only assigned on the other day.
         } else if (todaySlot.status === 'not-scheduled') {
           drawPillWrapped('Not scheduled', tPillX, tPillY, tPillW, tPillH, 19);
-        } else if (isDatedExtra(s.id)) {
-          drawPillWrapped((hasDev ? tDevs : 'Unassigned') + ' · ' + (isDone ? 'Done' : isMissed ? 'Missed' : 'Pending'), tPillX, tPillY, tPillW, tPillH, 18);
-        } else if (isSub) {
-          drawPillWrapped(hasDev ? tDevs.replace(/❌/g, '&') : 'Unassigned', tPillX, tPillY, tPillW, tPillH, 22);
         } else if (Array.isArray(todaySlot.devOutcomes) && todaySlot.devOutcomes.length) {
-          ctx.font = 'bold 18.5px "Inter", "Segoe UI Emoji", sans-serif';
-          const outList = todaySlot.devOutcomes.slice(0, 2);
-          outList.forEach((o, idx) => {
-            const yOff = outList.length === 1 ? 0 : (idx === 0 ? -14 : 15);
-            const isOk = o.status === 'done' || (o.sub && o.sub.trim());
-            ctx.fillStyle = isOk ? '#059669' : '#DC2626';
-            const lineTxt = o.status === 'done'
-              ? `${o.orig} ✅`
-              : (o.sub && o.sub.trim() ? `${o.orig} ❌ ${o.sub.trim()} ✅` : `${o.orig} ❌`);
-            ctx.fillText(lineTxt, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + yOff, tPillW - 18);
-          });
-        } else if (tDevs.includes('❌')) {
-          const parts = tDevs.split('❌');
-          const orig = parts[0].trim() + ' ❌';
-          let sub = (parts[1] || '').trim();
-          if (sub && !sub.includes('✅') && !sub.includes('❌')) sub += ' ✅';
-          ctx.font = 'bold 19.5px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillStyle = '#DC2626';
-          ctx.fillText(orig, tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 14, tPillW - 18);
-          ctx.fillStyle = '#059669';
-          ctx.fillText(sub, tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 15, tPillW - 18);
-        } else if (tDevs.includes('&')) {
-          const parts = tDevs.split('&');
-          ctx.font = 'bold 20px "Inter", "Segoe UI Emoji", sans-serif';
-          ctx.fillText(parts[0].trim() + ' &', tPillX + (tPillW / 2), tPillY + (tPillH / 2) - 14, tPillW - 18);
-          ctx.fillText(parts[1].trim() + (isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳')), tPillX + (tPillW / 2), tPillY + (tPillH / 2) + 15, tPillW - 18);
+          const lines = todaySlot.devOutcomes.flatMap(o => {
+            const cover = String(o.sub || '').trim();
+            return [[o.orig, o.status], ...(o.status === 'missed' && cover ? [[cover, 'done']] : [])];
+          }).slice(0, 4);
+          const step = lines.length > 2 ? 20 : 28;
+          lines.forEach(([name,status], i) => drawMarkedName(name, status, centerY + (i - (lines.length - 1) / 2) * step, 17));
+        } else if (tDevs.includes('\u274c')) {
+          const [orig, sub] = tDevs.split('\u274c');
+          const cover = String(sub || '').replace(/\u2705/g, '').trim();
+          drawMarkedName(orig.trim(), 'missed', centerY - (cover ? 14 : 0));
+          if (cover) drawMarkedName(cover, 'done', centerY + 14);
+        } else if (hasDev && (isDone || isMissed)) {
+          const lines = wrapCanvasLines(ctx, tDevs, tPillW - 48, 2);
+          lines.forEach((line,i) => drawMarkedName(line, i === lines.length - 1 ? tStatus : null, centerY + (i - (lines.length-1)/2)*28));
         } else {
-          let disp = hasDev ? tDevs : 'Unassigned';
-          if (hasDev) {
-            disp += isDone ? ' ✅' : (isMissed ? ' ❌' : ' ⏳');
-          }
-          drawPillWrapped(disp, tPillX, tPillY, tPillW, tPillH, 22);
+          drawPillWrapped(hasDev ? tDevs : 'Unassigned', tPillX, tPillY, tPillW, tPillH, 22);
         }
 
         // --- Col 2: Tomorrow Slot ---
