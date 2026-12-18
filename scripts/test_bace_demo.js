@@ -5,6 +5,10 @@ const {buildSteps}=require('../public/bace-demo');
 test('roles see guidance and actions for their actual permissions',()=>{
  const titles=(role,args={})=>buildSteps({role,...args}).map(x=>x.title);
  assert(!titles('devotee').includes('Administration'));
+ assert(buildSteps({role:'preaching_coord',batch:'b1'},false).some(x=>x.title==='Continue with your role'));
+ const track=buildSteps({role:'preaching_coord',batch:'b1'});
+ assert.match(track.find(x=>x.title==='Your preaching batches').target,/bace-hub-batch/);assert.match(track.find(x=>x.title==='Class & Care').target,/batchView/);
+ for(const name of ['Choose a session','Save attendance','Student Progress','Calling Report'])assert(track.some(x=>x.title===name));
  assert(!titles('devotee').includes('Batch reports'));
  assert(titles('facilitator',{batch:'b1'}).includes('Class & Care'));
  assert(!titles('facilitator',{batch:'b1'}).includes('Batch reports'));
