@@ -43,3 +43,31 @@ test('current reminder rows align with Today’s Updates and subscribed devices 
   assert.match(r,/\.\.\.recipient\(req,true\)/);
   assert.match(r,/await syncOnce\(\)/);
 });
+
+test('notification feed builds a single active assignment from stored roster, rejects other account aliases',async()=>{
+ const r=fs.readFileSync('routes/notificationRoutes.js','utf8');
+ const handlers={}, docs=new Map(), rows=[{_id:'mongo1',customId:'surya',name:'Surya Kiran',initiatedName:'Surya Narayana Das'},{_id:'mongo2',customId:'other',name:'Surya Chandrasekar'}];
+ const d=new Date('2026-12-18T12:00:00Z'); const date='2026-12-19';
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[d]));}}
+ const query=value=>({select(){return this;},sort(){return this;},lean:async()=>value});
+ const empty={find:()=>query([])};
+ const notif={
+   deleteMany:async()=>{},findOne:async()=>null,updateMany:async()=>({modifiedCount:0}),
+   bulkWrite:async ops=>ops.forEach(({updateOne:q})=>docs.set(q.filter.customId,{...q.update.$setOnInsert,...q.update.$set,customId:q.filter.customId})),
+   find:q=>query([...docs.values()].filter(x=>!q.devoteeId||q.devoteeId.$in.includes(x.devoteeId)))
+ };
+ const modules={
+   express:{Router:()=>Object.fromEntries(['get','post','put','patch','delete'].map(method=>[method,(url,...fns)=>handlers[method+url]=fns.at(-1)]))},
+   mongoose:{models:{}},'../models':{Notification:notif,Devotee:{find:()=>query(rows)},DepartmentRoster:{find:()=>query([{deptKey:'deity',services:[],dressingSchedule:[{id:'x',date,devotees:'HG Surya Narayana Das'}]}])},Camp:empty,Outing:empty,Activity:empty,Batch:empty,Followup:empty},
+   './reminderPush':{register(){}},'../middleware/preachingAccess':{requireApproved:[]},'../middleware/auth':{requireAdminOrAreaLeader(){}},'../public/cleaning-roster':require('../public/cleaning-roster')
+ };
+ vm.runInNewContext(r,{require:n=>modules[n],Date:Clock,console,module:{}});
+ const resp=()=>({json(v){this.body=v;},status(v){this.code=v;return this;}});
+ const mine=resp(),other=resp();
+ await handlers['get/']({query:{devoteeId:'other'},devotee:rows[0]},mine);
+ await handlers['get/']({query:{devoteeId:'surya'},devotee:rows[1]},other);
+ assert.equal(mine.body.notifications.length,1);
+ assert.match(mine.body.notifications[0].title,/Tomorrow's Deity Dressing/);
+ assert.equal(other.body.notifications.length,0);
+ assert.equal(docs.size,1);
+});

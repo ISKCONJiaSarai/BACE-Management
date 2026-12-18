@@ -175,9 +175,10 @@ async function syncDevoteeServiceNotifications() {
     const key=String(ref?._id||ref).trim();
     const ids=devotees.filter(d=>key===String(d._id)||key===d.customId);
     if(ids.length===1)return ids[0];
-    const norm=cleanDevName(key);
+    const normName=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu,' ').trim().replace(/^(?:hg|hh)\s+/,'').replace(/\s+(?:pr|prabhu|prabhuji|ji|mataji|das|dasa)\s*$/,'').replace(/\s+/g,' ');
+    const norm=normName(key);
     if(!norm)return null;
-    const exact=devotees.filter(d=>norm===cleanDevName(d.name)||norm===cleanDevName(d.initiatedName));
+    const exact=devotees.filter(d=>norm===normName(d.name)||norm===normName(d.initiatedName));
     if(exact.length)return exact.length===1?exact[0]:null;
     const fuzzy=devotees.filter(d=>isDevoteeMatch(key,d));
     return fuzzy.length===1?fuzzy[0]:null;
