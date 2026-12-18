@@ -1,0 +1,6 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const h=fs.readFileSync(process.argv[2],'utf8');
+for(const m of h.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)) if(!m[0].startsWith('<script type="application/ld+json"'))new vm.Script(m[1]);
+const start=h.indexOf('    function callingReportSafeText('), end=h.indexOf('    function generateCallingReportCanvas(',start); const box={};vm.createContext(box);vm.runInContext(h.slice(start,end),box);
+const r=box.summarizeStudentCalling([{sessionId:'a',response:'Coming',text:'Exam postponed',createdAt:'2026-12-18'},{sessionId:'a',response:'Not coming',text:'Exam scheduled, call +91 1234567890',createdAt:'2026-12-17'}]);
+assert.equal(r.latest.response,'Coming');assert.match(r.text,/Conflicting responses/);assert.match(r.text,/Exam scheduled/);assert.doesNotMatch(r.text,/1234567890/);assert.equal(box.callingNoteDay('2026-12-17T19:00:00Z'),'2026-12-18');assert.equal(box.callingNoteDay('2026-12-17'),'2026-12-17');assert.doesNotMatch(h,/ai-summary-calling-canvas/);console.log('PASS');
