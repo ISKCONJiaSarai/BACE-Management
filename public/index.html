@@ -44378,7 +44378,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         const storedId=v=>{const d=v&&dv(v);return d?._id||v||'';};
         for(const k of ['coordinator','incharge','secretary'])if(typeof data[k]==='string')data[k]=storedId(data[k]);
         for(const k of ['facilitators','volunteers'])if(Array.isArray(data[k]))data[k]=data[k].map(storedId);
-        if(!batchAccess(b.id,'manage'))for(const key of ['status','level','coordinator','incharge','facilitators','volunteers','secretary'])delete data[key];
+        if(!batchAccess(b.id,'manage'))for(const key of ['status','level','secretary'])delete data[key];
+        if(!batchAccess(b.id,'manageTeam'))for(const key of ['coordinator','incharge','facilitators','volunteers'])delete data[key];
         const res=await fetch('/api/batches/'+encodeURIComponent(b._id||b.id),{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
         const out=await res.json();
         if(token!==batchToken())return false;
@@ -46341,9 +46342,9 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       if (!tabs.length) return '';
       const tab=tabs.includes(APP.tab.admin)?APP.tab.admin:tabs[0];
       const departments=tab==='Departments';
-      const rows=departments ? managementDepartments().filter(d=>d.status==='Active'&&String(d.category||'').trim().toLowerCase()!=='preaching') : (DB.batches||[]).filter(b=>b.access?.configure);
+      const rows=departments ? managementDepartments().filter(d=>d.status==='Active'&&String(d.category||'').trim().toLowerCase()!=='preaching') : (DB.batches||[]).filter(b=>b.status==='Active'&&b.access?.configure);
       const list=rows.map(row=>`<div class="li"><span class="grow"><b>${esc(row.name)}</b></span><button type="button" class="btn sm" data-act="${departments?'edit-dept':'edit-batch'}" data-id="${esc(row.id)}">Edit</button></div>`).join('');
-      return head('Administration','Admin Console','Edit settings for your area only.')+`<div class="tabs">${tabs.map(key=>`<button type="button" class="${tab===key?'on':''}" data-act="tab" data-k="admin" data-v="${key}">${key}</button>`).join('')}</div>`+section(tab, departments&&departmentSyncNotice() || (list?`<div class="list">${list}</div>`:emptyState('No editable records','No records are available in this area.')));
+      return head('Administration','Admin Console','Edit settings for your area only.')+`<div class="tabs">${tabs.map(key=>`<button type="button" class="${tab===key?'on':''}" data-act="tab" data-k="admin" data-v="${key}">${key}</button>`).join('')}</div>`+section(tab, departments&&departmentSyncNotice() || (list?`<div class="list">${list}</div>`:emptyState(departments?'No editable records':'No active batches',departments?'No records are available in this area.':'Newly active batches appear here when the list refreshes.')));
     }
     function viewAdmin() {
       if (!can('admin')) return viewDelegatedConsole();
@@ -46909,7 +46910,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       const tagsWrap = container.querySelector('.ms-tags-wrap');
       if (tagsWrap) {
         if (checked.length === 0) {
-          tagsWrap.innerHTML = `<span class="muted ms-placeholder" style="font-size:13px">Select facilitators from dropdown...</span>`;
+          tagsWrap.innerHTML = `<span class="muted ms-placeholder" style="font-size:13px">Select devotees...</span>`;
         } else {
           tagsWrap.innerHTML = checked.map(cb => {
             const lab = cb.dataset.lab || cb.value;
@@ -46958,7 +46959,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       <!-- Multi-select Dropdown Trigger Box -->
       <div class="ms-trigger" data-act="ms-toggle-menu" data-name="${esc(f.n)}" style="display:flex;align-items:center;justify-content:space-between;padding:7px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);cursor:pointer;min-height:40px;box-sizing:border-box">
         <div class="ms-tags-wrap" id="ms-tags-${esc(f.n)}" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;flex:1;min-width:0">
-          ${tagsHtml || `<span class="muted ms-placeholder" style="font-size:13px">Select facilitators from dropdown...</span>`}
+          ${tagsHtml || `<span class="muted ms-placeholder" style="font-size:13px">Select devotees...</span>`}
         </div>
         <span class="ms-arrow" id="ms-arrow-${esc(f.n)}" style="font-size:11px;color:var(--muted);margin-left:8px;user-select:none">▼</span>
       </div>
@@ -46966,7 +46967,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       <!-- Dropdown Menu with 100% Solid Opaque Background -->
       <div class="ms-menu" id="ms-menu-${esc(f.n)}" style="display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#ffffff;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 36px rgba(0,0,0,0.22),0 2px 8px rgba(0,0,0,0.08);z-index:10000;padding:8px;box-sizing:border-box">
         <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:6px;background:inherit">
-          <input type="text" class="ms-search" data-act="ms-search" data-name="${esc(f.n)}" placeholder="Filter facilitators..." style="flex:1;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;background:var(--surface-2);color:var(--ink);margin-right:8px">
+          <input type="text" class="ms-search" data-act="ms-search" data-name="${esc(f.n)}" placeholder="Search by name..." style="flex:1;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;background:var(--surface-2);color:var(--ink);margin-right:8px">
           <div style="display:flex;gap:6px">
             <button type="button" class="btn sm" data-act="ms-select-all" data-name="${esc(f.n)}" style="padding:4px 9px;font-size:11.5px">All</button>
             <button type="button" class="btn sm" data-act="ms-clear-all" data-name="${esc(f.n)}" style="padding:4px 9px;font-size:11.5px">Clear</button>
@@ -49485,6 +49486,24 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
       ], 'save-dept', { id }, 'Departments are archived, never deleted — historical reports stay intact.');
     }
+    function delegatedBatchTeamFields(b) {
+      if (!b?.access?.manageTeam || !directorySource || directorySource.token!==batchToken()) return [];
+      const team = currentDirectoryRows().filter(d => d._id && ['Active','New','Irregular'].includes(d.status) && !isHiddenFromDirectory(d))
+        .map(d => [String(d._id), d.name]).sort((a,c)=>a[1].localeCompare(c[1]));
+      const choices = selected => {
+        const options=new Map(team);
+        for (const ref of [].concat(selected||[])) {
+          if(ref&&!options.has(String(ref)))options.set(String(ref),dv(ref)?.name||'Current assignment');
+        }
+        return [...options];
+      };
+      return [
+        FLD('coordinator','Coordinator','select',{v:b.coordinator||'',opts:[['','Unassigned'],...choices(b.coordinator)],half:1}),
+        FLD('incharge','In-charge','select',{v:b.incharge||'',opts:[['','Unassigned'],...choices(b.incharge)],half:1}),
+        FLD('facilitators','Facilitators','multiselect',{v:b.facilitators||[],opts:choices(b.facilitators)}),
+        FLD('volunteers','Volunteers','multiselect',{v:b.volunteers||[],opts:choices(b.volunteers)})
+      ];
+    }
     function openBatchForm(id) {
       const b = id ? batch(id) : null;
       if (b?.access?.configure && !b.access.manage) {
@@ -49492,8 +49511,9 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           FLD('name','Batch name','text',{v:b.name}), FLD('desc','Description','textarea',{v:b.desc}),
           FLD('freq','Meeting frequency','select',{v:b.freq||'Weekly',opts:['Weekly','Fortnightly','Monthly'],half:1}),
           FLD('day','Meeting day','select',{v:b.day||'Thursday',opts:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],half:1}),
-          FLD('time','Class time','text',{v:b.time,half:1})
-        ], 'save-batch',{id});
+          FLD('time','Class time','text',{v:b.time,half:1}),
+          ...delegatedBatchTeamFields(b)
+        ], 'save-batch',{id,revision:b.revision},b.access.manageTeam&&(!directorySource||directorySource.token!==batchToken())?'The devotee list is unavailable. Reopen this editor after it loads to edit team roles.':b.name);
         return;
       }
       const allDevs = DB.devotees.map(x => [x.id, x.name]);
@@ -49514,7 +49534,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
 
         FLD('status', 'Status', 'select', { v: b?.status || 'Active', opts: ['Active', 'Inactive', 'Archived'] })
-      ], 'save-batch', { id }, '',
+      ], 'save-batch', { id, revision:b?.revision }, '',
         b?.access?.manage ? `<div style="display:flex;gap:7px;margin-right:auto"><button class="btn sm" data-act="edit-batch-facilitators" data-id="${b.id}">🧑‍🏫 Facilitators (${facIds.length})</button><button class="btn sm" data-act="edit-batch-team" data-id="${b.id}">${ic('people')}Volunteers (${volIds.length})</button></div>` : null);
     }
     function openGroupForm(id) {
@@ -51784,10 +51804,13 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
         case 'save-batch': stop(); {
           const v=collect(), b=batch(APP.modal.ctx.id);
-          if(!b?.access?.configure||!v.name.trim())break;
-          const next={...b,name:v.name,desc:v.desc,level:+v.level,incharge:v.incharge||'',coordinator:v.coordinator,freq:v.freq,day:v.day,time:v.time,start:v.start,status:v.status};
-          if(!b.access.manage){for(const field of ['level','incharge','coordinator','status','facilitators','volunteers'])delete next[field];}
-          if(b.access.manage&&v.facilitators!==undefined)next.facilitators=Array.isArray(v.facilitators)?v.facilitators:(v.facilitators?[v.facilitators]:[]);
+          if(!b?.access?.configure||!v.name?.trim())break;
+          const next={id:b.id,_id:b._id,revision:APP.modal.ctx.revision,name:v.name,desc:v.desc,freq:v.freq,day:v.day,time:v.time};
+          if(b.access.manage){next.level=+v.level;next.status=v.status;}
+          if(b.access.manageTeam){
+            for(const key of ['coordinator','incharge'])if(Object.hasOwn(v,key))next[key]=v[key]||null;
+            for(const key of ['facilitators','volunteers'])if(Object.hasOwn(v,key)||(!b.access.manage&&APP.modal.fields.some(field=>field.n===key)))next[key]=v[key]||[];
+          }
           void saveBatchesToStorage(next).then(ok=>{if(ok){APP.modal='';render();}});break;
         }
         case 'remove-batch': stop();toast('Archive the batch to preserve its records.');break;

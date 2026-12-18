@@ -3,10 +3,14 @@ const batch={_id:'batch-internal',customId:'b1',name:'Batch one',level:1,status:
 const other={_id:'other-internal',customId:'b2',name:'Other',level:2,status:'Inactive',coordinator:'p1'};
 const member={_id:'m1',customId:'student',name:'Student',phone:'+91 90000 00000'};
 const batches=[batch,other];
+const activeId='000000000000000000000001',lead='000000000000000000000002',second='000000000000000000000003';
 const q=f=>({sort(){return this},limit(){return this},select(){return this},lean:async()=>f()});
-const Batch={find:()=>q(()=>batches),findOne:f=>q(()=>batches.find(b=>b.customId===f.customId))};
+const Batch={find:()=>q(()=>batches),findOne:f=>q(()=>batches.find(b=>b.customId===f.customId)),
+ findOneAndUpdate:(f,u)=>q(()=>{const row=batches.find(b=>b._id===f._id);if(!row||f.status&&row.status!==f.status||(row.revision||0)!==(f.revision||0))return null;
+  Object.assign(row,u.$set,{revision:(row.revision||0)+u.$inc.revision});return row;
+ })};
 const Devotee={
- find:f=>q(()=>f.batch===batch._id?[member]:[]),
+ find:f=>q(()=>f._id?.$in?f._id.$in.filter(x=>[lead,second].includes(x)).map(_id=>({_id})):f.batch===batch._id?[member]:[]),
  findOne:f=>q(()=>f.$and[0].batch===batch._id&&f.$and[1].customId===member.customId?member:null),
  aggregate:async ([{$match}])=>$match.batch.$in.includes(batch._id)?[{_id:batch._id,count:1}]:[]
 };
@@ -28,6 +32,8 @@ const people={
  regular:[{role:'devotee',approvalStatus:'approved'},{_id:'p9'}],
  facilitator:[{role:'facilitator',approvalStatus:'approved'},{_id:'p1'}],
  coordinator:[{role:'preaching_coord',approvalStatus:'approved'},{_id:'p3'}],
+ manager:[{role:'preaching_manager',approvalStatus:'approved'},{_id:'p4'}],
+ oc:[{role:'coordinator',approvalStatus:'approved'},{_id:'p5'}],
  admin:[{role:'admin',approvalStatus:'approved'},{_id:'p2'}],
  pending:[{role:'admin',approvalStatus:'pending_approval'},{_id:'p2'}],
 };
@@ -87,6 +93,28 @@ const server=app.listen(0,'127.0.0.1',async()=>{
   assert.equal((await req(url,'admin'))[1].notes.length,1);
   assert(!Object.hasOwn((await req('/att/b1','admin'))[1],'notes'));
   assert.equal((await req(url,'facilitator',{id:'without-class',text:'No class selected'},'POST'))[0],201);
-  console.log('PASS: scoped batch list, unpublished data excluded, scoped roster, attendance reconciliation and stale revision.');
+  batches.push({_id:activeId,customId:'active-later',name:'New batch',status:'Inactive',level:2});
+  const batchURL='/batch/active-later', usable=async who=>(await req('/batch',who))[1].batches.find(r=>r.customId==='active-later').access;
+  assert.equal((await usable('manager')).configure,false);
+  assert.equal((await req(batchURL,'manager',{revision:0,coordinator:lead}))[0],404);
+  assert.equal((await req(batchURL,'admin',{revision:0,status:'Active'}))[0],200);
+  assert.equal((await usable('manager')).manageTeam,true);
+  assert.equal((await usable('oc')).manageTeam,false);
+  assert.equal((await req('/batch/b1','coordinator',{revision:0,coordinator:lead}))[0],400);
+  assert.equal((await req(batchURL,'oc',{revision:1,coordinator:lead}))[0],400);
+  assert.equal((await req(batchURL,'regular',{revision:1,coordinator:lead}))[0],404);
+  for(const extra of [{status:'Inactive'},{level:3},{secretary:lead}]){
+   assert.equal((await req(batchURL,'manager',{revision:1,coordinator:lead,...extra}))[0],400);
+  }
+  assert.equal((await req(batchURL,'manager',{revision:1,coordinator:activeId}))[0],400);
+  const next={coordinator:lead,incharge:second,facilitators:[lead,second,lead],volunteers:[second]};
+  const [ok,saved]=await req(batchURL,'manager',{revision:1,...next});
+  assert.equal(ok,200);
+  assert.equal(saved.batch.coordinator,lead);assert.equal(saved.batch.incharge,second);
+  assert.deepEqual(saved.batch.facilitators,[lead,second]);assert.deepEqual(saved.batch.volunteers,[second]);
+  assert.equal((await req(batchURL,'manager',{revision:1,volunteers:[]}))[0],409);
+  const [removed,result]=await req(batchURL,'manager',{revision:2,coordinator:null,volunteers:[]});
+  assert.equal(removed,200);assert.equal(result.batch.coordinator,null);assert.deepEqual(result.batch.volunteers,[]);assert.equal(result.batch.incharge,second);
+  console.log('PASS: scoped batch team edits, active batch discovery, attendance, and stale-save protection.');
  }catch(e){console.error(e);process.exitCode=1;}finally{server.close();server.closeAllConnections();}
 });

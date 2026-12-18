@@ -32,12 +32,12 @@ function fields(input,p,create=false){
  }
  for(const k of ['coordinator','incharge','secretary']){
   if(input[k]===undefined)continue;
-  if(!p.manage||(input[k]!==null&&input[k]!==''&&!objectId(input[k])))return null;
+  if(!(k==='secretary'?p.manage:p.manageTeam)||(input[k]!==null&&input[k]!==''&&!objectId(input[k])))return null;
   output[k]=input[k]||null;
  }
  for(const k of ['facilitators','volunteers']){
   if(input[k]===undefined)continue;
-  if(!p.manage||!Array.isArray(input[k])||input[k].length>100||input[k].some(x=>!objectId(x)))return null;
+  if(!p.manageTeam||!Array.isArray(input[k])||input[k].length>100||input[k].some(x=>!objectId(x)))return null;
   output[k]=[...new Set(input[k])];
  }
  if(create&&(!output.name||!output.level))return null;
@@ -78,8 +78,20 @@ router.put('/:id',async(req,res,next)=>{
   if(!p.configure)return res.sendStatus(403);
   const patch=fields(req.body,p);
   if(!patch||!Object.keys(patch).length)return res.sendStatus(400);
+  if(p.manageTeam&&!p.manage){
+   const additions=new Set();
+   for(const key of ['coordinator','incharge','facilitators','volunteers']){
+    if(!Object.hasOwn(patch,key))continue;
+    const old=new Set([].concat(existing[key]||[]).map(x=>String(x).toLowerCase()));
+    for(const x of [].concat(patch[key]||[]))if(!old.has(x.toLowerCase()))additions.add(x.toLowerCase());
+   }
+   if(additions.size){
+    const eligible=await Devotee.find({_id:{$in:[...additions]},status:{$in:['Active','New','Irregular']},email:{$not:/terkadamba/i},appointment:{$nin:['BACE Administrator','System Administrator']},name:{$ne:'ISKCON BACE Admin'}}).select('_id').lean();
+    if(eligible.length!==additions.size)return res.status(400).json({message:'Choose existing devotees who are eligible for batch service.'});
+   }
+  }
   const optimistic=revision===0?{$or:[{revision:0},{revision:{$exists:false}}]}:{revision};
-  const b=await Batch.findOneAndUpdate({_id:existing._id,...optimistic},{$set:patch,$inc:{revision:1}},{new:true,runValidators:true}).lean();
+  const b=await Batch.findOneAndUpdate({_id:existing._id,...(!p.manage&&p.manageTeam?{status:'Active'}:{}),...optimistic},{$set:patch,$inc:{revision:1}},{new:true,runValidators:true}).lean();
   if(!b)return res.status(409).json({message:'This batch changed on another device. Reopen it before saving.'});
   res.json({success:true,batch:visible(b,rights(req.user,req.devotee,b))});
  }catch(e){if(e.code===11000)return res.sendStatus(409);next(e)}

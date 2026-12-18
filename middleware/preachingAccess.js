@@ -13,7 +13,7 @@ function rights(user,dev,batch){
  const assigned=enabled&&(coordinator||matches(batch?.secretary)||(batch?.facilitators||[]).some(matches));
  const listed=enabled&&(active(batch)||leader||coordinator);
  const view=enabled&&(privileged||(active(batch)&&(leader||assigned)));
- return {listed,view,edit: view&&(leader||assigned), manage:privileged, report:view&&(leader||coordinator), configure:view&&(leader||coordinator), privileged};
+ return {listed,view,edit: view&&(leader||assigned), manage:privileged, manageTeam:privileged||(view&&active(batch)&&user.role==='preaching_manager'), report:view&&(leader||coordinator), configure:view&&(leader||coordinator), privileged};
 }
 function scopes(user,dev,batches,key='view'){
  const out=new Set();
