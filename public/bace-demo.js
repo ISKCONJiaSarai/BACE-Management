@@ -26,11 +26,19 @@
     );
     if(ctx.profileId)steps.push(
       step(home,'Find your profile','Open the menu at the top right, then choose Profile. On desktop you can open Devotees and search for your name.','.header-mobile-menu, .header-controls [data-act="account"]',{next:'Open my profile'}),
-      step('#/devotee/'+encodeURIComponent(ctx.profileId),'Review your profile','Your profile brings together information you can view about yourself. Look for Sadhana or attendance where shown.','.view h1, .view .dev-hero')
+      step('#/devotee/'+encodeURIComponent(ctx.profileId),'Review your profile','Your profile brings together information you can view about yourself. Look for Sadhana or attendance where shown.','.view h1, .view .dev-hero'),
+      step('#/devotee/'+encodeURIComponent(ctx.profileId),'Upload a profile photo','Tap your picture or initials at the top of My Profile. Choose a photo from your phone or take a new one.','[data-act="pick-devotee-photo"]',{example:['Choose from Photos / Files','Take Photo (Camera)']})
     );
     steps.push(
       step(home,'Find Notifications','Open the top-right menu and choose Notifications. On a computer, use the bell in the header.','.header-mobile-menu, .header-controls [data-act="notifications"]',{next:'Open Notifications'}),
       step('#/notifications','Read a notification','Tap a notification to open its linked page when there is one. Use the three dots by Notifications for Mark all read, Clear read or Sync.','[data-act="toggle-notif-menu"]')
+    );
+    steps.push(step(home,'Read the Noticeboard','Scroll down on Home to see announcements and posters. If a notice has a button, tap it for more details.','.noticeboard-title'));
+    if(ctx.noticeboardAdmin)steps.push(
+      step(home,'Manage the Noticeboard','Tap Manage beside the Noticeboard heading on Home. It opens Administration → Noticeboard.','[data-act="open-admin-noticeboard"]',{next:'Open Noticeboard settings'}),
+      step(admin,'Add a notice or poster','Tap Add Notice / Poster. Enter a title and a short summary. You can add a badge or a button link if needed.','[data-act="add-noticeboard"]',{adminTab:'Noticeboard',example:['Title','Summary / Details','Badge']}),
+      step(admin,'Publish a notice','In the notice form, add a poster if needed. Review the title and details before tapping Publish Notice.','[data-act="add-noticeboard"]',{adminTab:'Noticeboard',example:['Upload Poster / Image','Publish Notice']}),
+      step(admin,'Pause or reactivate a notice','Find the notice in the list. Tap Pause to hide it from Home; tap Activate to show it again.','[data-act="toggle-noticeboard"]',{adminTab:'Noticeboard'})
     );
     const preaching=['facilitator','preaching_coord','preaching_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
     const management=['dept_head','internal_manager','coordinator','area_leader','admin','counsellor'].includes(ctx.role);
@@ -135,6 +143,8 @@
     }else if(route.startsWith('#/devotee/'))trail=['Devotees','My Profile'];
     else if(route.startsWith('#/dept/'))trail=['Dept. Hub','Department'];
     else trail=({'#/':['Home'],'#/calendar':['Calendar',s.calView==='day'?'Day view':'Week view'],'#/devotees':['Devotees','Directory'],'#/preaching':['Preaching','Batch Hub'],'#/mgmt':['Dept. Hub'],'#/attendance':['Dept. Hub','Morning Program'],'#/quick-reports':['Reports & Seva Charts'],'#/admin':['Administration'],'#/notifications':['Notifications']})[route]||['BACE'];
+    if(s.adminTab==='Noticeboard')return ['Administration','Noticeboard'];
+    if(s.title==='Read the Noticeboard'||s.title==='Manage the Noticeboard')return ['Home','Noticeboard'];
     if(s.title==='Find Administration')return ['Home','Menu'];
     return trail;
   }
@@ -259,7 +269,7 @@
     ui.back.hidden=index===0;
     ui.next.textContent=index+1===state.steps.length?'Done':step.next||'Next';
     ui.title.focus({preventScroll:true});
-    if(step.route&&(before.route!==step.route||(step.tab&&(before.batchTab!==step.tab||(step.classTab&&before.classTab!==step.classTab)))||(step.calView&&step.calView!==before.calView)||step.directory||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory});
+    if(step.route&&(before.route!==step.route||(step.tab&&(before.batchTab!==step.tab||(step.classTab&&before.classTab!==step.classTab)))||(step.calView&&step.calView!==before.calView)||step.directory||(step.adminTab&&step.adminTab!==before.adminTab)||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory,adminTab:step.adminTab});
     if(step.showMenu)before.showMenu?.();
     enqueuePlace();
     for(const ms of [110,320,700])setTimeout(enqueuePlace,ms);
@@ -271,7 +281,7 @@
     ui.dlg.close();
     const ctx=get();
     if(restore&&ctx?.token===previous.ctx.token){
-      if(ctx.route!==previous.origin||ctx.batchTab!==previous.ctx.batchTab||ctx.classTab!==previous.ctx.classTab||ctx.demoMenu||ctx.calView!==previous.ctx.calView)ctx.navigate(previous.origin,previous.ctx.batchTab,previous.ctx.classTab,{calView:previous.ctx.calView});
+      if(ctx.route!==previous.origin||ctx.batchTab!==previous.ctx.batchTab||ctx.classTab!==previous.ctx.classTab||ctx.demoMenu||ctx.calView!==previous.ctx.calView||ctx.adminTab!==previous.ctx.adminTab)ctx.navigate(previous.origin,previous.ctx.batchTab,previous.ctx.classTab,{calView:previous.ctx.calView,adminTab:previous.ctx.adminTab});
       const focus = previous.trigger?.isConnected?previous.trigger:document.querySelector('.header-mobile-menu, .header-controls [data-act="account"]');
       focus?.focus({preventScroll:true});
     }

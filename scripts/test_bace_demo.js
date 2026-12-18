@@ -160,3 +160,15 @@ test('the breadcrumb names the page and tab before each control',()=>{
  assert.deepEqual(where('Review Student Progress'),['Preaching','Batch','Class & Care','Student Progress']);
  assert.deepEqual(where('Batch reports'),['Preaching','Batch','Overview']);
 });
+
+test('photo and noticeboard guidance uses actual controls and permissions',()=>{
+ const regular=buildSteps({role:'devotee',profileId:'self'});
+ const admin=buildSteps({role:'admin',noticeboardAdmin:true});
+ const photo=regular.find(s=>s.title==='Upload a profile photo');
+ assert.equal(photo.route,'#/devotee/self');
+ assert.equal(photo.target,'[data-act="pick-devotee-photo"]');
+ assert(regular.some(s=>s.title==='Read the Noticeboard'));
+ assert(!regular.some(s=>s.title==='Publish a notice'));
+ assert.equal(admin.find(s=>s.title==='Add a notice or poster').adminTab,'Noticeboard');
+ assert.deepEqual(stepLocation(admin.find(s=>s.title==='Publish a notice')),['Administration','Noticeboard']);
+});
