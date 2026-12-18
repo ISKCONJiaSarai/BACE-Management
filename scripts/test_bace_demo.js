@@ -172,3 +172,12 @@ test('photo and noticeboard guidance uses actual controls and permissions',()=>{
  assert.equal(admin.find(s=>s.title==='Add a notice or poster').adminTab,'Noticeboard');
  assert.deepEqual(stepLocation(admin.find(s=>s.title==='Publish a notice')),['Administration','Noticeboard']);
 });
+
+test('appearance is available to everyone and admin steps follow the account tabs',()=>{
+ const titles=c=>buildSteps(c).map(x=>x.title);
+ assert(titles({role:'devotee'}).includes('Switch Light or Dark mode'));
+ const manager=titles({role:'preaching_manager',administration:true,adminTabs:['Batches'],batchTeam:true});
+ assert(manager.includes('Assign the batch team'));assert(!manager.includes('Edit a department'));assert(!manager.includes('Create a notification'));
+ const admin=titles({role:'admin',administration:true,adminTabs:['Batches','Departments','Notifications'],inventoryAdmin:true});
+ assert(admin.includes('Edit a department'));assert(admin.includes('Create a notification'));assert(admin.includes('Add a stock item or book'));
+});

@@ -132,6 +132,38 @@
       step(home,'Find Administration','Choose Administration in the menu to open your settings.','#mobileNavDropdown [data-r="#/admin"], .modal [data-r="#/admin"]',{showMenu:true,next:'Open Administration'}),
       step(admin,'Administration',ctx.role==='preaching_manager'?'Open Batches and tap Edit to update the schedule or assign the team.':ctx.role==='internal_manager'?'Open Departments and tap Edit beside the department.':'Choose the settings tab for the department or batch you manage.','.view .tabs')
     );
+    for(const tab of ctx.adminTabs||[]){
+      const select='[data-k="admin"][data-v="'+tab+'"]';
+      const on=(title,copy,target=select,extra={})=>step(admin,title,copy,target,{adminTab:tab,...extra});
+      if(tab==='Notifications')steps.push(
+        on('Find Notifications settings','In Administration, open Notifications to manage announcements.'),
+        on('Create a notification','Fill in Title and Message. Choose the category and add a link only if needed.','#admNotifTitle'),
+        on('Review and send a notification','Check the message before pressing Send Notification. Already-sent notifications cannot be edited here.','[data-act="send-admin-notif"]')
+      );
+      if(tab==='Departments')steps.push(
+        on('Find Departments settings','In Administration, open Departments to see the departments you manage.'),
+        on('Edit a department','Tap Edit next to your department. Update the details available to your role, then Save.','[data-act="edit-dept"]',{example:['Edit','Save']})
+      );
+      if(tab==='Batches')steps.push(
+        on('Find Batches settings','In Administration, open Batches to see the batches you can manage.'),
+        on('Edit a batch','Tap Edit beside the batch to update its name, schedule or class time.','[data-act="edit-batch"]'),
+        ...((ctx.batchTeam||ctx.noticeboardAdmin)?[on('Assign the batch team','Type a name and select a match for Coordinator, In-charge, Facilitators or Volunteers. Then Save.','[data-act="edit-batch"]',{example:['Type name','Select match','Save']})]:[])
+      );
+      if(tab==='Approvals')steps.push(on('Review approvals','Check the applicant, then select their batch and any leadership assignment before approving.','[data-act="approve-devotee"], '+select));
+      if(tab==='Users')steps.push(on('Review People & Roles','Use People & Roles to review access and change roles you are authorized to manage.'));
+      if(tab==='Permissions')steps.push(on('Check the Permission Matrix','Use this tab to see which roles have access to each part of BACE.'));
+      if(tab==='Audit')steps.push(on('Review the Audit Trail','Open Audit Trail to review who changed a record and when.'));
+      if(tab==='Data')steps.push(on('Review Imports & Data','Open Imports & Data to review record totals and retention information.'));
+    }
+    if(ctx.inventoryAdmin)steps.push(
+      step(mgmt,'Find Inventory & BBT books','Inventory is separate from Administration. Open the inventory register to review requests and stock.','a[href="#/inventory"]',{next:'Open Inventory'}),
+      step('#/inventory','Open the stock register','Use Stock to see the catalogue and available quantities.','[data-act="add-inv-item"]',{stock:true}),
+      step('#/inventory','Add a stock item or book','Tap Add item. Enter its name, type, category and quantity. This page adds items, not separate stores.','[data-act="add-inv-item"]',{stock:true,example:['Item or book title','Type','Total quantity']})
+    );
+    steps.push(
+      step(home,'Find appearance settings','Open the top-right menu on a phone. On a computer, use the header theme button or open your account.','.header-mobile-menu, .header-controls .theme-toggle',{next:'Show theme setting'}),
+      step(home,'Switch Light or Dark mode','Choose Light Mode or Dark Mode. Light is the default; the demo won’t change your choice.','#mobileNavDropdown [data-act="toggle-theme"], .modal [data-act="toggle-theme"], .header-controls .theme-toggle',{showMenu:true})
+    );
     steps.push(step(home,'Replay anytime','Open Menu and choose Demo. On a computer you can also find it under your account.','.header-mobile-menu, .header-controls [data-act="account"]'));
     return steps;
   }
@@ -143,7 +175,9 @@
     }else if(route.startsWith('#/devotee/'))trail=['Devotees','My Profile'];
     else if(route.startsWith('#/dept/'))trail=['Dept. Hub','Department'];
     else trail=({'#/':['Home'],'#/calendar':['Calendar',s.calView==='day'?'Day view':'Week view'],'#/devotees':['Devotees','Directory'],'#/preaching':['Preaching','Batch Hub'],'#/mgmt':['Dept. Hub'],'#/attendance':['Dept. Hub','Morning Program'],'#/quick-reports':['Reports & Seva Charts'],'#/admin':['Administration'],'#/notifications':['Notifications']})[route]||['BACE'];
-    if(s.adminTab==='Noticeboard')return ['Administration','Noticeboard'];
+    if(s.adminTab)return ['Administration',s.adminTab];
+    if(route==='#/inventory')return ['Dept. Hub','Inventory','Stock'];
+    if(s.title==='Switch Light or Dark mode')return ['Home','Appearance'];
     if(s.title==='Read the Noticeboard'||s.title==='Manage the Noticeboard')return ['Home','Noticeboard'];
     if(s.title==='Find Administration')return ['Home','Menu'];
     return trail;
@@ -269,7 +303,7 @@
     ui.back.hidden=index===0;
     ui.next.textContent=index+1===state.steps.length?'Done':step.next||'Next';
     ui.title.focus({preventScroll:true});
-    if(step.route&&(before.route!==step.route||(step.tab&&(before.batchTab!==step.tab||(step.classTab&&before.classTab!==step.classTab)))||(step.calView&&step.calView!==before.calView)||step.directory||(step.adminTab&&step.adminTab!==before.adminTab)||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory,adminTab:step.adminTab});
+    if(step.route&&(before.route!==step.route||(step.tab&&(before.batchTab!==step.tab||(step.classTab&&before.classTab!==step.classTab)))||(step.calView&&step.calView!==before.calView)||step.directory||step.stock||(step.adminTab&&step.adminTab!==before.adminTab)||before.demoMenu))before.navigate(step.route,step.tab,step.classTab,{calView:step.calView,directory:step.directory,adminTab:step.adminTab,stock:step.stock});
     if(step.showMenu)before.showMenu?.();
     enqueuePlace();
     for(const ms of [110,320,700])setTimeout(enqueuePlace,ms);
