@@ -46916,7 +46916,72 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       if (footerCount) footerCount.textContent = `${checked.length} selected`;
     }
 
+
+    // Role assignments accept only an explicit choice from the signed-in directory.
+    const roleId = v => String(v?._id || v?.id || v || '');
+    const roleName = v => String(v || '').normalize('NFKC').trim().toLocaleLowerCase();
+    function roleOptions(f, phrase) {
+      const q=roleName(phrase);
+      if(!q)return [];
+      return currentDirectoryRows().filter(d=>d.id&&d.name&&!isHiddenFromDirectory(d)&&(!f.eligible || (d._id && ['Active','New','Irregular'].includes(d.status)))&&
+        roleName(d.name).includes(q) && (!f.multi || !f.selected.some(x=>x===String(d.id)||x===roleId(d))))
+        .slice(0,12);
+    }
+    function roleChips(f) {
+      return f.selected.map(id=>{
+        const d=currentDirectoryRows().find(d=>String(d.id)===id||roleId(d)===id);
+        const name=d?.name||dv(id)?.name||'Existing assignment';
+        return '<span class="vchip" style="padding:4px 6px 4px 9px">'+esc(name)+
+          '<button type="button" data-role-remove="'+esc(id)+'" aria-label="'+esc('Remove '+name)+'">×</button></span>';
+      }).join('');
+    }
+    const roleSelection=f=>f.selected||(f.selected=[].concat(f.v||[]).map(roleId).filter(Boolean));
+    function roleField(f) {
+      roleSelection(f);
+      const fid='role-search-'+f.n;
+      return '<div class="field" data-role-field="'+esc(f.n)+'"><label for="'+fid+'">'+esc(f.l)+'</label>'+
+        '<div data-role-chips class="chips" style="margin-bottom:4px">'+roleChips(f)+'</div>'+
+        '<input id="'+fid+'" type="search" data-role-query placeholder="Type a devotee name" autocomplete="off" aria-controls="'+fid+'-options" aria-expanded="false">'+
+        '<div id="'+fid+'-options" data-role-options hidden style="max-height:12rem;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px"></div>'+
+        '<p data-role-feedback hidden class="tiny muted" aria-live="polite"></p></div>';
+    }
+    function roleFormField(box) {
+      if(APP.modal?.kind!=='form')return null;
+      return APP.modal.fields.find(f=>f.n===box?.dataset.roleField&&f.t==='rolesearch');
+    }
+    function roleRefresh(box) {
+      const f=roleFormField(box);if(!f)return;
+      const input=box.querySelector('[data-role-query]'),list=box.querySelector('[data-role-options]'),feedback=box.querySelector('[data-role-feedback]');
+      const opts=roleOptions(f,input.value);
+      list.hidden=!opts.length; input.setAttribute('aria-expanded',String(!!opts.length));
+      list.innerHTML=opts.map(d=>'<button type="button" data-role-pick="'+esc(roleId(d))+'" class="btn" style="width:100%;justify-content:flex-start;text-align:left;white-space:normal;border:0;border-radius:0">'+esc(d.name)+
+        (opts.filter(x=>roleName(x.name)===roleName(d.name)).length>1?' <small>'+esc('('+d.id+')')+'</small>':'')+'</button>').join('');
+      feedback.hidden=!input.value.trim()||!!opts.length;
+      feedback.textContent=feedback.hidden?'':'No matching verified devotee.';
+    }
+    document.addEventListener('input', e=>{
+      if(e.target.matches?.('[data-role-query]'))roleRefresh(e.target.closest('[data-role-field]'));
+    });
+    document.addEventListener('keydown', e=>{
+      if(!e.target.matches?.('[data-role-query]'))return;
+      const box=e.target.closest('[data-role-field]');
+      if(e.key==='Escape'){e.target.value='';roleRefresh(box);}
+      if(e.key==='ArrowDown'){const first=box.querySelector('[data-role-pick]');if(first){e.preventDefault();first.focus();}}
+    });
+    document.addEventListener('click',e=>{
+      const button=e.target.closest?.('[data-role-pick],[data-role-remove]');if(!button)return;
+      const box=button.closest('[data-role-field]'),f=roleFormField(box);if(!f)return;
+      const input=box.querySelector('[data-role-query]');
+      if(button.hasAttribute('data-role-pick')){
+        const d=roleOptions(f,input.value).find(d=>roleId(d)===button.dataset.rolePick);if(!d)return;
+        const id=f.idType==='db'?roleId(d):String(d.id);
+        f.selected=f.multi?[...f.selected,id]:[id];
+      }else f.selected=f.selected.filter(id=>id!==button.dataset.roleRemove);
+      input.value='';box.querySelector('[data-role-chips]').innerHTML=roleChips(f);roleRefresh(box);input.focus();
+    });
+
     function fieldHTML(f) {
+      if(f.t==='rolesearch')return roleField(f);
       const v = f.v ?? '';
       if (f.t === 'multiselect' || f.t === 'multicheck') {
         const selSet = new Set([].concat(f.v || []).map(String));
@@ -47060,6 +47125,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           o[el.name] = el.value;
         }
       });
+      for(const f of APP.modal?.fields||[])if(f.t==='rolesearch')o[f.n]=f.multi?[...roleSelection(f)]:(roleSelection(f)[0]||'');
       return o;
     }
     /* picker (single or multi select of devotees) */
@@ -49457,8 +49523,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
       openForm(d ? 'Edit department' : 'Create department', [
         FLD('name', 'Department name', 'text', { v: d?.name, ph: 'e.g. Guest Care' }),
         FLD('desc', 'Description', 'textarea', { v: d?.desc, ph: 'What this department is responsible for' }),
-        FLD('head', 'Department head / Coordinator', 'devsearch', { v: d?.head || '', ph: 'Type devotee name…', half: 1 }),
-        FLD('incharge', 'Incharge (senior responsible)', 'devsearch', { v: d?.incharge || '', ph: 'Type devotee name…', half: 1 }),
+        FLD('head', 'Department head / Coordinator', 'rolesearch', { v: d?.head || '', ph: 'Type devotee name…', half: 1 }),
+        FLD('incharge', 'Incharge (senior responsible)', 'rolesearch', { v: d?.incharge || '', ph: 'Type devotee name…', half: 1 }),
         FLD('icon', 'Icon', 'select', { v: d?.icon || '🛠', opts: ['🛠', '🪔', '🍲', '🧹', '📚', '🌅', '🧾', '🛒', '🔧', '🎉', '🤝', '🩺', '📿', '🌿', '📱', '📕', '✍️', '🛕', '🧭', '🪷', '📖', '🎓'], half: 1 }),
         FLD('color', 'Colour', 'select', { v: d?.color || 'saffron', opts: ['saffron', 'green', 'indigo', 'teal', 'mustard', 'sky', 'brown', 'amber'], half: 1 }),
         FLD('reportFreq', 'Default reporting frequency', 'select', { v: d?.reportFreq || 'Weekly', opts: ['Daily', 'Weekly', 'Monthly', 'Per request', 'As required'], half: 1 }),
@@ -49469,20 +49535,11 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
     }
     function delegatedBatchTeamFields(b) {
       if (!b?.access?.manageTeam || !directorySource || directorySource.token!==batchToken()) return [];
-      const team = currentDirectoryRows().filter(d => d._id && ['Active','New','Irregular'].includes(d.status) && !isHiddenFromDirectory(d))
-        .map(d => [String(d._id), d.name]).sort((a,c)=>a[1].localeCompare(c[1]));
-      const choices = selected => {
-        const options=new Map(team);
-        for (const ref of [].concat(selected||[])) {
-          if(ref&&!options.has(String(ref)))options.set(String(ref),dv(ref)?.name||'Current assignment');
-        }
-        return [...options];
-      };
       return [
-        FLD('coordinator','Coordinator','select',{v:b.coordinator||'',opts:[['','Unassigned'],...choices(b.coordinator)],half:1}),
-        FLD('incharge','In-charge','select',{v:b.incharge||'',opts:[['','Unassigned'],...choices(b.incharge)],half:1}),
-        FLD('facilitators','Facilitators','multiselect',{v:b.facilitators||[],opts:choices(b.facilitators)}),
-        FLD('volunteers','Volunteers','multiselect',{v:b.volunteers||[],opts:choices(b.volunteers)})
+        FLD('coordinator','Coordinator','rolesearch',{v:b.coordinator, idType:'db', half:1, eligible:true}),
+        FLD('incharge','In-charge','rolesearch',{v:b.incharge, idType:'db', half:1, eligible:true}),
+        FLD('facilitators','Facilitators','rolesearch',{v:b.facilitators, idType:'db', multi:true, eligible:true}),
+        FLD('volunteers','Volunteers','rolesearch',{v:b.volunteers, idType:'db', multi:true, eligible:true})
       ];
     }
     function openBatchForm(id) {
@@ -49497,17 +49554,11 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
         ], 'save-batch',{id,revision:b.revision},b.access.manageTeam&&(!directorySource||directorySource.token!==batchToken())?'The devotee list is unavailable. Reopen this editor after it loads to edit team roles.':b.name);
         return;
       }
-      const allDevs = DB.devotees.map(x => [x.id, x.name]);
-      const hFacs = getHierarchyFacilitators();
-      const volIds = (b?.volunteers || []);
-      const facIds = (b?.facilitators || []);
       openForm(b ? 'Edit batch' : 'Create batch', [
         FLD('name', 'Batch name', 'text', { v: b?.name, ph: 'e.g. Sreshtha' }),
         FLD('desc', 'Description', 'textarea', { v: b?.desc }),
         FLD('level', 'Level', 'select', { v: b?.level || 1, opts: [[1, 'Level 1'], [2, 'Level 2'], [3, 'Level 3'], [4, 'Level 4']], half: 1 }),
-        FLD('incharge', 'Incharge (senior responsible)', 'select', { v: b?.incharge || '', opts: [['', '— None —'], ...allDevs], half: 1 }),
-        FLD('coordinator', 'Coordinator', 'select', { v: b?.coordinator, opts: DB.devotees.map(x => [x.id, x.name]), half: 1 }),
-        FLD('facilitators', 'Facilitators (from hierarchy)', 'multiselect', { v: facIds, opts: hFacs.map(x => [x.id, x.name]), hint: 'Select all facilitators who guide devotees in this batch' }),
+        ...delegatedBatchTeamFields(b),
         FLD('freq', 'Meeting frequency', 'select', { v: b?.freq || 'Weekly', opts: ['Weekly', 'Fortnightly', 'Monthly'], half: 1 }),
         FLD('day', 'Meeting day', 'select', { v: b?.day || 'Thu', opts: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], half: 1 }),
         FLD('time', 'Class time', 'text', { v: b?.time || '7:00 pm', half: 1 }),
@@ -49515,8 +49566,7 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
 
 
         FLD('status', 'Status', 'select', { v: b?.status || 'Active', opts: ['Active', 'Inactive', 'Archived'] })
-      ], 'save-batch', { id, revision:b?.revision }, '',
-        b?.access?.manage ? `<div style="display:flex;gap:7px;margin-right:auto"><button class="btn sm" data-act="edit-batch-facilitators" data-id="${b.id}">🧑‍🏫 Facilitators (${facIds.length})</button><button class="btn sm" data-act="edit-batch-team" data-id="${b.id}">${ic('people')}Volunteers (${volIds.length})</button></div>` : null);
+      ], 'save-batch', { id, revision:b?.revision });
     }
     function openGroupForm(id) {
       const g = id ? group(id) : null;
@@ -51747,8 +51797,8 @@ ${(() => {const roster=isDeity?APP.deityRoster:APP.cleaningRoster; const rows=re
           const fullAccess = can('admin');
           if (!fullAccess && (!delegatedConsoleTabs().includes('Departments') || !existing || existing.status!=='Active' || String(existing.category||'').trim().toLowerCase()==='preaching')) break;
           const fields = fullAccess ? { name: v.name.trim(), desc: v.desc,
-            head: v.head?.trim() ? (dv(v.head.trim())?.id || v.head.trim()) : null,
-            incharge: v.incharge?.trim() ? (dv(v.incharge.trim())?.id || v.incharge.trim()) : '',
+            head: v.head || null,
+            incharge: v.incharge || '',
             icon: v.icon, color: v.color, reportFreq: v.reportFreq, status: v.status,
             budget: { allocated: +v.allocated || 0, spent: +v.spent || 0 } } : {name:v.name.trim(),desc:v.desc,reportFreq:v.reportFreq};
           const d = existing || { id: uid('dp'), category: 'Administration', module: null, assistants: [], perf: 0, ...fields };
