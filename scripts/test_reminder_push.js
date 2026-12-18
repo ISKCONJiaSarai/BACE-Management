@@ -36,7 +36,7 @@ test('current reminder rows align with Today’s Updates and subscribed devices 
   const ctx={DB:{activities:[],notifications:[{id:'svc_d_2026-12-19_dressing_123',serviceDate:today},{id:'svc_d_2026-12-19_other',serviceDate:today,title:'Personal task'},{id:'past',serviceDate:before}]},getDevoteeServicesForDate:()=>[{id:'123',type:'dressing-roster',sourceKey:'dressing_123'}]};
   vm.runInNewContext(h.slice(a,b),ctx);
   assert.deepEqual(Array.from(ctx.todayPersonalReminders(today,{}),o=>o.id),['123','svc_d_2026-12-19_other']);
-  assert.match(h,/devicePushActive\(\)&&n\.serviceDate/);
+  assert.match(h,/shown\.has\(n\.id\) \|\| n\.serviceDate/);
   assert.match(h,/headers:notificationHeaders\(false,token\)/);
   const r=fs.readFileSync('routes/notificationRoutes.js','utf8');
   assert.match(r,/router\.get\('\/', \.\.\.requireApproved/);
