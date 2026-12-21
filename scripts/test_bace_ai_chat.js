@@ -11,6 +11,9 @@ const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/')){
    res.setHeader('Content-Type','application/json');
+   if(req.method==='PATCH'&&/^\/api\/rosters\/(deity|cleaning)\/daily$/.test(url.pathname)){
+     let raw='';req.on('data',d=>raw+=d);req.on('end',()=>res.end(JSON.stringify({success:true,slot:JSON.parse(raw)})));return;
+   }
    const role=req.headers.authorization?.split(' ').at(-1), boss=role==='admin';
    const paths={
     '/api/departments':{departments:[{_id:'deity_mongo',customId:'dp3',name:'Deity Department',module:'deity',status:'Active'}]},
@@ -84,9 +87,9 @@ async function run(){
    f.app.rosterViewMode.deity='single-day';
    f.app.singleDayDate.deity=today;
    markup=f.renderDepartmentRosterPanel('deity');
-   if(!markup.includes('Deity Dressing')||!markup.includes('Second Devotee')||!markup.includes('Mark Deity Dressing done'))throw Error('Daily Deity Dressing row or completion action missing');
+   if(!markup.includes('Deity Dressing')||!markup.includes('Second Devotee')||!markup.includes('Open Deity Dressing editor'))throw Error('Daily Deity Dressing row or completion action missing');
    f.app.singleDayDate.deity=tomorrow;
-   if(f.renderDepartmentRosterPanel('deity').includes('Mark Deity Dressing done'))throw Error('Dressing leaked into another date');
+   if(f.renderDepartmentRosterPanel('deity').includes('Open Deity Dressing editor'))throw Error('Dressing leaked into another date');
    const labels=[], ctx=w.CanvasRenderingContext2D.prototype, original=ctx.fillText;
    ctx.fillText=function(label,...args){labels.push(label);return original.call(this,label,...args);};
    try{f.generateRosterCanvas('deity'); f.generateWeeklyChartCanvas('cleaning');}finally{ctx.fillText=original;}
@@ -104,7 +107,7 @@ async function run(){
    body().querySelector('#today-who-wrap').style.display='flex';
    replacement.value='Unsaved replacement';
    replacement.nextElementSibling.click();
-   if(roster.slots[today][cleaningId].status!=='missed'||roster.slots[today][cleaningId].devotees!=='Cleaning Fixture')throw Error('Cleaning No one did not save Missed');
+   await wait(()=>roster.slots[today][cleaningId].status==='missed'&&roster.slots[today][cleaningId].devotees==='Cleaning Fixture');
    const deity=f.app.deityRoster;
    (deity.slots[today] ||= {}).d3={devotees:'Deity Fixture',status:'done',isDailyOverride:true};
    f.openMissedSubstituteModal('deity',today,'d3');
@@ -158,7 +161,7 @@ test('BACE AI at phone/desktop widths: context and role-scoped data',async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'bace-ui-'));
  const exe=process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
  try{
-  const html=await new Promise((resolve,reject)=>cp.execFile(exe,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions','--user-data-dir='+tmp,'--virtual-time-budget=25000','--dump-dom','http://127.0.0.1:'+server.address().port+'/test'],{windowsHide:true,timeout:44000},(e,stdout)=>e?reject(e):resolve(stdout)));
+  const html=await new Promise((resolve,reject)=>cp.execFile(exe,['--headless',...(process.platform==='linux'?['--no-sandbox','--disable-dev-shm-usage']:[]),'--disable-gpu','--disable-background-networking','--no-first-run','--disable-extensions','--user-data-dir='+tmp,'--virtual-time-budget=25000','--dump-dom','http://127.0.0.1:'+server.address().port+'/test'],{windowsHide:true,timeout:44000},(e,stdout)=>e?reject(e):resolve(stdout)));
   const result=html.match(/<pre id="result">([\s\S]*?)<\/pre>/)?.[1]||'No result';
   a.match(result,/^BACE_PREACH_UI_PASS$/,result);
  }finally{server.close();}

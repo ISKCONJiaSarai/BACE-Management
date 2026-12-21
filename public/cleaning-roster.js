@@ -54,7 +54,7 @@
     const toilet = sundayById.get(id);
     if (toilet) {
       if (dayKey(date) !== 'Sun') return null;
-      if (isRecorded(daily)) return daily;
+      if (daily && (date < today || daily.isDailyOverride || isRecorded(daily))) return daily;
       return { time: '', devotees: date < today ? '' : sundayAssignments(roster)[toilet.field], status: 'pending', isDailyOverride: false };
     }
     if (daily && (daily.isDailyOverride || isRecorded(daily) || date < today)) return sanitizeSlot(daily);

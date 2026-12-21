@@ -22729,7 +22729,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       return r === 'admin' || r === 'area_leader' || ( r === 'counsellor' || DIRECTOR_ROLES.includes(r) ) || isBaceAdminEmail(curEmail) || isSuryaEmail(curEmail) || isSuryaUser() || isCounsellorEmail(curEmail);
     };
     const canManageMorningProgram = () => ownsDept('dp3');
-    const canEditRoster = deptKey => ownsDept(deptKey === 'cleaning' ? 'dp8' : 'dp3');
+    const canEditRoster = deptKey => ['deity','cleaning'].includes(deptKey) && approvedBaceSession() && ownsDept(deptKey === 'cleaning' ? 'dp8' : 'dp3');
     const canManagePreachingOutreach = () => {
       if (!APP || !APP.user) return false;
       if (isTopLeader()) return true;
@@ -33225,7 +33225,7 @@ label {
         rosterWriteEpoch++;rosterWrites++;
         fetch('/api/rosters/' + encodeURIComponent(key), {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (localStorage.getItem('bace_token') || '') },
           body: JSON.stringify({
             services: data.services || [],
             weeklySlots: data.weeklySlots || {},
@@ -33380,7 +33380,8 @@ label {
       if (!roster.slots) roster.slots = {};
       if (!roster.slots[dateStr]) roster.slots[dateStr] = {};
       const dayK = getDayKey(dateStr);
-      const master = getWeeklyMasterSlot(roster, dayK, sId);
+      const historic=dateStr<iso(TODAY);
+      const master = historic?{}:getWeeklyMasterSlot(roster, dayK, sId);
 
       if (!roster.slots[dateStr][sId]) {
         const s = roster.services ? roster.services.find(x => x.id === sId) : null;
@@ -33393,10 +33394,10 @@ label {
         };
       } else {
         const sl = roster.slots[dateStr][sId];
-        if (!sl.isDailyOverride && !sl.markedExplicitly && sl.status === 'done' && !(sl.devotees || '').includes('❌')) {
+        if (!historic && !sl.isDailyOverride && !sl.markedExplicitly && sl.status === 'done' && !(sl.devotees || '').includes('❌')) {
           sl.status = 'pending';
         }
-        if (!sl.isDailyOverride) {
+        if (!historic && !sl.isDailyOverride) {
           // Keep in sync with master weekly template unless overridden
           sl.devotees = master.devotees || '';
           if (master.time) sl.time = master.time;
@@ -36121,8 +36122,8 @@ label {
       const repPeriod = period || 'weekly';
       const isDeity = deptKey === 'deity';
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
-      const stats = getDepartmentDevoteeStats(deptKey, repPeriod);
-      const repDays = getRosterPeriodDates(repPeriod);
+      const repDays = getRosterPeriodDates(repPeriod,deptKey);
+      const stats = getDepartmentDevoteeStats(deptKey, repPeriod, repDays);
       const daysCount = repDays.length;
       const startDate = fmtD(repDays[0] || iso(TODAY));
       const endDate = fmtD(repDays[repDays.length - 1] || iso(TODAY));
@@ -36136,14 +36137,14 @@ label {
       const overallRate = markedAssigned > 0 ? Math.round((totalCompleted / markedAssigned) * 100) : 0;
 
       const printDoc = `${getStandardReportHTMLHeader({
-        pageTitle: `ISKCON_Jia_Sarai_${deptKey}_Devotee_Seva_Report_${repPeriod}_${iso(TODAY)}`,
+        pageTitle: `ISKCON_Jia_Sarai_${deptKey}_Devotee_Seva_Report_${repPeriod}_${repDays[0]}_to_${repDays.at(-1)}`,
         previewTitle: `${deptTitle} Seva Report Preview (${repPeriod === 'weekly' ? 'Weekly' : 'Monthly'})`,
         kicker: 'ISKCON BACE, JIA SARAI',
         reportTitle: `👥 ${deptTitle} Seva Report`,
         durationLabel: 'Duration',
         durationStr: `${startDate} — ${endDate}`,
         badges: [
-          { text: repPeriod === 'weekly' ? 'This Week' : 'This Month', class: 'level-badge' },
+          { text: repPeriod === 'weekly' ? 'Weekly' : 'Monthly', class: 'level-badge' },
           { text: '● Department Seva Roster', class: 'active-badge' }
         ],
         metaItems: [
@@ -36231,20 +36232,48 @@ label {
     }
 
 
-    function getRosterPeriodDates(period = 'weekly') {
-      const todayIso = iso(TODAY);
-      if (period === 'monthly') {
-        const ym = todayIso.slice(0, 7);
-        const [y, m, d] = todayIso.split('-').map(Number);
-        const list = [];
-        for (let day = 1; day <= d; day++) {
-          list.push(`${ym}-${String(day).padStart(2, '0')}`);
-        }
-        return list.length ? list : [todayIso];
-      }
-      // Weekly: current week (Monday to Today)
-      const wk = getWeekDays(TODAY).map(iso).filter(dt => dt <= todayIso);
-      return wk.length ? wk : [todayIso];
+    function getRosterPeriodDates(period = 'weekly', deptKey, todayIso = iso(TODAY)) {
+      const selected = deptKey ? APP.sevaReportDates?.[deptKey]?.[period] : '';
+      const shift = (date, n) => {
+        const d = new Date(date+'T12:00:00Z');
+        d.setUTCDate(d.getUTCDate()+n);
+        return d.toISOString().slice(0,10);
+      };
+      const monthly = period === 'monthly';
+      const date = monthly ? selected+'-01' : selected;
+      const anchor = validRosterDate(date) && date <= todayIso ? date : todayIso;
+      const weekday = new Date(anchor+'T12:00:00Z').getUTCDay();
+      const start = monthly ? anchor.slice(0,7)+'-01' : shift(anchor,-((weekday+6)%7));
+      const days = monthly ? new Date(Date.UTC(+start.slice(0,4),+start.slice(5,7),0)).getUTCDate() : 7;
+      return Array.from({length:days},(_,i)=>shift(start,i)).filter(date=>date<=todayIso);
+    }
+    function sevaReportPeriod(deptKey) {
+      return APP.sevaReportPeriods?.[deptKey] === 'monthly' ? 'monthly' : 'weekly';
+    }
+    function sevaReportDateLabel(dates) {
+      return dates.length>1 ? fmtD(dates[0])+' – '+fmtD(dates.at(-1)) : fmtD(dates[0]);
+    }
+    window.setSevaReportDate = function(deptKey, period, value) {
+      if (!['cleaning','deity'].includes(deptKey) || !['weekly','monthly'].includes(period)) return;
+      const date=period==='monthly'?value+'-01':value;
+      if(!validRosterDate(date)||date>iso(TODAY))return;
+      ((APP.sevaReportDates ||= {})[deptKey] ||= {})[period]=value;
+      render();
+    };
+    function renderSevaReportPicker(deptKey, period) {
+      const dates=getRosterPeriodDates(period,deptKey);
+      const monthly=period==='monthly';
+      const today=iso(TODAY);
+      const value=monthly?dates[0].slice(0,7):dates[0];
+      const label=monthly?'Choose month':'Choose week';
+      return `<div style="display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:7px 12px;width:100%">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap">
+          ${label} <input type="${monthly?'month':'date'}" aria-label="${label}" value="${value}" max="${monthly?today.slice(0,7):today}"
+            onchange="window.setSevaReportDate('${deptKey}','${period}',this.value)"
+            style="min-height:32px;max-width:100%;padding:3px 6px;font-size:12px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px">
+        </label>
+        <span class="tiny" style="color:var(--ink-2)" aria-live="polite">${esc(sevaReportDateLabel(dates))}</span>
+      </div>`;
     }
 
     function sevaSlotOutcomes(slot){
@@ -36274,12 +36303,12 @@ label {
       return [...by.values()];
     }
     function sevaStatsLabel(r){return r.assigned?(r.completed+r.missed?r.completed+'/'+(r.completed+r.missed)+' done':'Not marked')+(r.pending?' / '+r.pending+' pending':''):'No allotted duties';}
-    function getDepartmentDevoteeStats(deptKey, period = 'weekly') {
+    function getDepartmentDevoteeStats(deptKey, period = 'weekly', dates) {
       initDepartmentRosters();
       const isDeity = deptKey === 'deity';
       const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
-      const dayList = getRosterPeriodDates(period);
+      const dayList = dates || getRosterPeriodDates(period);
 
       const devoteeMap = {};
       const ensureDev = (rawName, dbDev) => {
@@ -36438,6 +36467,38 @@ label {
       }).join('');
     };
 
+    function validRosterDate(date) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(date || '') &&
+        Number.isFinite(Date.parse(date + 'T00:00:00Z')) &&
+        new Date(date + 'T00:00:00Z').toISOString().slice(0,10) === date;
+    }
+
+    async function saveDailySeva(edit, next, message) {
+      if (!edit || !canEditRoster(edit.deptKey) || !validRosterDate(edit.dateStr) ||
+          edit.dateStr > iso(TODAY) || APP.dailySevaSaving) return;
+      const {deptKey,dateStr,sId}=edit;
+      const token=localStorage.getItem('bace_token');
+      APP.dailySevaSaving=true;
+      rosterWriteEpoch++;rosterWrites++;
+      try {
+        const res=await fetch('/api/rosters/'+deptKey+'/daily',{
+          method:'PATCH', headers:{'Content-Type':'application/json', Authorization:'Bearer '+token},
+          body:JSON.stringify({dateStr,serviceId:sId,devotees:next.devotees,time:next.time,status:next.status,
+            devOutcomes:next.devOutcomes || [],isDailyOverride:true,markedExplicitly:true})
+        });
+        const data=await res.json();
+        if(localStorage.getItem('bace_token')!==token)return;
+        if(!res.ok||!data.success||!data.slot)throw Error(data.message||'Could not save seva. Please try again.');
+        const roster=deptKey==='deity'?APP.deityRoster:APP.cleaningRoster;
+        ((roster.slots ||= {})[dateStr] ||= {})[sId]=data.slot;
+        saveStoredRoster(deptKey,roster,true);
+        if(APP.editingSlot===edit || (edit.cover && APP.dressingCover===edit.cover)){APP.modal='';APP.customModalHtml='';APP.editingSlot=null;APP.dressingCover=null;}
+        toast(message,'✅');render();
+      } catch(err) {
+        if(localStorage.getItem('bace_token')===token)toast(err.message||'Could not save seva. Please try again.','⚠️');
+      } finally { APP.dailySevaSaving=false;rosterWrites--; }
+    }
+
     function openEditRosterSlotModal(deptKey, dateStr, sId, source) {
       if (!canEditRoster(deptKey)) {
         toast('View only — only coordinators/incharges can edit', '🔒');
@@ -36447,13 +36508,17 @@ label {
       const isDeity = deptKey === 'deity';
       const canEdit = canEditRoster(deptKey);
       const roster = isDeity ? APP.deityRoster : APP.cleaningRoster;
-      const service = !isDeity && sId === BaceCleaningRoster.sundayId ? BaceCleaningRoster.sunday : roster.services.find(s => s.id === sId) || { name: 'Seva', time: '04:30 AM' };
+      const dated = isDatedExtra(sId);
+      const service = dated ? datedRosterServices(roster,[dateStr]).find(s=>s.id===sId)
+        : !isDeity && sId === BaceCleaningRoster.sundayId ? BaceCleaningRoster.sunday : roster.services.find(s=>s.id===sId);
+      if (!service || !validRosterDate(dateStr)) return;
 
       const currentView = source || (APP.rosterViewMode && APP.rosterViewMode[deptKey]) || 'photo';
       const isWeeklyChart = currentView === 'weekly';
       const isToday = dateStr === iso(TODAY);
       const isTomorrow = dateStr === iso(dayOff(1));
-      if ((isDatedExtra(sId) && sId !== BaceCleaningRoster.sundayId) || (!isWeeklyChart && !isToday && !isTomorrow)) return;
+      const canMarkDay = !isWeeklyChart && dateStr <= iso(TODAY);
+      if ((dated && isWeeklyChart) || (!isWeeklyChart && !canMarkDay && !isTomorrow)) return;
       const dayK = getDayKey(dateStr);
 
       if (service.weeklyOnly && (!isWeeklyChart || dayK !== 'Sun')) return;
@@ -36464,6 +36529,7 @@ label {
         slot = getRosterSlot(roster, dateStr, sId);
       }
 
+      if (dated && !hasAllottedSeva(slot)) return;
       let origDev = slot.devotees || '';
       let existingSub = '';
       if (Array.isArray(slot.devOutcomes) && slot.devOutcomes.length) {
@@ -36482,23 +36548,25 @@ label {
         devotees: origDev,
         substituteDev: existingSub,
         devOutcomes: Array.isArray(slot.devOutcomes) ? slot.devOutcomes.map(o => ({ ...o })) : null,
-        time: service.time || '04:30 AM',
-        status: slot.status || (isToday && !isWeeklyChart ? (existingSub ? 'missed' : 'done') : 'pending')
+        time: service.time || '',
+        status: slot.status || 'pending'
       };
 
-      const isTwoDevService = service.weeklyOnly || isTwoDevoteeService(deptKey, service);
+      const knownAssignee=hasAllottedSeva(slot);
+      const isTwoDevService = service.weeklyOnly || sId.startsWith('dress:') || isTwoDevoteeService(deptKey, service);
+      const markDate = isToday ? 'Today' : fmtD(dateStr);
       const splitTwo = splitTwoDevotees;
 
       // TODAY'S CHART:
       // For Mangal Aarti singing & Narasimha Aarti singing: direct name type box (no Done/Cross)
-      if (isToday && !isWeeklyChart && isDeitySingingService(deptKey, service)) {
+      if (canMarkDay && isDeitySingingService(deptKey, service)) {
         const currentWho = existingSub || origDev;
         const modalHtml = `
       <div class="modal" data-stop="1" style="max-width:420px;width:94%">
         <div class="modal-h">
           <div>
             <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
-            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Who sang today?</div>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Who sang? · ${esc(markDate)}</div>
           </div>
           <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
         </div>
@@ -36518,7 +36586,7 @@ label {
       }
 
       // TODAY'S CHART: Separate options for 2-devotee services (Temple Hall Cleaning & Washrooms/Bathroom Cleaning)
-      if (isToday && !isWeeklyChart && isTwoDevService) {
+      if (canMarkDay && isTwoDevService && knownAssignee) {
         const [orig1, orig2] = splitTwo(origDev);
         const [legacySub1, legacySub2] = splitTwo(existingSub);
         const existingOutcomes = Array.isArray(slot.devOutcomes) && slot.devOutcomes.length ? slot.devOutcomes : null;
@@ -36526,12 +36594,12 @@ label {
 
         const d1State = existingOutcomes?.[0] || {
           orig: orig1,
-          status: (slotIsMissed || legacySub1) ? 'missed' : 'done',
+          status: (slotIsMissed || legacySub1) ? 'missed' : (slot.status==='done'?'done':'pending'),
           sub: legacySub1 || ''
         };
         const d2State = existingOutcomes?.[1] || {
           orig: orig2,
-          status: (slotIsMissed || legacySub2) ? 'missed' : 'done',
+          status: (slotIsMissed || legacySub2) ? 'missed' : (slot.status==='done'?'done':'pending'),
           sub: legacySub2 || ''
         };
 
@@ -36561,19 +36629,20 @@ label {
         };
 
         const renderDevRow = (idx, labelName, state) => {
-          const isDone = state.status !== 'missed';
+          const isDone = state.status === 'done';
+          const isMissed = state.status === 'missed';
           return `
             <div style="border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-2);display:flex;flex-direction:column;gap:8px">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                 <span style="font-weight:700;font-size:13.5px;color:var(--ink)">${idx}. ${esc(labelName || 'Unassigned')}</span>
-                <input type="hidden" id="two-dev-status-${idx}" value="${isDone ? 'done' : 'missed'}">
+                <input type="hidden" id="two-dev-status-${idx}" value="${state.status}">
                 <input type="hidden" id="two-dev-orig-${idx}" value="${esc(labelName)}">
               </div>
               <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
                 <button type="button" id="two-dev-btn-done-${idx}" class="btn" onclick="window.setTwoDevOutcome(${idx},'done')" style="justify-content:center;padding:8px 6px;font-size:12.5px;font-weight:700;background:${isDone ? 'rgba(16,185,129,0.18)' : 'var(--surface)'};border-color:${isDone ? '#10B981' : 'var(--line)'};color:${isDone ? '#059669' : 'var(--ink-2)'}">✅ Done</button>
-                <button type="button" id="two-dev-btn-miss-${idx}" class="btn" onclick="window.setTwoDevOutcome(${idx},'missed')" style="justify-content:center;padding:8px 6px;font-size:12.5px;font-weight:700;background:${!isDone ? 'rgba(239,68,68,0.16)' : 'var(--surface)'};border-color:${!isDone ? '#EF4444' : 'var(--line)'};color:${!isDone ? '#DC2626' : 'var(--ink-2)'}">❌ Not Done</button>
+                <button type="button" id="two-dev-btn-miss-${idx}" class="btn" onclick="window.setTwoDevOutcome(${idx},'missed')" style="justify-content:center;padding:8px 6px;font-size:12.5px;font-weight:700;background:${isMissed ? 'rgba(239,68,68,0.16)' : 'var(--surface)'};border-color:${isMissed ? '#EF4444' : 'var(--line)'};color:${isMissed ? '#DC2626' : 'var(--ink-2)'}">❌ Not Done</button>
               </div>
-              <div id="two-dev-sub-wrap-${idx}" style="display:${!isDone ? 'flex' : 'none'};flex-direction:column;gap:6px;padding-top:2px">
+              <div id="two-dev-sub-wrap-${idx}" style="display:${isMissed ? 'flex' : 'none'};flex-direction:column;gap:6px;padding-top:2px">
                 <div style="display:flex;gap:6px;align-items:center">
                   <input type="text" id="today-two-sub-${idx}" value="${esc(state.sub || '')}" placeholder="Who did it instead? (leave blank if missed)" oninput="window.filterQuickDevSuggest(this.value,'today-two-suggest-${idx}','today-two-sub-${idx}')" style="flex:1;box-sizing:border-box;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;background:var(--surface)">
                   <button type="button" class="btn sm" onclick="const i=document.getElementById('today-two-sub-${idx}');if(i){i.value='';i.focus();}const s=document.getElementById('today-two-suggest-${idx}');if(s)s.innerHTML='';">Clear</button>
@@ -36588,7 +36657,7 @@ label {
         <div class="modal-h">
           <div>
             <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
-            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Mark each devotee separately</div>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Mark each devotee separately · ${esc(markDate)}</div>
           </div>
           <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
         </div>
@@ -36608,7 +36677,7 @@ label {
       }
 
       // TODAY'S CHART: 2 quick options (Done, Cross -> 1 text box)
-      if (isToday && !isWeeklyChart) {
+      if (canMarkDay) {
         const showWhoBox = !!(existingSub || APP.editingSlot.status === 'missed');
         const [sub1, sub2] = splitTwo(existingSub);
         const modalHtml = `
@@ -36616,11 +36685,14 @@ label {
         <div class="modal-h">
           <div>
             <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
-            <div class="tiny" style="color:var(--ink-3);margin-top:2px">${esc(origDev || 'Unassigned')}</div>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">${esc(origDev || 'Unassigned')} · ${esc(markDate)}</div>
           </div>
           <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
         </div>
         <div class="modal-b" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+          ${!knownAssignee ? `<label for="seva-historic-assignee">Assigned devotee(s)</label>
+          <input id="seva-historic-assignee" placeholder="Enter the assignment for this date" oninput="window.filterQuickDevSuggest(this.value,'historic-assignee-suggest','seva-historic-assignee')">
+          <div id="historic-assignee-suggest"></div>` : ''}
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
             <button type="button" class="btn" data-act="today-slot-tick" style="justify-content:center;padding:10px 6px;font-size:13px;font-weight:700;background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.35);color:#059669">✅ Done</button>
             <button type="button" class="btn" onclick="const w=document.getElementById('today-who-wrap');if(w)w.style.display='flex';const i=document.getElementById('today-who-input');if(i)i.focus();" style="justify-content:center;padding:10px 6px;font-size:13px;font-weight:700;background:rgba(239,68,68,0.10);border-color:rgba(239,68,68,0.35);color:#DC2626">❌ Cross</button>
@@ -36630,8 +36702,9 @@ label {
               <div style="display:flex;align-items:center;gap:6px"><input type="text" id="today-who-input" value="${esc(sub1)}" placeholder="Devotee 1" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)"><button type="button" class="btn sm" data-act="today-slot-no-one" style="flex:none;white-space:nowrap;padding:4px 8px;min-height:32px">No one</button></div>
               <input type="text" id="today-who-input-2" value="${esc(sub2)}" placeholder="Devotee 2" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)">
             ` : `
-              <div style="display:flex;align-items:center;gap:6px"><input type="text" id="today-who-input" value="${esc(existingSub)}" placeholder="Devotee name" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)"><button type="button" class="btn sm" data-act="today-slot-no-one" style="flex:none;white-space:nowrap;padding:4px 8px;min-height:32px">No one</button></div>
+              <div style="display:flex;align-items:center;gap:6px"><input type="text" id="today-who-input" value="${esc(existingSub)}" placeholder="Who did it instead?" oninput="window.filterQuickDevSuggest(this.value,'today-who-suggest','today-who-input')" style="flex:1;min-width:0;box-sizing:border-box;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-size:13.5px;background:var(--surface)"><button type="button" class="btn sm" data-act="today-slot-no-one" style="flex:none;white-space:nowrap;padding:4px 8px;min-height:32px">No one</button></div>
             `}
+            <div id="today-who-suggest" style="max-height:110px;overflow:auto"></div>
             <button type="button" class="btn pri" data-act="today-slot-save-cross" style="width:100%;justify-content:center">Save</button>
           </div>
         </div>
@@ -37203,7 +37276,8 @@ label {
       const deptTitle = isDeity ? 'Deity' : 'Cleaning';
       const rawServices = (roster && roster.services) || [];
       const services = isDeity ? rawServices.filter(s => !isDeitySingingService('deity', s)) : rawServices;
-      const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
+      const repDays = getRosterPeriodDates(reportPeriod,deptKey);
+      const devoteeStats = getDepartmentDevoteeStats(deptKey,reportPeriod,repDays);
 
       let totalAssigned = 0, totalDone = 0, totalMissed = 0, totalSubs = 0;
       devoteeStats.forEach(d => {
@@ -37215,7 +37289,6 @@ label {
       const markedAssigned=totalAssigned-devoteeStats.reduce((n,d)=>n+(d.pending||0),0);
       const repRate = markedAssigned > 0 ? Math.round((totalDone / markedAssigned) * 100) : 0;
 
-      const repDays = getRosterPeriodDates(reportPeriod);
       const serviceStats=departmentServiceStats(roster,repDays,deptKey);
 
       const topDevotees = devoteeStats.slice(0, 8);
@@ -37401,7 +37474,7 @@ label {
       ctx.textAlign = 'right';
       ctx.font = '600 13.5px "Inter", -apple-system, sans-serif';
       ctx.fillStyle = '#64748B';
-      ctx.fillText(reportPeriod === 'weekly' ? 'Last 7 Days' : 'Last 30 Days', pad + contentW - 20, curY + 28);
+      ctx.fillText(sevaReportDateLabel(repDays), pad + contentW - 20, curY + 28);
 
       ctx.beginPath();
       ctx.moveTo(pad + 20, curY + 52);
@@ -37459,7 +37532,7 @@ label {
     function openShareDeptReportModal(deptKey, reportPeriod = 'weekly') {
       const isDeity = deptKey === 'deity';
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
-      const periodTitle = reportPeriod === 'weekly' ? 'Weekly (Last 7 Days)' : 'Monthly (Last 30 Days)';
+      const periodTitle = sevaReportDateLabel(getRosterPeriodDates(reportPeriod,deptKey));
 
       const canvas = generateDeptReportCanvas(deptKey, reportPeriod);
       const dataUrl = canvas.toDataURL('image/png');
@@ -37467,6 +37540,7 @@ label {
       APP.deptReportModalData = {
         deptKey,
         reportPeriod,
+        dates:getRosterPeriodDates(reportPeriod,deptKey),
         dataUrl,
         canvas
       };
@@ -37506,7 +37580,7 @@ label {
     async function shareDeptReportPhotoDirectly(deptKey, reportPeriod = 'weekly') {
       const isDeity = deptKey === 'deity';
       const deptTitle = isDeity ? 'Deity Department' : 'Cleaning Department';
-      const periodLabel = reportPeriod === 'weekly' ? 'Weekly (Last 7 Days)' : 'Monthly (Last 30 Days)';
+      const periodLabel = sevaReportDateLabel(getRosterPeriodDates(reportPeriod,deptKey));
 
       const canvas = generateDeptReportCanvas(deptKey, reportPeriod);
       const dataUrl = canvas.toDataURL('image/png');
@@ -37514,11 +37588,12 @@ label {
       APP.deptReportModalData = {
         deptKey,
         reportPeriod,
+        dates:getRosterPeriodDates(reportPeriod,deptKey),
         dataUrl,
         canvas
       };
 
-      const stats = getDepartmentDevoteeStats(deptKey, reportPeriod);
+      const stats = getDepartmentDevoteeStats(deptKey,reportPeriod,getRosterPeriodDates(reportPeriod,deptKey));
       let totalAssigned = 0, totalDone = 0, totalMissed = 0, totalSubs = 0;
       stats.forEach(d => {
         totalAssigned += d.assigned;
@@ -37529,7 +37604,7 @@ label {
       const markedAssigned=totalAssigned-stats.reduce((n,d)=>n+(d.pending||0),0);
       const repRate = markedAssigned > 0 ? Math.round((totalDone / markedAssigned) * 100) : 0;
 
-      let msg = `*Hare Krishna! 🙏*\n*ISKCON Jia Sarai — ${deptTitle} Seva Report*\n📊 *Period:* ${periodLabel}\n📅 *Date:* ${fmtD(iso(TODAY))}\n\n`;
+      let msg = `*Hare Krishna! 🙏*\n*ISKCON Jia Sarai — ${deptTitle} Seva Report*\n📊 *Period:* ${periodLabel}\n📅 *Date:* ${periodLabel}\n\n`;
       msg += `*SUMMARY METRICS:*\n`;
       msg += `• *Services Performed:* ${totalDone} / ${totalAssigned} (${repRate}% success)\n`;
       msg += `• *Services Missed:* ${totalMissed}\n`;
@@ -37585,7 +37660,7 @@ label {
       const rows=sevaSlotOutcomes(slot);if(!rows.some(o=>o.orig===person))return null;
       const sub=status==='missed'?String(cover||'').trim():'';
       const devOutcomes=rows.map(o=>o.orig===person?{...o,status,sub}:o);
-      const allDone=devOutcomes.every(o=>o.status==='done'),allMissed=devOutcomes.every(o=>o.status==='missed');
+      const allDone=devOutcomes.every(o=>o.status==='done'||o.sub),allMissed=devOutcomes.every(o=>o.status==='missed'&&!o.sub);
       return {...slot,devOutcomes,status:allDone?'done':allMissed?'missed':'partial',isDailyOverride:true,markedExplicitly:true};
     }
     function dressingOutcomeControls(item, canEdit, today){
@@ -37620,7 +37695,6 @@ label {
       const roster = APP.deityRoster;
       if (!roster.dressingSchedule || !roster.dressingSchedule.length) {
         roster.dressingSchedule = getDefaultDressingSchedule();
-        saveStoredRoster('deity', roster);
       }
 
       const currentMonth = getCurrentDressingMonth();
@@ -37768,8 +37842,8 @@ label {
       const viewMode = APP.rosterViewMode[deptKey] || 'photo';
 
       // Period for Graphs & Reports: 'weekly' (last 7 days) or 'monthly' (last 30 days)
-      APP.rosterReportPeriod = APP.rosterReportPeriod || 'weekly';
-      const reportPeriod = APP.rosterReportPeriod;
+      const reportPeriod = sevaReportPeriod(deptKey);
+      const reportDates = getRosterPeriodDates(reportPeriod,deptKey);
 
       // Single Day View: selected date (defaults to today)
       APP.singleDayDate = APP.singleDayDate || {};
@@ -37802,8 +37876,8 @@ label {
       const tomorrowPct = tomorrowServices.length ? Math.round((tomorrowAllocated / tomorrowServices.length) * 100) : 0;
 
       // Actual Devotee Stats Engine for Graphs & Reports and KPI Cards
-      const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
-      const weeklyDevoteeStats = reportPeriod === 'weekly' ? devoteeStats : getDepartmentDevoteeStats(deptKey, 'weekly');
+      const devoteeStats = getDepartmentDevoteeStats(deptKey,reportPeriod,reportDates);
+      const weeklyDevoteeStats = getDepartmentDevoteeStats(deptKey, 'weekly');
 
       let totalWeeklyAssigned = 0, totalWeeklyDone = 0;
       weeklyDevoteeStats.forEach(d => {
@@ -37918,7 +37992,7 @@ label {
                     <span style="font-weight:700;font-size:13px;color:${tHasDev ? 'var(--ink)' : 'var(--ink-3)'}${canEdit ? ';cursor:pointer' : ''}" ${canEdit ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                       ${esc((isSub ? sevaInfoNames(tSlot.devotees) : tSlot.devotees) || (tSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
-                    ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                    ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="border:none;cursor:pointer;padding:2px 7px;font-size:11px" data-act="edit-roster-slot" data-src="today" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Open seva editor">
                       ${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}
                     </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:2px 7px;font-size:11px">${tDone ? '✅ Done' : (tPartial ? '⚠️ Partial' : (tMissed ? '❌ Missed' : '⏳ Pending'))}</span>`)}
                   </div>`}
@@ -37926,11 +38000,11 @@ label {
 
                 <!-- Tomorrow's Chart Column -->
                 <td style="padding:10px 14px;vertical-align:middle;text-align:center">
-                  ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-dev-pill" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
+                  ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-dev-pill" ${canEdit && !extra ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Click or hold to edit devotee"` : ''}>
                     <span style="font-weight:600;font-size:13px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'}">
                       ${esc((isSub ? sevaInfoNames(tmSlot.devotees) : tmSlot.devotees) || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
                     </span>
-                    ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
+                    ${canEdit && !extra ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                   </div>`}
                 </td>
               </tr>`;
@@ -37966,7 +38040,7 @@ label {
               ${extra&&!hasAllottedSeva(tSlot)?'':`<div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" data-src="today"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--saffron);text-transform:uppercase;letter-spacing:0.3px">Today</span>
-                  ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="${extra ? 'mark-dated-seva' : 'toggle-roster-status'}" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Toggle status">
+                  ${isSub || tSlot.status==='not-scheduled' ? '' : (canEdit ? `<button type="button" class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px;border:none;cursor:pointer" data-act="edit-roster-slot" data-src="today" data-status="${tDone ? 'missed' : 'done'}" data-dept="${deptKey}" data-dt="${todayStr}" data-s="${s.id}" title="Open seva editor">
                     ${tDone ? '✅' : (tPartial ? '⚠️' : (tMissed ? '❌' : '⏳'))}
                   </button>` : `<span class="badge ${tDone ? 'b-green' : (tMissed ? 'b-red' : 'b-amber')}" style="padding:1px 5px;font-size:9.5px">${tDone ? '✅' : (tPartial ? '⚠️' : (tMissed ? '❌' : '⏳'))}</span>`)}
                 </div>
@@ -37976,10 +38050,10 @@ label {
               </div>`}
 
               <!-- Tomorrow Slot -->
-              ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-slot-box" ${canEdit ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Tap or hold to edit devotee"` : ''}>
+              ${extra&&!hasAllottedSeva(tmSlot)?'':`<div class="tt-slot-box" ${canEdit && !extra ? `data-gesture-slot="true" data-dept="${deptKey}" data-dt="${tomorrowStr}" data-s="${s.id}" data-src="tomorrow" data-act="edit-roster-slot" title="Tap or hold to edit devotee"` : ''}>
                 <div style="display:flex;align-items:center;justify-content:space-between;line-height:1">
                   <span style="font-size:9.5px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:0.3px">Tomorrow</span>
-                  ${canEdit ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
+                  ${canEdit && !extra ? `<span class="tiny" style="color:var(--ink-3)">✏️</span>` : ''}
                 </div>
                 <div style="font-weight:600;font-size:12px;color:${tmHasDev ? 'var(--ink)' : 'var(--ink-3)'};margin-top:2px;min-width:0;white-space:normal;overflow-wrap:anywhere">
                   ${esc((isSub ? sevaInfoNames(tmSlot.devotees) : tmSlot.devotees) || (tmSlot.status==='not-scheduled' ? 'Not scheduled' : 'Unassigned'))}
@@ -37991,14 +38065,14 @@ label {
       </div>
 
       ${canEdit ? `<div class="tbl-foot">
-        <span class="tiny">👉 Tap status badge to toggle · Tap devotee or hold to edit devotee assignment</span>
+        <span class="tiny">👉 Tap a service to open its seva editor</span>
       </div>` : ''}
     </div>
     ` : viewMode === 'single-day' ? (() => {
           /* ===================== SINGLE DAY VIEW ===================== */
           const sdDate = singleDayStr;
-          const canEditDay = canEdit && (sdDate === todayStr || sdDate === tomorrowStr);
-          const extraActions = (s, sl) => isDatedExtra(s.id) && canEdit && sdDate <= todayStr ? `<span style="display:inline-flex;gap:5px"><button type="button" class="btn sm" aria-label="Mark ${esc(s.name)} done" data-act="mark-dated-seva" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${esc(s.id)}" data-status="done"${sl.status==='done'?' aria-pressed="true"':''}>Done</button><button type="button" class="btn sm" aria-label="Mark ${esc(s.name)} missed" data-act="mark-dated-seva" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${esc(s.id)}" data-status="missed"${sl.status==='missed'?' aria-pressed="true"':''}>Missed</button></span>` : '';
+          const canEditDay = canEdit && validRosterDate(sdDate) && sdDate <= tomorrowStr;
+          const canEditRow = s => canEditDay && (sdDate <= todayStr || !isDatedExtra(s.id));
           const activeFilter = (APP.singleDayFilter && APP.singleDayFilter[deptKey]) || 'all';
           const activeSort = (APP.singleDaySort && APP.singleDaySort[deptKey]) || 'time-asc';
           const sdSlots = allottedDailyServices(roster, [sdDate]).map(s => ({
@@ -38067,7 +38141,7 @@ label {
         <div class="sd-hdr-row1">
           <button type="button" class="btn sm" style="padding:4px 10px;font-size:13px" onclick="window.navSingleDayDate('${deptKey}', -1)" title="Previous Day">◀</button>
           <div style="display:flex;flex-direction:column;align-items:center;line-height:1.2">
-            <span style="font-weight:700;font-size:13px;color:var(--ink)">${fullDayName(sdDate)}, ${fmtD(sdDate)}</span>
+            <input type="date" aria-label="Choose date" value="${sdDate}" onchange="window.setSingleDayDate('${deptKey}',this.value)" style="max-width:155px;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px">
             <span style="font-size:10px;color:var(--ink-3)">${isToday ? 'Today' : (isFuture ? 'Upcoming' : 'Past')}</span>
           </div>
           <button type="button" class="btn sm" style="padding:4px 10px;font-size:13px" onclick="window.navSingleDayDate('${deptKey}', 1)" title="Next Day">▶</button>
@@ -38119,13 +38193,13 @@ label {
                 </td>
                 <td class="col-sd-time" data-l="Time" style="text-align:center;font-size:13px;color:var(--ink-2);font-weight:600">${s.time || '—'}</td>
                 <td class="col-sd-devotee" data-l="Assigned Devotee">
-                  <span class="sd-dev-name" style="font-weight:600;font-size:13.5px;${canEditDay ? 'cursor:pointer' : ''}" ${canEditDay && !isDatedExtra(s.id) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Click to edit"` : ''}>${esc(devText)}</span>
+                  <span class="sd-dev-name" style="font-weight:600;font-size:13.5px;${canEditDay ? 'cursor:pointer' : ''}" ${canEditRow(s) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Click to edit"` : ''}>${esc(devText)}</span>
                 </td>
                 <td class="col-sd-status" data-l="Status" style="text-align:center">
-                  ${statusBadge} ${extraActions(s, sl)}
+                  ${statusBadge}
                 </td>
-                ${canEditDay && !isDatedExtra(s.id) ? `<td class="col-sd-actions" data-l="Actions" style="text-align:center">
-                  <button class="btn sm" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Edit devotee" style="padding:3px 10px;font-size:12px">✏️ Edit</button>
+                ${canEditRow(s) ? `<td class="col-sd-actions" data-l="Actions" style="text-align:center">
+                  <button class="btn sm" data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day" title="Open ${esc(s.name)} editor" style="padding:3px 10px;font-size:12px">✏️ Edit</button>
                 </td>` : (canEditDay ? '<td></td>' : '')}
               </tr>`;
           }).join('')}
@@ -38149,21 +38223,20 @@ label {
             const mobBadge = (isFuture || isSubService)
               ? ''
               : (isDone ? '✅' : (isPartial ? '⚠️' : (isMissed ? '❌' : (isUnassigned ? '' : '⏳'))));
-            return `<div class="sd-compact-row" ${canEditDay && !isDatedExtra(s.id) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditDay ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
+            return `<div class="sd-compact-row" ${canEditRow(s) ? `data-act="edit-roster-slot" data-dept="${deptKey}" data-dt="${sdDate}" data-s="${s.id}" data-src="single-day"` : ''} data-status="${statusLabel}" data-time="${esc(s.time)}" data-service="${esc(s.name.toLowerCase())}" data-devotee="${esc(devText.toLowerCase())}" style="${canEditRow(s) ? 'cursor:pointer;' : ''}border-left:3px solid ${leftBorderColor};${isHidden ? 'display:none!important;' : ''}">
             <span class="sd-cr-time">${(s.time || '—').replace(/\s*(AM|PM)/i, '$1').replace(':00', '')}</span>
             <span class="sd-cr-info">
               <div class="sd-cr-name">${isSubService ? '↳ ' : ''}${esc(s.name)}</div>
               <div class="sd-cr-dev">${esc(devText)}${mobBadge ? ` <span style="font-size:13px;margin-left:4px">${mobBadge}</span>` : ''}</div>
             </span>
-            ${extraActions(s, sl)}
-            ${canEditDay && !isDatedExtra(s.id) ? `<div class="sd-cr-actions">
+            ${canEditRow(s) ? `<div class="sd-cr-actions">
               <span class="tiny" style="color:var(--ink-3);font-weight:600">Edit</span>
             </div>` : ''}
           </div>`;
           }).join('')}
       </div>
 
-      <div class="tbl-foot"><span class="tiny">Click ✏️ Edit to assign or change a devotee</span></div>
+      <div class="tbl-foot"><span class="tiny">${canEditDay ? 'Tap a service to edit its record' : 'View only'}</span></div>
     </div>
     `;
         })() : viewMode === 'weekly' ? `
@@ -38251,6 +38324,7 @@ label {
         </div>
       </div>
 
+      ${renderSevaReportPicker(deptKey,reportPeriod)}
       ${baceTeamPanel(baceReportDepartment(deptKey))}
       <!-- Department Summary KPI Cards (3 boxes in 1 line) -->
       ${(() => {
@@ -38300,10 +38374,10 @@ label {
         <div class="card pad">
           <div class="card-h" style="padding:0 0 12px;border-bottom:1px solid var(--line-2)">
             <h3>📊 Service Completion Reliability</h3>
-            <span class="tiny" style="margin-left:auto">${reportPeriod === 'weekly' ? 'This Week' : 'This Month'}</span>
+            <span class="tiny" style="margin-left:auto">${esc(sevaReportDateLabel(reportDates))}</span>
           </div>
           <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-            ${departmentServiceStats(roster,getRosterPeriodDates(reportPeriod),deptKey).map(s => {
+            ${departmentServiceStats(roster,reportDates,deptKey).map(s => {
           const pctVal = s.pct??0;
           const pctColor = s.pct == null ? 'var(--ink-3)' : (pctVal >= 90 ? 'var(--green)' : 'var(--saffron)');
           return `<div>
@@ -38333,7 +38407,7 @@ label {
 
     function renderIndividualDevoteeReportCard(deptKey, reportPeriod = 'weekly') {
       initDepartmentRosters();
-      const devoteeStats = getDepartmentDevoteeStats(deptKey, reportPeriod);
+      const devoteeStats = getDepartmentDevoteeStats(deptKey,reportPeriod,getRosterPeriodDates(reportPeriod,deptKey));
       return `
       <!-- Individual Devotee Detailed Seva Table -->
       <div class="card" style="margin-bottom:14px">
@@ -38345,12 +38419,13 @@ label {
             <button type="button" class="btn sm ${reportPeriod === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="${deptKey}" data-period="monthly" style="width:100%;min-width:0;justify-content:center;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:600;gap:3px;white-space:nowrap">
               <span style="font-size:11px;line-height:1">🗓️</span> Monthly
             </button>
-            <button class="btn pri sm" data-act="export-devotee-report-pdf" data-dept="${deptKey}" data-period="${reportPeriod}" style="width:100%;min-width:0;justify-content:center;white-space:nowrap;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:700;gap:4px" title="Export PDF report (${reportPeriod})">
+            ${canDepartmentReport(deptKey) ? `<button class="btn pri sm" data-act="export-devotee-report-pdf" data-dept="${deptKey}" data-period="${reportPeriod}" style="width:100%;min-width:0;justify-content:center;white-space:nowrap;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:700;gap:4px" title="Export PDF report (${reportPeriod})">
               ${pdfIconSvg(13)} Export PDF
-            </button>
+            </button>` : ''}
           </div>
         </div>
 
+        ${renderSevaReportPicker(deptKey,reportPeriod)}
         <div class="tbl-wrap morning-desktop-table">
           <table class="tbl" id="devotee-seva-report-tbl">
             <thead>
@@ -41124,9 +41199,7 @@ label {
 
       const deptKey = scope === 'cleaning' ? 'cleaning' : 'deity';
       const deptTitle = deptKey === 'cleaning' ? 'Cleaning' : 'Deity';
-      const repPeriod = (typeof APP.rosterReportPeriod === 'string'
-        ? APP.rosterReportPeriod
-        : (APP.rosterReportPeriod && APP.rosterReportPeriod[deptKey])) || (period === 'month' ? 'monthly' : 'weekly');
+      const repPeriod = sevaReportPeriod(deptKey);
 
       return head(deptKey === 'cleaning' ? '🧹 Cleaning' : '🪔 Deity', `${deptTitle} Dept. Report`, '',
         `<a class="btn sm" href="${backHref}">← ${deptTitle}</a>`, 'has-dash-actions page-head-inline') +
@@ -47990,6 +48063,7 @@ label {
       }catch(e){toast('Phone alerts could not be enabled on this device.');}
     }
 
+    let notificationLoad=null;
     async function loadNotificationsFromBackend(force = false) {
       const token=localStorage.getItem('bace_token');
       if(!token||!APP.user?.profileCompleted||APP.user.approvalStatus!=='approved')return;
@@ -52934,7 +53008,7 @@ label {
             toast("Showing Weekly Service Chart", '📅');
           } else if (target.startsWith('analytics')) {
             APP.rosterViewMode[deptK] = 'analytics';
-            if (target === 'analytics-weekly') APP.rosterReportPeriod = 'weekly';
+            if (target === 'analytics-weekly') (APP.sevaReportPeriods ||= {})[deptK]='weekly';
             toast("Showing Department Graphs & Reports", '📊');
           }
           render();
@@ -52942,25 +53016,28 @@ label {
         }
         case 'roster-report-period': stop(); {
           const period = t.dataset.period || 'weekly';
-          APP.rosterReportPeriod = period;
+          const key = t.dataset.dept;
+          if (['deity','cleaning'].includes(key)) (APP.sevaReportPeriods ||= {})[key]=period;
+          else APP.rosterReportPeriod = period;
           render();
           break;
         }
         case 'export-devotee-report-pdf': stop(); {
           const deptK = t.dataset.dept || 'deity';
-          const period = t.dataset.period || (typeof APP.rosterReportPeriod === 'string' ? APP.rosterReportPeriod : 'weekly');
+          const period = t.dataset.period || sevaReportPeriod(deptK);
           exportDevoteeReportPDF(deptK, period);
           break;
         }
         case 'export-devotee-stats-csv': stop(); {
           const deptK = t.dataset.dept || 'deity';
-          const period = APP.rosterReportPeriod || 'weekly';
-          const stats = getDepartmentDevoteeStats(deptK, period);
+          const period = sevaReportPeriod(deptK);
+          const dates = getRosterPeriodDates(period,deptK);
+          const stats = getDepartmentDevoteeStats(deptK,period,dates);
           const rows = [
             ['Devotee Name', 'Services Taken', 'Services Completed', 'Services Missed', 'Substitutions Stepped-In', 'Completion Rate (%)'],
             ...stats.map(d => [d.name, d.assigned, d.completed, d.missed, d.substitutions, d.rate + '%'])
           ];
-          downloadCSV(`${deptK}_devotee_seva_report_${period}_${iso(TODAY)}.csv`, rows);
+          downloadCSV(`${deptK}_devotee_seva_report_${period}_${dates[0]}_to_${dates.at(-1)}.csv`, rows);
           toast('Devotee seva report exported successfully', '📥');
           break;
         }
@@ -53301,7 +53378,8 @@ label {
         case 'download-dept-report-canvas': stop(); {
           if (!APP.deptReportModalData) break;
           const link = document.createElement('a');
-          link.download = `${APP.deptReportModalData.deptKey}_seva_report_${APP.deptReportModalData.reportPeriod}_${iso(TODAY)}.png`;
+          const dates=APP.deptReportModalData.dates;
+          link.download = `${APP.deptReportModalData.deptKey}_seva_report_${APP.deptReportModalData.reportPeriod}_${(dates ? dates[0]+'_to_'+dates.at(-1) : '') || iso(TODAY)}.png`;
           link.href = APP.deptReportModalData.dataUrl;
           document.body.appendChild(link);
           link.click();
@@ -53326,7 +53404,8 @@ label {
           const deptK = APP.deptReportModalData.deptKey;
           const period = APP.deptReportModalData.reportPeriod || 'weekly';
           const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          const periodInfo = period === 'weekly'
+          const dates = APP.deptReportModalData.dates;
+          const periodInfo = dates ? sevaReportDateLabel(dates) : period === 'weekly'
             ? `Weekly (${fmtD(iso(dayOff(-6)))} – ${fmtD(iso(TODAY))})`
             : `Monthly (${monthsShort[TODAY.getMonth()]}, ${TODAY.getFullYear()})`;
           let shortTitle = '';
@@ -53336,7 +53415,7 @@ label {
             const isD = deptK === 'deity';
             shortTitle = `${isD ? '🛕' : '🧹'} *${isD ? 'Deity' : 'Cleaning'} Department Stats*\n${periodInfo}`;
           }
-          shareCanvasPhotoToWhatsApp(APP.deptReportModalData.canvas, `${deptK}_stats_${period}_${iso(TODAY)}.png`, shortTitle);
+          shareCanvasPhotoToWhatsApp(APP.deptReportModalData.canvas, `${deptK}_stats_${period}_${dates ? dates[0]+'_to_'+dates.at(-1) : iso(TODAY)}.png`, shortTitle);
           break;
         }
         case 'share-dressing-photo': stop(); {
@@ -53620,9 +53699,8 @@ label {
           const roster=APP.deityRoster,slot=getDailyExtraSlot(roster,pending.dt,pending.id);
           const next=datedSevaPersonUpdate(slot,pending.person,'missed',cover);
           if(!next){toast('This dressing assignment has changed. Reopen it and try again.');break;}
-          (roster.slots[pending.dt] ||= {})[pending.id]=next;
-          APP.dressingCover=null;APP.modal='';APP.customModalHtml='';
-          saveStoredRoster('deity',roster);render();break;
+          void saveDailySeva({deptKey:'deity',dateStr:pending.dt,sId:pending.id,cover:pending},next,'Seva record saved');
+          break;
         }
         case 'mark-dated-seva': stop(); {
           const { dept, dt, s: id, status } = t.dataset;
@@ -53636,9 +53714,7 @@ label {
           const next=t.dataset.person?datedSevaPersonUpdate(slot,t.dataset.person,status):{...slot,status,isDailyOverride:true,markedExplicitly:true};
           if(!next)break;
           if(!t.dataset.person)delete next.devOutcomes;
-          (roster.slots[dt] ||= {})[id]=next;
-          saveStoredRoster(dept, roster);
-          render();
+          void saveDailySeva({deptKey:dept,dateStr:dt,sId:id},next,'Seva record saved');
           break;
         }
         case 'toggle-roster-status': stop(); {
@@ -53662,7 +53738,8 @@ label {
                 const parts = slot.devotees.split('❌');
                 slot.devotees = parts[0].replace(/✅/g, '').trim();
               }
-              slot.isDailyOverride = false;
+              slot.isDailyOverride = true;
+              slot.markedExplicitly = true;
               saveStoredRoster(deptK, roster);
               toast('Updated seva status to ✅ Done', '✨');
               render();
@@ -53738,116 +53815,39 @@ label {
           openEditRosterSlotModal(deptK, dateStr, sId, src);
           break;
         }
-        case 'today-slot-tick': stop(); {
-          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
-          const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
-          initDepartmentRosters();
-          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-          const slot = getRosterSlot(roster, dateStr, sId);
-          slot.devotees = devotees || slot.devotees || '';
-          delete slot.devOutcomes;
-          slot.status = 'done';
-          slot.markedExplicitly = true;
-          slot.isDailyOverride = true;
-          saveStoredRoster(deptKey, roster);
-          APP.modal = '';
-          toast('Marked Done', '✅');
-          render();
-          break;
-        }
-        case 'today-two-dev-save': stop(); {
-          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
-          const { deptKey, dateStr, sId } = APP.editingSlot;
-          const outcomes = [];
-          [1, 2].forEach(idx => {
-            const stEl = document.getElementById('two-dev-status-' + idx);
-            if (!stEl) return;
-            const origEl = document.getElementById('two-dev-orig-' + idx);
-            const subEl = document.getElementById('today-two-sub-' + idx);
-            const orig = origEl ? origEl.value.trim() : '';
-            const status = stEl.value === 'missed' ? 'missed' : 'done';
-            const sub = status === 'missed' && subEl ? subEl.value.trim() : '';
-            if (orig || sub) {
-              outcomes.push({ orig: orig || 'Assigned', status, sub });
-            }
-          });
-          initDepartmentRosters();
-          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-          const slot = getRosterSlot(roster, dateStr, sId);
-          slot.isDailyOverride = true;
-          slot.markedExplicitly = true;
-
-          const allDone = outcomes.length > 0 && outcomes.every(o => o.status === 'done');
-          if (allDone) {
-            slot.devotees = outcomes.map(o => o.orig).filter(Boolean).join(' & ');
-            delete slot.devOutcomes;
-            slot.status = 'done';
-          } else {
-            slot.devOutcomes = outcomes;
-            slot.devotees = formatTwoDevOutcomesText(outcomes);
-            const fulfilledCount = outcomes.filter(o => o.status === 'done' || (o.sub && o.sub.trim())).length;
-            slot.status = fulfilledCount === outcomes.length ? 'done' : (fulfilledCount === 0 ? 'missed' : 'partial');
-          }
-          saveStoredRoster(deptKey, roster);
-          APP.modal = '';
-          toast(slot.status === 'done' ? 'Updated: Done' : (slot.status === 'partial' ? 'Updated: Partial' : 'Marked Missed'), slot.status === 'done' ? '✅' : (slot.status === 'partial' ? '⚠️' : '❌'));
-          render();
-          break;
-        }
-        case 'today-slot-pending': stop(); {
-          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
-          const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
-          initDepartmentRosters();
-          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-          const slot = getRosterSlot(roster, dateStr, sId);
-          slot.devotees = devotees || slot.devotees || '';
-          slot.status = 'pending';
-          saveStoredRoster(deptKey, roster);
-          APP.modal = '';
-          toast('Marked Pending', '⏳');
-          render();
-          break;
-        }
-        case 'today-singing-save': stop(); {
-          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
-          const { deptKey, dateStr, sId } = APP.editingSlot;
-          const inp = document.getElementById('today-singing-input');
-          const val = inp ? inp.value.trim() : '';
-          initDepartmentRosters();
-          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-          const slot = getRosterSlot(roster, dateStr, sId);
-          slot.isDailyOverride = true;
-          slot.devotees = val;
-          slot.status = 'done';
-          saveStoredRoster(deptKey, roster);
-          APP.modal = '';
-          toast(val ? `Updated: ${val}` : 'Cleared', '✅');
-          render();
-          break;
-        }
+        case 'today-slot-tick':
+        case 'today-slot-pending':
+        case 'today-singing-save':
         case 'today-slot-no-one':
-        case 'today-slot-save-cross': stop(); {
-          if (!APP.editingSlot || !canEditRoster(APP.editingSlot.deptKey)) break;
-          const { deptKey, dateStr, sId, devotees } = APP.editingSlot;
-          const whoEl1 = document.getElementById('today-who-input');
-          const whoEl2 = document.getElementById('today-who-input-2');
-          const who = a === 'today-slot-no-one' ? '' : [whoEl1 ? whoEl1.value.trim() : '', whoEl2 ? whoEl2.value.trim() : ''].filter(Boolean).join(' & ');
-          initDepartmentRosters();
-          const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
-          const slot = getRosterSlot(roster, dateStr, sId);
-          slot.isDailyOverride = true;
-          slot.markedExplicitly = true;
-          if (who) {
-            slot.devotees = `${devotees || 'Assigned'} ❌ ${who}`;
-            slot.status = 'done';
-          } else {
-            slot.devotees = devotees || slot.devotees || '';
-            slot.status = 'missed';
+        case 'today-slot-save-cross':
+        case 'today-two-dev-save': stop(); {
+          const edit=APP.editingSlot;
+          if(!edit||edit.source==='weekly'||!canEditRoster(edit.deptKey)||edit.dateStr>iso(TODAY))break;
+          const value=id=>String(document.getElementById(id)?.value||'').trim();
+          const next={devotees:value('seva-historic-assignee')||(hasAllottedSeva(edit)?edit.devotees:''),time:edit.time,status:'done'};
+          if(a==='today-slot-pending')next.status='pending';
+          else if(a==='today-singing-save')next.devotees=value('today-singing-input');
+          else if(a==='today-slot-no-one'||a==='today-slot-save-cross'){
+            const cover=a==='today-slot-no-one'?'':[value('today-who-input'),value('today-who-input-2')].filter(Boolean).join(' & ');
+            if(a==='today-slot-save-cross'&&!cover){toast('Enter a name or choose No one.');break;}
+            const orig=next.devotees;
+            if(!orig){toast('Enter the devotee assigned for this date first.');break;}
+            next.devotees=cover?orig+' ❌ '+cover:orig;
+            next.status=cover?'done':'missed';
+          }else if(a==='today-two-dev-save'){
+            const rows=[1,2].map(idx=>{
+              const orig=value('two-dev-orig-'+idx);
+              const status=value('two-dev-status-'+idx)||'pending';
+              return {orig,status,sub:status==='missed'?value('today-two-sub-'+idx):''};
+            }).filter(o=>o.orig);
+            if(!rows.length||rows.every(o=>o.status==='pending')){toast('Mark at least one devotee first.');break;}
+            next.devotees=rows.map(o=>o.orig).join(' & ');
+            next.devOutcomes=rows;
+            const completed=rows.filter(o=>o.status==='done'||o.sub).length;
+            next.status=completed===rows.length?'done':rows.every(o=>o.status==='missed')&&!completed?'missed':'partial';
           }
-          saveStoredRoster(deptKey, roster);
-          APP.modal = '';
-          toast(who ? `Updated: ${who}` : 'Marked Missed', who ? '✅' : '❌');
-          render();
+          if(!next.devotees && a!=='today-singing-save'){toast('There is no assigned devotee for this date.');break;}
+          void saveDailySeva(edit,next,'Seva record saved');
           break;
         }
         case 'tomorrow-slot-save': stop(); {
@@ -53889,7 +53889,7 @@ label {
           else if (roster.slots) {
             Object.keys(roster.slots).forEach(dStr => {
               if (getDayKey(dStr) === dayK && roster.slots[dStr][sId]) {
-                if (dStr >= todayIso || !roster.slots[dStr][sId].isDailyOverride) {
+                if (dStr >= todayIso && !roster.slots[dStr][sId].markedExplicitly && !roster.slots[dStr][sId].isDailyOverride) {
                   roster.slots[dStr][sId].devotees = dev;
                   if (dStr >= todayIso) roster.slots[dStr][sId].isDailyOverride = false;
                 }
@@ -53928,7 +53928,7 @@ label {
             if (roster.slots) {
               Object.keys(roster.slots).forEach(dStr => {
                 if (getDayKey(dStr) === dayK && roster.slots[dStr][sId]) {
-                  if (dStr >= todayIso || !roster.slots[dStr][sId].isDailyOverride) {
+                  if (dStr >= todayIso && !roster.slots[dStr][sId].markedExplicitly && !roster.slots[dStr][sId].isDailyOverride) {
                     roster.slots[dStr][sId].devotees = dev;
                     if (masterSlot.time) roster.slots[dStr][sId].time = masterSlot.time;
                     if (dStr >= todayIso) roster.slots[dStr][sId].isDailyOverride = false;

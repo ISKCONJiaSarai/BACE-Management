@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { DepartmentRoster } = require('../models');
+const { DepartmentRoster, Department } = require('../models');
+const { protect, getAdminEmails, isBaceAdminEmail, isSuryaEmail } = require('../middleware/auth');
 
 const cleaning = require('../public/cleaning-roster');
 const cleaningServices = cleaning.services.map(s => ({...s}));
@@ -19,6 +20,33 @@ async function ensureCleaningServices(doc) {
 
 const VALID_DEPTS = new Set(['deity', 'cleaning']);
 
+const leadershipRoles = new Set(['admin','area_leader','counsellor','co_director','assistant_director','internal_manager','coordinator']);
+const roleLabels = {'area leader':'area_leader', counsellor:'counsellor', 'internal manager':'internal_manager', coordinator:'coordinator', 'department head':'dept_head'};
+const ids = (...list) => new Set(list.filter(Boolean).map(v => String(v._id || v)));
+async function canWriteRoster(user, devotee, key) {
+  if (!user || user.active === false || user.approvalStatus !== 'approved' || user.profileCompleted !== true) return false;
+  const email = String(user.email || '').toLowerCase().trim();
+  const roles = [user.role, ...(user.roles || []).filter(r=>!['admin','co_director','assistant_director'].includes(r)), ...(devotee?.roles || []).filter(r=>!['admin','co_director','assistant_director'].includes(r))];
+  for(const label of [...(devotee?.appointments || []), ...String(devotee?.appointment || '').split(/[,;\/·]/)]) roles.push(roleLabels[String(label).toLowerCase().trim()]);
+  if (roles.some(role => leadershipRoles.has(role)) || isSuryaEmail(email) || isBaceAdminEmail(email) || getAdminEmails().includes(email)) return true;
+  const dept = await Department.findOne({ status:'Active', $or:[{customId:key==='deity'?'dp3':'dp8'},{module:key}] }).lean();
+  if (!dept || !devotee) return false;
+  const personIds = ids(devotee._id, devotee.customId);
+  return [dept.head,dept.incharge].some(v=>v&&personIds.has(String(v._id || v))) ||
+    (roles.includes('dept_head') && !!devotee.dept && ids(dept._id,dept.customId).has(String(devotee.dept._id || devotee.dept)));
+}
+
+router.use('/:deptKey', (req,res,next)=>{
+  if (!['PUT','POST','PATCH'].includes(req.method)) return next();
+  if (!VALID_DEPTS.has(req.params.deptKey)) return res.status(400).json({success:false,message:'Invalid department'});
+  if (!process.env.JWT_SECRET) return res.status(503).json({success:false,message:'Roster editing is unavailable'});
+  return protect(req,res,()=>{
+    canWriteRoster(req.user,req.devotee,req.params.deptKey).then(allowed=>{
+      if (!allowed) return res.status(403).json({success:false,message:'Only authorized department staff can edit seva'});
+      next();
+    }).catch(next);
+  });
+});
 function getDayKey(dateStr) {
   const d = new Date(dateStr + 'T12:00:00');
   return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] || 'Mon';
@@ -80,12 +108,19 @@ async function upsertRosterHandler(req, res) {
       const canonical = cleaning.normalize(updateData);
       updateData.services = canonical.services;
       if (updateData.weeklySlots) updateData.weeklySlots = canonical.weeklySlots;
-      if (updateData.slots) {
-        const prior = await DepartmentRoster.findOne({ deptKey }).lean();
-        const combined = { ...(prior?.slots || {}) };
-        for (const [date, row] of Object.entries(canonical.slots)) combined[date] = { ...(combined[date] || {}), ...row };
-        updateData.slots = combined;
+      if (updateData.slots) updateData.slots = canonical.slots;
+    }
+    // A bulk save must not overwrite previously recorded days from another browser.
+    // Past-date corrections use the authenticated single-slot PATCH.
+    if (updateData.slots) {
+      const today = new Date(Date.now()+19800000).toISOString().slice(0,10);
+      for (const [date,row] of Object.entries(updateData.slots)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date<today || !row || typeof row!=='object') continue;
+        for (const [id,slot] of Object.entries(row)) {
+          if (/^[a-zA-Z0-9_:-]{1,120}$/.test(id) && !['__proto__','constructor','prototype'].includes(id)) updateData['slots.'+date+'.'+id]=slot;
+        }
       }
+      delete updateData.slots;
     }
 
     const doc = await DepartmentRoster.findOneAndUpdate(
@@ -144,7 +179,7 @@ router.patch('/:deptKey/weekly', async (req, res) => {
     const slots = doc.slots || {};
     if (deptKey === 'cleaning') cleaning.syncDaily({slots, weeklySlots}, dayKey, serviceId, new Date(Date.now() + 19800000).toISOString().slice(0,10));
     else Object.keys(slots).forEach(dateStr => {
-      if (getDayKey(dateStr) === dayKey && slots[dateStr] && slots[dateStr][serviceId] && !slots[dateStr][serviceId].isDailyOverride) {
+      if (dateStr >= new Date(Date.now()+19800000).toISOString().slice(0,10) && getDayKey(dateStr) === dayKey && slots[dateStr]?.[serviceId] && !slots[dateStr][serviceId].isDailyOverride && !slots[dateStr][serviceId].markedExplicitly) {
         slots[dateStr][serviceId].devotees = weeklySlots[dayKey][serviceId].devotees;
         if (weeklySlots[dayKey][serviceId].time) {
           slots[dateStr][serviceId].time = weeklySlots[dayKey][serviceId].time;
@@ -173,39 +208,38 @@ router.patch('/:deptKey/daily', async (req, res) => {
     if (!VALID_DEPTS.has(deptKey)) {
       return res.status(400).json({ success: false, message: 'Invalid department key' });
     }
-    const { dateStr, serviceId, devotees, time, status, isDailyOverride } = req.body || {};
-    if (!dateStr || !serviceId) {
-      return res.status(400).json({ success: false, message: 'dateStr and serviceId are required' });
+    const {dateStr,serviceId,devotees,time,status,devOutcomes}=req.body || {};
+    const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    const parsed=typeof dateStr==='string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && Date.parse(dateStr+'T00:00:00Z');
+    if (parsed===false || !Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10)!==dateStr ||
+        dateStr>today || typeof serviceId!=='string' || !/^[a-zA-Z0-9_:-]{1,120}$/.test(serviceId) ||
+        !['pending','done','missed','partial'].includes(status) || typeof devotees!=='string' || devotees.length>600 ||
+        (time!==undefined && (typeof time!=='string' || time.length>30))) {
+      return res.status(400).json({success:false,message:'Choose a valid current or past daily seva and status.'});
     }
-
-    const doc = await DepartmentRoster.findOne({ deptKey });
-    if (!doc) {
-      return res.status(404).json({ success: false, message: 'Roster not found' });
+    if (!Array.isArray(devOutcomes) || devOutcomes.length>2 || devOutcomes.some(o=>!o || typeof o.orig!=='string' ||
+      !o.orig.trim() || o.orig.length>160 || !['pending','done','missed'].includes(o.status) || typeof o.sub!=='string' ||
+      o.sub.length>160 || (o.status!=='missed' && !!o.sub))) {
+      return res.status(400).json({success:false,message:'Invalid devotee outcome.'});
     }
-
-    const toilet = deptKey === 'cleaning' ? cleaning.sundayById.get(serviceId) : null;
-    if (deptKey === 'cleaning' && (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !(cleaning.dailyIds.has(serviceId) || (toilet && cleaning.dayKey(dateStr) === 'Sun')))) {
-      return res.status(400).json({ success: false, message: 'Invalid daily cleaning service' });
-    }
-    const slots = doc.slots || {};
-    if (!slots[dateStr]) slots[dateStr] = {};
-    const existing = slots[dateStr][serviceId] || {};
-    slots[dateStr][serviceId] = {
-      ...existing,
-      devotees: devotees !== undefined ? devotees : (existing.devotees || ''),
-      time: time !== undefined ? time : (existing.time || ''),
-      status: status !== undefined ? status : (existing.status || 'pending'),
-      isDailyOverride: isDailyOverride !== undefined ? Boolean(isDailyOverride) : true
-    };
-
-    if (deptKey === 'cleaning') slots[dateStr][serviceId].time = toilet ? '' : cleaning.time;
-    const updated = await DepartmentRoster.findOneAndUpdate(
-      { deptKey },
-      { $set: { slots } },
-      { new: true }
-    );
-
-    res.json({ success: true, roster: cleanRosterView(updated) });
+    const doc=await DepartmentRoster.findOne({deptKey}).lean();
+    if (!doc) return res.status(404).json({success:false,message:'Roster not found.'});
+    const toilet=deptKey==='cleaning' && cleaning.sundayById.has(serviceId);
+    const dressing=deptKey==='deity' && serviceId.startsWith('dress:');
+    const saved=doc.slots?.[dateStr]?.[serviceId];
+    const planned=dressing && doc.dressingSchedule?.find(x=>'dress:'+x.id===serviceId && x.date===dateStr);
+    const eligible=deptKey==='cleaning'
+      ? (toilet ? cleaning.dayKey(dateStr)==='Sun' && !!cleaning.dailySlot(doc,dateStr,serviceId,today)?.devotees : cleaning.dailyIds.has(serviceId))
+      : (dressing ? !!planned?.devotees || (!!planned && !!saved?.devotees) : doc.services?.some(s=>s.id===serviceId) || /^d[1-8]$/.test(serviceId));
+    if (!eligible) return res.status(400).json({success:false,message:'This seva is not scheduled for that date.'});
+    const slot={...saved,devotees:devotees.trim(),time:deptKey==='cleaning'?(toilet?'':cleaning.time):(time??saved?.time??''),
+      status,isDailyOverride:true,markedExplicitly:true};
+    if (devOutcomes.length) slot.devOutcomes=devOutcomes.map(({orig,status,sub})=>({orig:orig.trim(),status,sub:sub.trim()}));
+    else delete slot.devOutcomes;
+    const field='slots.'+dateStr+'.'+serviceId;
+    const updated=await DepartmentRoster.findOneAndUpdate({deptKey},{$set:{[field]:slot}},{new:true});
+    if (!updated) return res.status(404).json({success:false,message:'Roster not found.'});
+    res.json({success:true,slot,roster:cleanRosterView(updated)});
   } catch (err) {
     console.error('Error updating daily slot:', err);
     res.status(500).json({ success: false, error: err.message });
