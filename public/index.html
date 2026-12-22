@@ -30562,16 +30562,41 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         .map(w => w.length >= 5 ? w.replace(/([bcdfghjklmnpqrstvwxyz])a$/, '$1') : w)
         .join(' ');
     }
+    function morningProfileMatchesId(d, id) {
+      return !!id && [d.id,d._id,d.customId].some(v=>v!=null && String(v)===String(id));
+    }
+    function morningCanonicalProfiles(dbList) {
+      const list=(dbList||[]).filter(d=>d&&!isHiddenFromDirectory(d)&&!d.directoryDuplicateOf);
+      return [...new Map(list.map(d=>[String(d._id||d.id||d.customId),d])).values()];
+    }
+    function morningProfileById(id, dbList) {
+      const list=dbList||[];
+      const direct=list.find(d=>morningProfileMatchesId(d,id));
+      const canonical=direct?.directoryDuplicateOf ? list.find(d=>morningProfileMatchesId(d,direct.directoryDuplicateOf)) : direct;
+      return canonical&&!canonical.directoryDuplicateOf&&!isHiddenFromDirectory(canonical)?canonical:null;
+    }
+    function morningRowIdentity(row) {
+      return String(row.devoteeId || row.devotee?.id || row.id || (row.biometricEnNo?'en_'+row.biometricEnNo:'name_'+normalizeDevoteeNameForMatch(row.name)));
+    }
+    function morningDeduplicateRows(rows) {
+      const unique=new Map();
+      for(const row of rows||[]) {
+        const key=morningRowIdentity(row), prev=unique.get(key);
+        // Prefer a recorded punch over a generated absent row, then the earlier actual punch.
+        if(!prev || (row.timeInMin!=null && (prev.timeInMin==null || row.timeInMin<prev.timeInMin)))unique.set(key,row);
+      }
+      return [...unique.values()];
+    }
     function findDbDevoteeByAliasOrExact(rawName, dbList, enNo) {
-      const list = (dbList || []).filter(d => d && !isHiddenFromDirectory(d));
+      const list = morningCanonicalProfiles(dbList);
       const key = String(rawName || '').trim().toLowerCase();
       const aliases = getBioNameAliases();
       if (key && aliases[key]) {
-        const byAlias = list.find(d => String(d.id) === aliases[key] || String(d._id) === aliases[key] || String(d.customId) === aliases[key]);
+        const byAlias = morningProfileById(aliases[key],dbList);
         if (byAlias) return byAlias;
       }
       if (enNo) {
-        const byEn = list.find(d => String(d.customId || '') === String(enNo) || String(d.id || '') === String(enNo));
+        const byEn = morningProfileById(enNo,dbList);
         if (byEn) return byEn;
       }
       const normIn = normalizeDevoteeNameForMatch(rawName);
@@ -30582,8 +30607,8 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       return null;
     }
     function classifyNameMatch(uploadedName, dbList, enNo) {
-      const list = (dbList || []).filter(d => d && !isHiddenFromDirectory(d));
-      const exact = findDbDevoteeByAliasOrExact(uploadedName, list, enNo);
+      const list = morningCanonicalProfiles(dbList);
+      const exact = findDbDevoteeByAliasOrExact(uploadedName, dbList, enNo);
       if (exact) return { status: 'exact', devotee: exact };
 
       const normIn = normalizeDevoteeNameForMatch(uploadedName);
@@ -30766,14 +30791,12 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const scanDates = (availableDates && availableDates.length) ? availableDates : periodDates;
       scanDates.forEach(dt => {
         (byDate[dt] || []).forEach(r => {
-          const normKey = canonicalDevoteeKey(r.name || '');
-          const k = (r.devoteeId && r.devoteeId !== 'undefined' && !String(r.devoteeId).startsWith('en_') && !String(r.devoteeId).startsWith('name_'))
-            ? ('id_' + r.devoteeId)
-            : (normKey ? ('nm_' + normKey) : (r.name ? r.name.toLowerCase().trim() : ''));
+          const k = morningRowIdentity(r);
           if (!k) return;
           if (!uploadedDevMap.has(k)) {
-            const d = (DB && DB.devotees || []).find(x => (r.devoteeId && x.id === r.devoteeId) || (normKey && canonicalDevoteeKey(x.name) === normKey)) || {
-              id: r.devoteeId || ('up_' + Math.random().toString(36).substr(2, 6)),
+            const matched = morningProfileById(k,(DB && DB.devotees)||[]);
+            const d = matched ? {...matched,id:k} : {
+              id: k,
               name: r.name,
               avatarName: r.avatarName || r.name,
               appointment: r.devoteeInfo || 'Devotee',
@@ -30801,7 +30824,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         let missedCount = 0;
         periodDates.forEach(dt => {
           const dayRows = byDate[dt] || [];
-          const devRow = dayRows.find(r => r.devoteeId === d.id || matchDevoteeFirstName(r.name, d.name));
+          const devRow = dayRows.find(r => morningRowIdentity(r) === morningRowIdentity(d));
           if (devRow && devRow.status === 'On Time') {
             onTimeCount++;
             dailyPunches.push({ date: dt, status: 'On Time', time: devRow.timeIn });
@@ -30829,7 +30852,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         let prevGraceCount = 0;
         prevPeriodDates.forEach(dt => {
           const dayRows = byDate[dt] || [];
-          const devRow = dayRows.find(r => r.devoteeId === d.id || matchDevoteeFirstName(r.name, d.name));
+          const devRow = dayRows.find(r => morningRowIdentity(r) === morningRowIdentity(d));
           if (devRow && devRow.status === 'On Time') prevOnTimeCount++;
           else if (devRow && devRow.status === 'Grace') prevGraceCount++;
         });
@@ -31690,7 +31713,7 @@ label {
     function _morningDevKey(d) {
       if (!d) return 'unknown';
       if (typeof d === 'string') return d;
-      return (d.devotee && d.devotee.id) || d.id || (d.name ? d.name.toLowerCase().trim() : 'unknown');
+      return (d.devotee && d.devotee.id) || d.devoteeId || d.id || (d.name ? d.name.toLowerCase().trim() : 'unknown');
     }
     let morningRemarks={token:null,rows:{},revision:0};
     async function refreshMorningRemarks(){
@@ -31811,7 +31834,7 @@ label {
       return renderDevoteeWarningCell({
         devotee: { id: devId }, name: devName, dailyPunches: (monthDates || []).map(function (dt) {
           var rows = (byDateRows && byDateRows[dt]) || [];
-          var row = rows.find(function (r) { return (r.devoteeId && r.devoteeId === devId) || (devName && matchDevoteeFirstName(r.name, devName)); });
+          var row = rows.find(function (r) { return morningRowIdentity(r) === String(devId); });
           return { date: dt, status: (row && row.status !== 'Absent') ? 'Present' : 'Absent' };
         })
       }, true, false);
@@ -31820,7 +31843,7 @@ label {
       return renderDevoteeWarningCell({
         devotee: { id: devId }, name: devName, dailyPunches: (monthDates || []).map(function (dt) {
           var rows = (byDateRows && byDateRows[dt]) || [];
-          var row = rows.find(function (r) { return (r.devoteeId && r.devoteeId === devId) || (devName && matchDevoteeFirstName(r.name, devName)); });
+          var row = rows.find(function (r) { return morningRowIdentity(r) === String(devId); });
           return { date: dt, status: (row && row.status !== 'Absent') ? 'Present' : 'Absent' };
         })
       }, true, true);
@@ -32374,7 +32397,7 @@ label {
           const matchedDev = findDbDevoteeByAliasOrExact(rawName, allDbDevs, rawEnNo);
           const cleanName = rawName || (rawEnNo ? ('Devotee #' + rawEnNo) : 'Devotee');
           const normClean = normalizeDevoteeNameForMatch(cleanName);
-          const devKey = matchedDev ? matchedDev.id : (normClean ? ('name_' + normClean.replace(/\s+/g, '_')) : ('en_' + rawEnNo));
+          const devKey = matchedDev ? matchedDev.id : (rawEnNo ? ('en_' + rawEnNo) : ('name_' + normClean.replace(/\s+/g, '_')));
           const activeDev = matchedDev || {
             id: devKey,
             name: cleanName,
@@ -32430,7 +32453,7 @@ label {
           const dayRows = [];
 
           masterDevs.forEach(d => {
-            const foundPunch = datePunches[d.id] || Object.values(datePunches).find(p => p.devotee.name && p.devotee.name.toLowerCase().trim() === d.name.toLowerCase().trim());
+            const foundPunch = datePunches[d.id];
             if (foundPunch) {
               const inMin = foundPunch.min;
               const evalRes = evaluatePunchPunctuality(inMin, d);
@@ -32599,12 +32622,17 @@ label {
         });
       }
 
-      const metrics = computeMorningMetrics(rows, rows[0]?.date || iso(TODAY));
-      metrics.rows = rows;
-      metrics.byDateRows = { [rows[0]?.date || iso(TODAY)]: rows };
-      metrics.availableDates = [rows[0]?.date || iso(TODAY)];
-      metrics.weekly = computePeriodMorningMetrics(metrics.byDateRows, metrics.availableDates, metrics.availableDates[0], 7);
-      metrics.monthly = computePeriodMorningMetrics(metrics.byDateRows, metrics.availableDates, metrics.availableDates[0], 30);
+      const byDateRows = {};
+      for(const row of rows)(byDateRows[row.date] ||= []).push(row);
+      for(const date of Object.keys(byDateRows))byDateRows[date]=morningDeduplicateRows(byDateRows[date]);
+      const availableDates=Object.keys(byDateRows).sort();
+      const date=specificDate||availableDates.at(-1)||iso(TODAY);
+      const metrics=computeMorningMetrics(byDateRows[date]||[],date);
+      metrics.byDateRows=byDateRows;
+      metrics.availableDates=availableDates;
+      metrics.rawBiometricText=text;
+      metrics.weekly=computePeriodMorningMetrics(byDateRows,availableDates,date,7);
+      metrics.monthly=computePeriodMorningMetrics(byDateRows,availableDates,date,30);
       return metrics;
     }
 
@@ -32925,7 +32953,8 @@ label {
           if(token!==localStorage.getItem('bace_token')||!json.success||typeof json.hasData!=='boolean')return false;
           const raw=json.hasData?json.rawBiometricText:'';
           if(typeof raw!=='string'||(json.hasData&&!raw.trim()))return false;
-          const signature=JSON.stringify([raw,json.hiddenDevotees,json.devotees]);
+          const identitySignature=(DB.devotees||[]).map(d=>[d.id,d._id,d.customId,d.name,d.initiatedName,d.nameAliases,d.directoryDuplicateOf,d.morningStandardTime]);
+          const signature=JSON.stringify([raw,json.hiddenDevotees,json.devotees,identitySignature]);
           const changed=morningSnapshot?.token!==token||morningSnapshot.signature!==signature;
           if(changed){
             const hidden=Array.isArray(json.hiddenDevotees)?json.hiddenDevotees:[];
@@ -32933,7 +32962,7 @@ label {
             localStorage.setItem('bace_morning_hidden_devotees',JSON.stringify(hidden));
             let parsed;
             try {
-              parsed=raw?parseMorningCSV(raw):null;
+              parsed=raw?parseMorningCSV(raw,APP.morningData?.date):null;
               if(raw&&!parsed?.rows?.length)throw Error('Invalid shared attendance');
             } catch(err){
               if(oldHidden===null)localStorage.removeItem('bace_morning_hidden_devotees');
@@ -32953,7 +32982,7 @@ label {
             }
             // Keep a legacy device-only upload on disk for manual recovery, but never merge or upload it during reads.
             morningSnapshot={token,signature,raw};
-            if(/^#\/(mgmt|dept|attendance|att|morning|devotees|devotee|admin)\b/.test(APP.route||''))queueBaceDataRender();
+            if(/^#\/(mgmt|dept|attendance|att|morning|devotees|devotee|admin|quick-reports)\b/.test(APP.route||''))queueBaceDataRender();
           }
           lastMorningFetch=Date.now();
           return true;
@@ -33062,7 +33091,7 @@ label {
       const totalSessions = dates.length || 1;
 
       (DB.devotees || []).forEach(dev => {
-        const p = allDevStats.find(stat => (stat.id && stat.id === dev.id) || (stat.customId && stat.customId === dev.customId) || (dev.name && stat.name && (dev.name.toLowerCase().trim() === stat.name.toLowerCase().trim() || matchDevoteeFirstName(stat.name, dev.name))));
+        const p = allDevStats.find(stat => morningProfileMatchesId(dev,morningRowIdentity(stat)));
         if (!dev.morningAttendance) dev.morningAttendance = {};
         if (p) {
           dev.morningAttendance.totalSessions = totalSessions;
@@ -33714,21 +33743,7 @@ label {
       }
 
       const curDate = data.date || iso(TODAY);
-      const dailyBaseRows = (data.byDateRows && data.byDateRows[curDate]) ? data.byDateRows[curDate] : (data.rows || []);
-      dailyBaseRows.forEach(r => {
-        const realDev = (r.devoteeId && dv(r.devoteeId)) || (DB.devotees || []).find(d => d.name && (d.name.toLowerCase().trim() === (r.name || '').toLowerCase().trim() || matchDevoteeFirstName(r.name, d.name)));
-        if (realDev) {
-          r.devoteeId = realDev.id;
-          r.name = realDev.name;
-          r.avatarName = realDev.avatarName || realDev.name;
-          if (realDev.morningStandardTime) {
-            r.rawStd = realDev.morningStandardTime;
-            r.standardTime = realDev.morningStandardTime;
-            r.stdMin = parseTimeMinutes(realDev.morningStandardTime);
-            if (r.timeInMin != null) r.diffMin = r.timeInMin - r.stdMin;
-          }
-        }
-      });
+      const dailyBaseRows = morningDeduplicateRows((data.byDateRows && data.byDateRows[curDate]) || data.rows || []);
 
       const m = computeMorningMetrics(dailyBaseRows, curDate);
       const avDates = (data.availableDates && data.availableDates.length) ? data.availableDates : [curDate];
@@ -33905,7 +33920,7 @@ label {
                 <td data-l="Devotee"><div style="font-weight:700;font-size:12px;line-height:1.25">${esc(d.name)}</div></td>
                 ${monthDates.map(dt => {
                   const dayRows = (data.byDateRows && data.byDateRows[dt]) || [];
-                  const match = dayRows.find(r => _morningDevKey(r) === dk || (r.name || '').toLowerCase().trim() === (d.name || '').toLowerCase().trim());
+                  const match = dayRows.find(r => morningRowIdentity(r) === dk);
                   const isAbs = !match || match.status === 'Absent';
                   const cellTxt = isAbs ? '❌' : (match.timeIn || '✅').replace(/\s*(AM|PM)/i, '');
                   const canEditCell = canManageMorningProgram();
@@ -34066,26 +34081,7 @@ label {
       }
 
       const curDate = data.date || iso(TODAY);
-      const dailyBaseRows = (data.byDateRows && data.byDateRows[curDate]) ? data.byDateRows[curDate] : (data.rows || []);
-
-      // Connect and link each daily row with real live DB.devotees
-      dailyBaseRows.forEach(r => {
-        const realDev = (r.devoteeId && dv(r.devoteeId)) || (DB.devotees || []).find(d => d.name && (d.name.toLowerCase().trim() === (r.name || '').toLowerCase().trim() || matchDevoteeFirstName(r.name, d.name)));
-        if (realDev) {
-          r.devoteeId = realDev.id;
-          r.name = realDev.name;
-          r.avatarName = realDev.avatarName || realDev.name;
-          r.devoteeInfo = realDev.appointment || (typeof dept === 'function' && dept(realDev.dept)?.name) || (typeof batch === 'function' && batch(realDev.batch)?.name) || 'Devotee';
-          if (realDev.morningStandardTime) {
-            r.rawStd = realDev.morningStandardTime;
-            r.standardTime = realDev.morningStandardTime;
-            r.stdMin = parseTimeMinutes(realDev.morningStandardTime);
-            if (r.timeInMin != null) {
-              r.diffMin = r.timeInMin - r.stdMin;
-            }
-          }
-        }
-      });
+      const dailyBaseRows = morningDeduplicateRows((data.byDateRows && data.byDateRows[curDate]) || data.rows || []);
 
       const m = computeMorningMetrics(dailyBaseRows, curDate);
       const filterSt = APP.morningFilterStatus || '';
@@ -47790,6 +47786,7 @@ label {
 
 
             }
+            if((localDev.directoryDuplicateOf||null)!==(serverDev.directoryDuplicateOf||null))changed=true;
             localDev.directoryDuplicateOf = serverDev.directoryDuplicateOf || null;
             confirmedRecords.add(localDev);
             if(!serverDev.directoryDuplicateOf)visibleDirectoryRecords.add(localDev);
@@ -47808,6 +47805,11 @@ label {
           devoteeSyncState = 'ready';
           repaint=before!==JSON.stringify(currentDirectoryRows());
           if((repaint||changed)&&typeof saveDevoteesToStorage==='function')saveDevoteesToStorage();
+          if((repaint||changed)&&APP.morningData?.rawBiometricText){
+            const pending=morningRead?.promise;
+            if(pending)void pending.then(()=>loadMorningAttendanceFromBackend(true));
+            else void loadMorningAttendanceFromBackend(true);
+          }
         }
       } catch {
         devoteeSyncState = 'error';repaint=before===null&&beforeState!=='error';

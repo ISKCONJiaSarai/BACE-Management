@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
-const { Devotee, Attendance } = require('../models');
+const { Devotee, Attendance, User } = require('../models');
+const {getDirectoryDuplicateMap,isLegacyMorningCopy}=require('./directoryVisibility');
 router.use('/preaching',require('./batchAttendanceRoutes'));
 const {Batch}=require('../models');
 const {requireApproved,rights,scopes,validRef,byRef,id}=require('../middleware/preachingAccess');
@@ -183,10 +184,15 @@ router.post('/morning-sync', async (req, res) => {
       name: { $ne: 'ISKCON BACE Admin' }
     }).select('+initiatedName +nameAliases');
 
-    const devMap = new Map();
-    const names = new Map();
-    const cleanName = value => String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
-    allDevs.forEach(d => {
+    const candidates=allDevs.filter(isLegacyMorningCopy);
+    const linked=new Set(candidates.length?(await User.find({devotee:{$in:candidates.map(d=>d._id)}}).distinct('devotee')).map(String):[]);
+    const copies=getDirectoryDuplicateMap(allDevs,linked);
+    const canonical=allDevs.filter(d=>!copies.has(String(d._id)));
+    const devMap = new Map(), names = new Map();
+    const cleanName = value => String(value||'').normalize('NFKC').toLowerCase()
+      .replace(/\b(hg|his\s+grace|pr|prabhu|prji|das|dasa|ji|brahmachari|sriman|mataji)\b/gi,' ')
+      .replace(/[^a-z0-9\s]/gi,' ').replace(/\s+/g,' ').trim();
+    canonical.forEach(d => {
       devMap.set(String(d._id), d);
       if (d.customId) devMap.set(String(d.customId), d);
       for (const name of [d.name,d.initiatedName,...(d.nameAliases||[])]) {
@@ -194,7 +200,11 @@ router.post('/morning-sync', async (req, res) => {
         if(key) names.set(key, names.has(key) && names.get(key)!==d ? null : d);
       }
     });
-
+    for(const d of allDevs){
+      const primary=devMap.get(copies.get(String(d._id)));
+      if(primary){devMap.set(String(d._id),primary);if(d.customId)devMap.set(String(d.customId),primary);}
+    }
+    
     // 2. Persist the raw biometric log into Attendance collection so reload is instant and records accumulate
     let rawLogDoc = await Attendance.findOne({ type: 'Morning programme', ref: 'mp_raw_log' });
     let adminDev = allDevs.find(d => (d.email || '').includes('terkadamba') || d.appointment === 'Area Leader') || allDevs[0];
@@ -223,7 +233,7 @@ router.post('/morning-sync', async (req, res) => {
 
     // Collect devotee aggregated metrics
     const devoteeStatsMap = new Map();
-    allDevs.forEach(d => {
+    canonical.forEach(d => {
       devoteeStatsMap.set(d._id.toString(), {
         devotee: d,
         totalSessions: dates.length,
@@ -242,20 +252,15 @@ router.post('/morning-sync', async (req, res) => {
 
     dates.forEach(dt => {
       const rows = (byDateRows && byDateRows[dt]) || [];
+      const uniqueRows=new Map();
       rows.forEach(r => {
-        // Match devotee in MongoDB by id or first name
-        let matchedDev = (r.devoteeId && devMap.get(String(r.devoteeId))) || null;
-        if (!matchedDev && r.name) {
-          const key=cleanName(r.name);
-          if (names.has(key) && !names.get(key)) return;
-          matchedDev = names.get(key);
-        }
-        if (!matchedDev) {
-          matchedDev = allDevs.find(d => matchDevoteeFirstName(r.name, d.name));
-        }
-        if (!matchedDev) return;
-
-        const devIdStr = matchedDev._id.toString();
+        const matchedDev=devMap.get(String(r.devoteeId||'')) || names.get(cleanName(r.name));
+        if(!matchedDev)return;
+        const key=String(matchedDev._id),prev=uniqueRows.get(key);
+        if(!prev || (r.timeInMin!=null && (prev.timeInMin==null || r.timeInMin<prev.timeInMin)))uniqueRows.set(key,r);
+      });
+      uniqueRows.forEach((r,devIdStr)=>{
+        const matchedDev=devMap.get(devIdStr);
         const stat = devoteeStatsMap.get(devIdStr);
         if (stat) {
           if (r.status !== 'Absent') {
