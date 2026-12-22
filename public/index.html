@@ -31947,21 +31947,21 @@ label {
         + '</div>';
     }
 
-    function exportMorningPeriodReportPDF(periodType) {
+    function exportMorningPeriodReportPDF(periodType, selectedReport = null) {
       if(!canDepartmentReport("morning"))return;
       if (!APP.morningData) {
         toast('No morning program data loaded', '⚠️');
         return;
       }
       const isWeekly = periodType === 'weekly';
-      const pData = isWeekly ? APP.morningData.weekly : APP.morningData.monthly;
+      const pData = selectedReport || (isWeekly ? APP.morningData.weekly : APP.morningData.monthly);
       if (!pData || !pData.devStats || !pData.devStats.length) {
         toast('No period statistics available', '⚠️');
         return;
       }
 
       // Apply current active filters and sorting so PDF matches what's visible on screen
-      let visibleDevs = filterAndSortMorningPeriodDevs(
+      let visibleDevs = selectedReport ? morningDepartmentVisibleDevs(pData) : filterAndSortMorningPeriodDevs(
         pData.devStats,
         APP.morningSearch || '',
         APP.morningAttFilter || '',
@@ -31969,8 +31969,8 @@ label {
         APP.morningSort || 'att_desc'
       );
 
-      // Apply batch filter if selected
-      const selectedBatches = getMorningPdfBatchFilter();
+      // Legacy detailed report filters do not apply to the separate department report.
+      const selectedBatches = selectedReport ? [] : getMorningPdfBatchFilter();
       if (selectedBatches && selectedBatches.length) {
         visibleDevs = visibleDevs.filter(d => devoteeBelongsToBatches(d, selectedBatches));
       }
@@ -32004,7 +32004,7 @@ label {
       const starDevs = visibleDevs.filter(d => d.attendanceRate >= 70);
 
       // Determine periodId for remark lookup
-      const periodId = isWeekly ? (APP.morningSelectedWeek || 'latest_7') : (APP.morningSelectedMonth || (pData.startDate || '').substring(0, 7));
+      const periodId = pData.periodId || (isWeekly ? (APP.morningSelectedWeek || 'latest_7') : (APP.morningSelectedMonth || (pData.startDate || '').substring(0, 7)));
       const byDateRows = (APP.morningData && APP.morningData.byDateRows) || {};
       const monthDates = pData.periodDates || pData.dates || [];
 
@@ -36254,7 +36254,7 @@ label {
       return dates.length>1 ? fmtD(dates[0])+' – '+fmtD(dates.at(-1)) : fmtD(dates[0]);
     }
     window.setSevaReportDate = function(deptKey, period, value) {
-      if (!['cleaning','deity'].includes(deptKey) || !['weekly','monthly'].includes(period)) return;
+      if (!['cleaning','deity','morning'].includes(deptKey) || !['weekly','monthly'].includes(period)) return;
       const date=period==='monthly'?value+'-01':value;
       if(!validRosterDate(date)||date>iso(TODAY))return;
       ((APP.sevaReportDates ||= {})[deptKey] ||= {})[period]=value;
@@ -36274,6 +36274,27 @@ label {
         </label>
         <span class="tiny" style="color:var(--ink-2)" aria-live="polite">${esc(sevaReportDateLabel(dates))}</span>
       </div>`;
+    }
+
+    // A Morning Dept Report uses calendar dates, not a rolling number of uploaded sessions.
+    // Recompute on export, so background biometric refreshes cannot replace the selected period.
+    function getMorningDepartmentReport(period, data = APP.morningData) {
+      const dates = getRosterPeriodDates(period, 'morning');
+      const startDate = dates[0], endDate = dates.at(-1);
+      const calendarWeekEnd = new Date(startDate+'T12:00:00Z');
+      calendarWeekEnd.setUTCDate(calendarWeekEnd.getUTCDate()+6);
+      const periodId = period === 'monthly' ? startDate.slice(0,7) : startDate+'_'+calendarWeekEnd.toISOString().slice(0,10);
+      const byDate = data?.byDateRows || {};
+      const available = [...new Set(data?.availableDates || Object.keys(byDate))].filter(d=>validRosterDate(d)).sort();
+      const sessions = available.filter(d=>d>=startDate && d<=endDate && Array.isArray(byDate[d]));
+      if (!sessions.length) return {startDate,endDate,periodId,periodDates:[],totalSessions:0,devStats:[]};
+      return {...computePeriodMorningMetrics(byDate,available,null,period==='monthly'?30:7,sessions),startDate,endDate,periodId};
+    }
+
+    function morningDepartmentVisibleDevs(report) {
+      const hiddenDevs = getMorningHiddenDevotees();
+      return (report.devStats || []).filter(d => !isDevoteeHidden(d, hiddenDevs))
+        .slice().sort((a,b)=>(b.attendanceRate-a.attendanceRate)||(b.presentCount-a.presentCount)||(a.name||'').localeCompare(b.name||''));
     }
 
     function sevaSlotOutcomes(slot){
@@ -41135,25 +41156,9 @@ label {
       }
 
       if (scope === 'morning') {
-        const md = APP.morningData;
-        const todayStr = iso(TODAY);
-        const curDate = (md && md.date) || todayStr;
-        const avDates = (md && md.availableDates && md.availableDates.length) ? md.availableDates : [curDate];
-        const repPeriod = (typeof APP.rosterReportPeriod === 'string'
-          ? APP.rosterReportPeriod
-          : 'weekly');
-        const periodKey = repPeriod === 'monthly' ? 'monthly' : 'weekly';
-        const periodDates = periodKey === 'monthly'
-          ? ((getMorningAvailableMonths(avDates)[0] || {}).dates || avDates)
-          : ((getMorningAvailableWeeks(avDates)[0] || {}).dates || avDates.slice(-7));
-        const periodObj = (md && md.byDateRows)
-          ? computePeriodMorningMetrics(md.byDateRows, avDates, null, periodKey === 'monthly' ? 30 : 7, periodDates)
-          : { devStats: [], totalSessions: 0 };
-        const hiddenDevs = getMorningHiddenDevotees();
-        const devList = (periodObj.devStats || [])
-          .filter(d => !isDevoteeHidden(d, hiddenDevs))
-          .slice()
-          .sort((a, b) => (b.attendanceRate - a.attendanceRate) || (b.presentCount - a.presentCount) || (a.name || '').localeCompare(b.name || ''));
+        const periodKey = sevaReportPeriod('morning');
+        const periodObj = getMorningDepartmentReport(periodKey);
+        const devList = morningDepartmentVisibleDevs(periodObj);
 
         return head('🌅 Morning', 'Morning Dept. Report', '',
           `<a class="btn sm" href="#/attendance">← Morning</a>`, 'has-dash-actions page-head-inline') +
@@ -41166,11 +41171,12 @@ label {
                 <button type="button" class="btn sm ${periodKey === 'monthly' ? 'pri' : ''}" data-act="roster-report-period" data-dept="morning" data-period="monthly" style="width:100%;min-width:0;justify-content:center;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:600;gap:3px;white-space:nowrap">
                   <span style="font-size:11px;line-height:1">🗓️</span> Monthly
                 </button>
-                <button class="btn pri sm" data-act="export-morning-period-pdf" data-period="${periodKey}" style="width:100%;min-width:0;justify-content:center;white-space:nowrap;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:700;gap:4px" title="Export PDF report (${periodKey})">
+                ${canDepartmentReport('morning') ? `<button class="btn pri sm" data-act="export-morning-period-pdf" data-report-scope="morning" data-period="${periodKey}" ${periodObj.totalSessions ? '' : 'disabled'} style="width:100%;min-width:0;justify-content:center;white-space:nowrap;padding:6px 5px;min-height:32px;height:32px;font-size:10.5px;font-weight:700;gap:4px" title="Export PDF report (${periodKey})">
                   ${pdfIconSvg(13)} Export PDF
-                </button>
+                </button>` : ''}
               </div>
             </div>
+            ${renderSevaReportPicker('morning',periodKey)}
             <div style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">
               ${devList.length ? devList.map(d => {
                 const rate = d.attendanceRate || 0;
@@ -41192,7 +41198,7 @@ label {
                     <div style="font-size:9.5px;color:var(--ink-3)">complete</div>
                   </div>
                 </div>`;
-              }).join('') : `<div style="text-align:center;padding:24px;color:var(--ink-3)">No records loaded. Upload a biometric .txt file in Morning Program first.</div>`}
+              }).join('') : `<div style="text-align:center;padding:24px;color:var(--ink-3)">No attendance records for the selected period.</div>`}
             </div>
           </div>`;
       }
@@ -52859,7 +52865,7 @@ label {
         }
         case 'export-morning-period-pdf': stop(); {
           const period = t.dataset.period || APP.morningReportView || 'monthly';
-          exportMorningPeriodReportPDF(period);
+          exportMorningPeriodReportPDF(period, t.dataset.reportScope === 'morning' ? getMorningDepartmentReport(period) : null);
           break;
         }
         case 'export-morning-progress-pdf': stop(); {
@@ -53017,7 +53023,7 @@ label {
         case 'roster-report-period': stop(); {
           const period = t.dataset.period || 'weekly';
           const key = t.dataset.dept;
-          if (['deity','cleaning'].includes(key)) (APP.sevaReportPeriods ||= {})[key]=period;
+          if (['deity','cleaning','morning'].includes(key)) (APP.sevaReportPeriods ||= {})[key]=period;
           else APP.rosterReportPeriod = period;
           render();
           break;
@@ -54436,7 +54442,7 @@ label {
           const p = APP.qrPeriod || 'week';
           const periodArg = p === 'month' ? 'monthly' : 'weekly';
           if (sc === 'morning') {
-            if (typeof exportMorningPeriodReportPDF === 'function') exportMorningPeriodReportPDF(periodArg);
+            if (typeof exportMorningPeriodReportPDF === 'function') exportMorningPeriodReportPDF(periodArg,getMorningDepartmentReport(periodArg));
           } else if (sc === 'preaching') {
             const bid = APP.qrPreachBatch || (activeBatches()[0] && activeBatches()[0].id) || '';
             if (bid && canBatchReport(bid)) openBatchOverviewPDF(bid,{from:APP.range.from,to:APP.range.to});
