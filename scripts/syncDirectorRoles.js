@@ -1,7 +1,7 @@
 const { DIRECTORS, staffRoles, setDirectorProfile } = require('../config/directorRoles');
 
 async function syncDirectorRoles(User, Devotee) {
-  for (const director of DIRECTORS) {
+  await Promise.all(DIRECTORS.map(async director => {
     const local = director.email.split('@')[0].replace(/\./g, '');
     const email = new RegExp('^' + [...local].join('\\.?') + '@gmail\\.com$', 'i');
     const account = await User.findOne({ email, googleId: { $type: 'string', $ne: '' }, active: { $ne: false }, approvalStatus: 'approved' });
@@ -20,6 +20,6 @@ async function syncDirectorRoles(User, Devotee) {
         await Devotee.updateOne({ _id: profile._id }, { $set: { appointment: profile.appointment, appointments: profile.appointments, roles: profile.roles } });
       }
     }
-  }
+  }));
 }
 module.exports = { syncDirectorRoles };

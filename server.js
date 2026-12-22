@@ -44,12 +44,13 @@ app.use(express.urlencoded({ extended: true }));
 
 // Vercel serves public/ directly; Express serves it during local development.
 app.use(express.static(path.join(__dirname, 'public'), {
-  etag: false,
+  etag: true,
   maxAge: 0,
   setHeaders: (res, filePath) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
+    // Only static public files are cacheable. API responses remain private/no-store.
+    const name = path.basename(filePath);
+    const revalidate = /\.html$/i.test(name) || ['sw.js', 'manifest.json'].includes(name);
+    res.setHeader('Cache-Control', revalidate ? 'public, max-age=0, must-revalidate' : 'public, max-age=300, must-revalidate');
   }
 }));
 
