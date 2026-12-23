@@ -5,12 +5,12 @@ const {Batch,Devotee,User}=require('../models');
 const {id,validRef,byRef,rights,requireApproved}=require('../middleware/preachingAccess');
 const router=express.Router();
 const schema=new mongoose.Schema({
- _id:{type:String}, batch:{type:String,index:true}, sessionId:String, date:String, revision:Number,
+ _id:{type:String}, batch:{type:String,index:true}, sessionId:String, date:String, revision:Number, expensePaise:Number, expenseRevision:Number,
  marks:[{_id:false,devotee:String,status:String}]
 },{timestamps:true});
 const Record=mongoose.models.SharedBatchAttendance||mongoose.model('SharedBatchAttendance',schema);
 const statuses=new Set(['Present','Absent','Late','Excused']);
-const presentable=d=>({sessionId:d.sessionId,date:d.date,revision:d.revision,marks:d.marks||[]});
+const presentable=(d,show=false)=>({...(show?{expensePaise:d.expensePaise??null,expenseRevision:d.expenseRevision||0}:{}),sessionId:d.sessionId,date:d.date,revision:d.revision,marks:d.marks||[]});
 router.use(...requireApproved);
 async function batchAccess(req,res,next){
  try{
@@ -23,20 +23,44 @@ async function batchAccess(req,res,next){
 }
 router.get('/:batchId',batchAccess,async(req,res,next)=>{
  try{
+  const show=rights(req.user,req.devotee,req.preachingBatch).report;
   const sessions=await Record.find({batch:id(req.preachingBatch)}).sort({date:1,sessionId:1}).lean();
   const batchKeys=[id(req.preachingBatch),req.preachingBatch.customId].filter(Boolean);
   const rows=await Devotee.find({batch:req.preachingBatch._id}).select('_id customId name joined status history phone sadhana').sort({name:1}).lean();
   const members=rows.map(d=>({
    id:d.customId||id(d),name:d.name,joined:d.joined,status:d.status,phone:cleanPhone(d.phone),
    sadhana:{
-    rounds:Number.isFinite(d.sadhana?.rounds)?d.sadhana.rounds:0,
+    rounds:Number.isFinite(d.sadhana?.rounds)?d.sadhana.rounds:null,
     readingBook:typeof d.sadhana?.readingBook==='string'?d.sadhana.readingBook:''
    },
    history:(d.history||[]).filter(h=>h.type==='Batch'&&(batchKeys.includes(h.from)||batchKeys.includes(h.to)))
     .map(h=>({type:'Batch',from:batchKeys.includes(h.from)?h.from:'',to:batchKeys.includes(h.to)?h.to:'',date:h.date}))
   }));
-  res.json({success:true,members,sessions:sessions.map(presentable)});
+  res.json({success:true,members,sessions:sessions.map(d=>presentable(d,show))});
  }catch(e){next(e)}
+});
+router.patch('/:batchId/:sessionId/expense',batchAccess,async(req,res,next)=>{
+ const b=req.preachingBatch,bid=id(b),sessionId=req.params.sessionId,access=rights(req.user,req.devotee,b);
+ if(!access.edit||!access.report)return res.sendStatus(403);
+ const {expensePaise,expenseRevision}=req.body||{};
+ if(!validRef(sessionId)||!Number.isSafeInteger(expenseRevision)||expenseRevision<0||
+    (expensePaise!==null&&(!Number.isSafeInteger(expensePaise)||expensePaise<0||expensePaise>99999999999)))return res.sendStatus(400);
+ const conflict=()=>res.status(409).json({message:'Expense changed. Review the latest amount.'});
+ try{
+  const item=await mongoose.model('SharedProgramme').findOne({_id:sessionId,batch:bid,archived:false}).lean();
+  const a=item?.record,today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+  if(!a||!['Class','Event'].includes(a.type)||!a.date||a.date>today||a.schedule?.noClass||
+     ['cancelled','canceled','missed','excused'].includes(String(a.status).toLowerCase()))return res.sendStatus(404);
+  const _id=bid+':'+sessionId,doc=await Record.findById(_id).lean();
+  if(!['completed','held','completed by another'].includes(String(a.status).toLowerCase())&&
+     !(a.type==='Class'&&doc?.marks?.some(m=>statuses.has(m.status))))return res.sendStatus(400);
+  if((doc?.expenseRevision||0)!==expenseRevision)return conflict();
+  const patch={expensePaise,expenseRevision:expenseRevision+1};
+  const result=doc?await Record.findOneAndUpdate({_id,expenseRevision:doc.expenseRevision??{$exists:false}},{$set:patch},{new:true,runValidators:true}).lean():
+    await Record.create({_id,batch:bid,sessionId,date:a.date,revision:0,marks:[],...patch});
+  if(!result)return conflict();
+  res.json({success:true,...patch});
+ }catch(e){if(e.code===11000)return conflict();next(e)}
 });
 router.put('/:batchId/:sessionId',batchAccess,async(req,res,next)=>{
  const b=req.preachingBatch,bid=id(b), sessionId=req.params.sessionId;
@@ -65,7 +89,7 @@ router.put('/:batchId/:sessionId',batchAccess,async(req,res,next)=>{
   const result=existing?await Record.findOneAndUpdate({_id,revision},{$set:patch},{new:true,runValidators:true}).lean():
    (await Record.create({_id,batch:bid,sessionId,...patch})).toObject();
   if(!result)return res.status(409).json({message:'Attendance updated on another device. Reload before saving.'});
-  res.json({success:true,session:presentable(result)});
+  res.json({success:true,session:presentable(result,rights(req.user,req.devotee,b).report)});
  }catch(e){if(e.code===11000)return res.status(409).json({message:'Attendance already saved. Reload before saving.'});next(e)}
 });
 const callResponseValues=new Set(['','Coming','Not coming','No answer','Not sure']);
@@ -203,7 +227,7 @@ router.put('/:batchId/members/:memberId/sadhana',batchAccess,callMember,async(re
    success:true,
    memberId:updated.customId||id(updated),
    sadhana:{
-    rounds:Number.isFinite(updated.sadhana?.rounds)?updated.sadhana.rounds:0,
+    rounds:Number.isFinite(updated.sadhana?.rounds)?updated.sadhana.rounds:null,
     readingBook:typeof updated.sadhana?.readingBook==='string'?updated.sadhana.readingBook:''
    }
   });

@@ -42560,7 +42560,7 @@ label {
       const sessions = batchActs(id).filter(a => !a.schedule?.noClass).map(a => ({ ...a, facilitatorName: a.speaker || a.responsible || nameOf(a.facilitator || a.owner) }));
       const attendance = state.sessions.flatMap(s => (s.marks || []).map(x => ({ ...x, ref: s.sessionId })));
       const followups = DB.followups.filter(f => f.batch === id);
-      return api.build({ sessions, members, attendance, followups, from: fromDate, to: toDate, today: iso(TODAY) });
+      return recordedAttendance(api.build({ sessions, members, attendance, followups, from: fromDate, to: toDate, today: iso(TODAY) }));
     }
     function formatPeriodBadge(fromDate, toDate) {
       if (!fromDate || !toDate) return '';
@@ -42634,7 +42634,7 @@ label {
       const heldVal=stats?String(stats.held):'–';
       const heldSub=stats?(stats.planned?stats.held+'/'+stats.planned+' planned':'held'):'held';
       const turnVal=stats?.rate==null?'–':stats.rate+'%';
-      const turnSub=stats?(stats.present+'/'+(stats.eligible||0)+' marks'):'marks';
+      const turnSub=stats?(stats.present+'/'+(stats.present+stats.absent)+' recorded'):'marks';
       const stuVal=report?String(uniqueAttended):'–';
       const stuSub='attended';
       const controlsBar='<div class="bace-ov-controls">'
@@ -42644,23 +42644,23 @@ label {
       const trendCard='<div class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>📈</span> Attendance Trend</div><div class="dev-dash-card-sub">By class · '+esc(periodLabel)+'</div></div></div>'+preachAttendanceLineSvg(stats?.activities||[],false)+'</div>';
       const pieIconSvg='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;color:var(--accent)" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>';
       const breakdownCard='<div class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title" style="display:flex;align-items:center;gap:6px">'+pieIconSvg+'<span>Attendance Breakdown</span></div><div class="dev-dash-card-sub">Overall: <b>'+esc(turnVal)+'</b></div></div></div>'+preachBreakdownHtml(stats,false)+'</div>';
-      const heldActs=(stats?.activities||[]).filter(a=>String(a.type||'').toLowerCase()==='class');
+      const heldActs=(stats?.activities||[]).filter(a=>['Class','Event'].includes(a.type));
       const heldTable='<section class="dev-dash-card" style="margin-bottom:12px"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🗓️</span> Sessions Held</div><div class="dev-dash-card-sub">'+esc(periodLabel)+'</div></div></div>'
-        +(heldActs.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Turnout</th></tr></thead><tbody>'
+        +(heldActs.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Attendance</th><th>Expense (₹)</th></tr></thead><tbody>'
           +heldActs.map(a=>{
             const rawAct=batchActs(b.id).find(x=>x.id===a.id);
             const topic=rawAct?preachSessionTitle(rawAct,b):(a.title||'Class');
             const spk=rawAct?preachSessionSpeaker(rawAct):(a.facilitator||'—');
-            const turn=a.attendance?.rate!=null?(Math.round(a.attendance.rate)+'%'):'Not recorded';
-            return '<tr><td data-l="Date">'+esc(fmtD(a.date))+'</td><td data-l="Topic">'+esc(topic)+'</td><td data-l="Speaker">'+esc(spk||'—')+'</td><td data-l="Turnout"><b>'+esc(turn)+'</b></td></tr>';
-          }).join('')+'</tbody></table></div>':'<p class="tiny" style="margin:0">No classes held in this period.</p>')+'</section>';
+            const turn=attendanceLabel(a);
+            return '<tr><td data-l="Date">'+esc(fmtD(a.date))+'</td><td data-l="Topic">'+esc(topic)+'</td><td data-l="Speaker">'+esc(spk||'—')+'</td><td data-l="Attendance"><b>'+esc(turn)+'</b></td><td data-l="Expense">'+expenseField(b,a)+'</td></tr>';
+          }).join('')+'</tbody></table></div>':'<p class="tiny" style="margin:0">No sessions held in this period.</p>')+'</section>';
       const monthClasses=batchActs(b.id).filter(a=>a.type==='Class'&&a.date>=range.from&&a.date<=range.to&&!['Cancelled','Canceled','Missed'].includes(a.status)&&!a.schedule?.noClass)
         .sort((x,y)=>(x.date+(x.time||x.start||'')).localeCompare(y.date+(y.time||y.start||'')));
       const actTurnout=new Map((stats?.activities||[]).map(a=>[a.id,a]));
       const schedule='<section class="bace-batch-agenda"><h2>Classes · '+esc(periodLabel)+'</h2>'+
-        (monthClasses.length?'<ul>'+monthClasses.map(a=>{const t=actTurnout.get(a.id);const hBadge=t?.turnout!=null?'<span class="bace-agenda-badge">Held · '+t.turnout+(t.attendance?'/'+t.attendance.eligible:'')+'</span>':'';return '<li><time datetime="'+esc(a.date)+'">'+esc(fmtD(a.date).slice(0,-3))+((a.time||a.start)?'<small>'+esc(a.time||a.start)+'</small>':'')+'</time><span><strong>'+esc(preachSessionTitle(a,b))+hBadge+'</strong>'+
+        (monthClasses.length?'<ul>'+monthClasses.map(a=>{const t=actTurnout.get(a.id);const hBadge=t?.turnout!=null?'<span class="bace-agenda-badge">Held · '+attendanceLabel(t)+'</span>':'';return '<li><time datetime="'+esc(a.date)+'">'+esc(fmtD(a.date).slice(0,-3))+((a.time||a.start)?'<small>'+esc(a.time||a.start)+'</small>':'')+'</time><span><strong>'+esc(preachSessionTitle(a,b))+hBadge+'</strong>'+
           (preachSessionSpeaker(a)?'<small>'+esc(preachSessionSpeaker(a))+'</small>':'')+'</span></li>';}).join('')+'</ul>':'<p class="tiny">No classes scheduled in this period.</p>')+'</section>';
-      const statsBlock='<section class="bace-overview">'+controlsBar+ovStats+trendCard+breakdownCard+heldTable+'</section>';
+      const statsBlock='<section class="bace-overview">'+baceTeamPanel(b,true)+controlsBar+ovStats+trendCard+breakdownCard+heldTable+'</section>';
       const body=tab==='attendance'?preachMembersPanel(b.id):statsBlock+schedule;
       const pdfLabel=tab==='attendance'?'Student PDF':'Batch PDF';
       const pdfAction=tab==='attendance'?'export-student-progress-pdf':'export-preach-batch-pdf';
@@ -42799,6 +42799,59 @@ label {
     }
 
     const preachAttendance=new Map();
+    function rupees(amount){
+      return amount==null?'—':'₹'+(amount/100).toLocaleString('en-IN',{minimumFractionDigits:amount%100?2:0,maximumFractionDigits:2});
+    }
+    function expenseField(b,a){
+      if(!b.access.report)return '';
+      const state=preachAttendance.get(b.id),row=state.sessions.find(x=>x.sessionId===a.id);
+      if(!b.access.edit)return rupees(row?.expensePaise);
+      const draft=state.expenses?.get(a.id),value=draft?.value??(row?.expensePaise==null?'':String(row.expensePaise/100));
+      const attrs=' data-b="'+esc(b.id)+'" data-ref="'+esc(a.id)+'"';
+      return '<div style="display:flex;gap:4px;align-items:center"><input aria-label="Expense in rupees" inputmode="decimal" style="width:90px;padding:6px" placeholder="₹" maxlength="12" data-expense="'+(draft?.revision??row?.expenseRevision??0)+'"'+attrs+' value="'+esc(value)+'" '+(draft?.pending?'disabled':'')+'><button class="btn sm" data-act="save-expense"'+attrs+(draft?.pending?' disabled>Saving…':'>Save')+'</button></div>';
+    }
+    document.addEventListener('input',e=>{
+      const el=e.target;if(!el.matches('input[data-expense]'))return;
+      const s=preachAttendance.get(el.dataset.b);
+      if(s)(s.expenses??=new Map()).set(el.dataset.ref,{value:el.value,revision:Number(el.dataset.expense)});
+    });
+    async function saveExpense(t){
+      const {b:bid,ref}=t.dataset,s=preachAttendance.get(bid),token=batchToken(),draft=s?.expenses?.get(ref);
+      if(!draft||draft.pending||!token||!batchAccess(bid,'edit')||!batch(bid)?.access?.report)return;
+      const value=draft.value.trim();
+      if(value&&!/^\d{1,9}(\.\d{1,2})?$/.test(value))return toast('Enter rupees with up to two decimal places.');
+      const expensePaise=value?Math.round(Number(value)*100):null;
+      const current=()=>batchToken()===token&&preachAttendance.get(bid)===s;
+      draft.pending=true;t.disabled=true;t.textContent='Saving…';t.previousElementSibling.disabled=true;
+      try{
+        const res=await fetch(preachAttURL(bid)+'/'+encodeURIComponent(ref)+'/expense',{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({expensePaise,expenseRevision:draft.revision}),signal:AbortSignal.timeout(15000)});
+        if(!current())return;
+        if(res.status===409){
+          if(await loadPreachAttendance(bid,true))s.expenses.delete(ref);
+          if(current())toast('Expense changed. Check the latest amount before editing.');
+          return;
+        }
+        const out=await res.json();
+        if(!current())return;
+        if(!res.ok||!out.success||out.expensePaise!==expensePaise||out.expenseRevision!==draft.revision+1)throw Error();
+        const row=s.sessions.find(x=>x.sessionId===ref);
+        if(row)Object.assign(row,{expensePaise,expenseRevision:out.expenseRevision});
+        else s.sessions.push({sessionId:ref,marks:[],revision:0,expensePaise,expenseRevision:out.expenseRevision});
+        s.expenses.delete(ref);toast('Expense saved.');
+      }catch{if(current())toast('Save not confirmed. Check the connection and retry.');}
+      finally{draft.pending=false;if(current())render();}
+    }
+    function attendanceLabel(a){
+      const x=a.attendance;
+      return x?.rate!=null?x.present+' / '+(x.present+x.absent):a.turnout==null?'—':String(a.turnout);
+    }
+    function recordedAttendance(rep){
+      if(!rep)return rep;
+      for(const x of [rep.batch,...rep.students,...rep.batch.weekly,...rep.batch.activities.map(a=>a.attendance)]){
+        if(x)x.rate=x.present+x.absent?Math.round(1000*x.present/(x.present+x.absent))/10:null;
+      }
+      return rep;
+    }
     const preachAttURL=id=>'/api/attendance/preaching/'+encodeURIComponent(id);
     function loadPreachAttendance(id,force=false){
       if(!batchAccess(id))return Promise.resolve(false);
@@ -42823,6 +42876,15 @@ label {
           if(!res.ok||!out.success||!Array.isArray(out.sessions)||!Array.isArray(out.members))throw Error('Attendance unavailable');
           changed=!state.ready||state.failed||JSON.stringify([state.sessions,state.members])!==JSON.stringify([out.sessions,out.members]);
           if(state.draft.size){state.outdated=out.sessions.some(x=>x.sessionId===state.draftSession&&x.revision!==state.draftRevision);}
+          if(batch(id)?.access?.report){
+            const local=new Map(state.sessions.map(x=>[x.sessionId,x]));
+            for(const x of out.sessions){
+              const saved=local.get(x.sessionId);
+              if(saved?.expenseRevision>(x.expenseRevision||0))Object.assign(x,{expenseRevision:saved.expenseRevision,expensePaise:saved.expensePaise});
+              local.delete(x.sessionId);
+            }
+            for(const x of local.values())if(x.expenseRevision)out.sessions.push(x);
+          }
           state.sessions=out.sessions;state.members=out.members;state.ready=true;state.failed=false;
           return true;
         }catch{
@@ -43096,11 +43158,11 @@ label {
           '<div class="preach-att-fg"><button type="button" class="preach-member-name is-centered" data-act="preach-member-open"'+data+(edit&&cid?' aria-label="'+esc(d.name+' — show attendance actions')+'"':'')+'><span class="preach-member-label">'+esc(d.name)+'</span>'+(cid?'<small class="bace-roster-status">'+esc(st==='unmarked'?'Unmarked':st)+'</small>':'')+'</button>'+inlineActs+'</div></div>';
       }).join('');
       const unmarked=rows.filter(d=>!status(d)).length;
-      const canSave=cid&&rows.length&&!state.saving&&!state.outdated&&!(state.draft.size&&state.draftSession!==cid)&&(unmarked||state.draft.size);
+      const canSave=cid&&rows.length&&!state.saving&&!state.outdated&&!(state.draft.size&&state.draftSession!==cid)&&state.draft.size;
       return subTabs+'<section data-preach-panel="'+esc(bid)+'">'+toolbar+(edit&&cid?'<div class="bace-swipe-guide"><span>← Attendance</span><span class="bace-swipe-hint">Contact &amp; note →</span></div>':'')+
         (state.outdated?'<p role="alert">Attendance changed on another device.</p><button class="btn sm" data-act="preach-att-discard" data-id="'+esc(bid)+'">Discard my draft</button>':state.draft.size&&state.draftSession!==cid?'<p>Another class has unsaved marks. Select it to save them.</p>':'')+
         '<div class="card bace-roster-list">'+list+'<p class="preach-row" data-preach-empty'+(shown?' hidden':'')+'>'+(rows.length?'No members match these filters.':'No members recorded.')+'</p></div>'+
-        (edit&&cid?'<div class="bace-roster-save">'+(unmarked?'<small>'+unmarked+' unmarked will be saved as Absent</small>':'')+'<button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!canSave?'disabled':'')+'>'+(state.saving?'Saving…':'Save Attendance')+'</button></div>':'')+'</section>';
+        (edit&&cid?'<div class="bace-roster-save">'+(unmarked?'<small>'+unmarked+' without a mark</small>':'')+'<button class="btn pri" data-act="preach-att-save" data-b="'+esc(bid)+'" data-ref="'+esc(cid)+'" '+(!canSave?'disabled':'')+'>'+(state.saving?'Saving…':'Save Attendance')+'</button></div>':'')+'</section>';
     }
     const preachSwipeDirection={contact:'right',attendance:'left'};
     let preachSwipe=null, preachSwipeClick=null;
@@ -43158,9 +43220,8 @@ label {
     async function savePreachAttendance(bid,ref){
       const s=preachAttendance.get(bid),token=batchToken();
       if(!token||!batchAccess(bid,'edit')||!s?.ready||s.failed||s.saving||s.outdated||!preachSessions(bid).some(x=>x.id===ref&&x.type==='Class'&&x.date<=iso(TODAY))||(s.draft.size&&s.draftSession!==ref))return;
-      const session=s.sessions.find(x=>x.sessionId===ref), recorded=new Set((session?.marks||[]).filter(m=>m.status).map(m=>m.devotee));
-      const revision=s.draft.size?s.draftRevision:(session?.revision||0);
-      const patch=s.members.flatMap(d=>s.draft.has(d.id)?[{devotee:d.id,status:s.draft.get(d.id)||'Absent'}]:recorded.has(d.id)?[]:[{devotee:d.id,status:'Absent'}]);
+      const revision=s.draftRevision;
+      const patch=s.members.filter(d=>s.draft.has(d.id)).map(d=>({devotee:d.id,status:s.draft.get(d.id)||''}));
       if(!patch.length)return;
       s.saving=true;render();
       try{
@@ -43168,6 +43229,8 @@ label {
         const out=await res.json();if(token!==batchToken()||preachAttendance.get(bid)!==s)return;
         if(res.status===409){s.outdated=true;s.draftSession=ref;}
         if(!res.ok||!out.success||!out.session)throw Error(out.message||out.error||'Attendance save not confirmed.');
+        const savedExpense=s.sessions.find(x=>x.sessionId===ref);
+        if(batch(bid)?.access?.report&&savedExpense?.expenseRevision>(out.session.expenseRevision||0))Object.assign(out.session,{expenseRevision:savedExpense.expenseRevision,expensePaise:savedExpense.expensePaise});
         s.sessions=s.sessions.filter(x=>x.sessionId!==ref).concat(out.session);s.draft.clear();toast('Attendance saved.');
       }catch(e){if(token===batchToken())toast(e.message||'Attendance save not confirmed.');}
       finally{s.saving=false;if(preachAttendance.get(bid)===s)render();}
@@ -43186,10 +43249,10 @@ label {
     function computeCombinedPreachReport(state,options){
       const api=window.BACEPreachingReports;
       if(!api?.combine||!options.length)return null;
-      return api.combine(options.map(b=>{
+      return recordedAttendance(api.combine(options.map(b=>{
         const result=computePreachReport(b.id,state.fromMonth,state.toMonth);
         return result?{id:b.id,name:b.name,batch:result.batch}:null;
-      }));
+      })));
     }
     function computePreachReport(id,month,toMonth=month){
       const api=window.BACEPreachingReports,state=preachAttendance.get(id),b=batch(id);
@@ -43201,7 +43264,7 @@ label {
       const sessions=batchActs(id).filter(a=>!a.schedule?.noClass).map(a=>({...a,facilitatorName:a.speaker||a.responsible||nameOf(a.facilitator||a.owner)}));
       const attendance=state.sessions.flatMap(s=>(s.marks||[]).map(x=>({...x,ref:s.sessionId})));
       const followups=DB.followups.filter(f=>f.batch===id);
-      return api.build({sessions,members,attendance,followups,from:month+'-01',to:toMonth+'-'+last,today:iso(TODAY)});
+      return recordedAttendance(api.build({sessions,members,attendance,followups,from:month+'-01',to:toMonth+'-'+last,today:iso(TODAY)}));
     }
     function preachTable(headers,rows){
       return '<div class="tbl-wrap"><table class="tbl"><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -43422,13 +43485,10 @@ label {
         previewTitle: reportTitle || 'Report',
         kicker: 'ISKCON BACE, JIA SARAI',
         reportTitle: reportTitle || 'Preaching Report',
-        durationLabel: 'Period / Scope',
-        durationStr: periodLine || scopeLine || '',
-        badges: [{ text: '● BACE Preaching', class: 'active-badge' }],
-        metaItems: [
-          ...(scopeLine ? [{ label: 'BATCH / SCOPE', val: esc(scopeLine) }] : []),
-          ...(periodLine ? [{ label: 'PERIOD', val: esc(periodLine) }] : [])
-        ],
+        durationLabel: 'Period',
+        durationStr: esc(periodLine||''),
+        badges: scopeLine?[{text:esc(scopeLine),class:'level-badge'}]:[],
+        metaItems: [],
         extraStyles: `
           .p-a4-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
           .p-a4-kpi{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#f8fafc}
@@ -43443,6 +43503,14 @@ label {
           td{padding:7px 8px;border:1px solid #e2e8f0;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;line-height:1.4}
           .p-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#f1f5f9;color:#0f172a}
           .p-page-break{page-break-before:always;break-before:page}
+          .header-grid .header-center,.header-grid .report-title{text-align:center!important}
+          .header-grid .report-subtitle{justify-content:center;flex-wrap:wrap}
+          .header-grid .prabhupada-frame img,.header-grid .logo-3d-plate img{object-fit:contain!important;transform:none!important;border-radius:0!important;width:100%!important;height:100%!important;position:static!important}
+          .p-a4-sec,.bace-report-team,.bace-month-compare{border-top:1px solid #c59b50;padding-top:10px;margin-top:14px}
+          .p-a4-kpis .p-a4-kpi strong{font-size:24px;color:#202e55}
+          .p-a4-sec h2{font: bold 17px Georgia,serif;text-transform:none;letter-spacing:0}
+          .p-a4-sec h3{break-after:avoid}
+          .p-a4-sec tbody tr:nth-child(even){background:#fffbf2}
         `
       });
       return headerHtml + bodyHtml + '</body></html>';
@@ -43465,15 +43533,29 @@ label {
       return '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div aria-hidden="true" style="width:106px;height:106px;flex:none;display:grid;place-items:center;border-radius:50%;background:conic-gradient('+stops+')"><b style="width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:var(--surface)">'+total+'</b></div><ul style="list-style:none;padding:0;margin:0">'+swatches.map(x=>'<li style="margin:5px 0"><span aria-hidden="true" style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:'+x.color+'"></span>'+esc(x.l)+' <b>'+x.v+'</b></li>').join('')+'</ul></div>';
     }
     function bacePreachClassTable(b,items){
-      if(!items.length)return '<p>No classes recorded in this period.</p>';
-      const rawById=new Map(batchActs(b.id).map(a=>[a.id,a]));
+      if(!items.length)return '<p>No sessions recorded.</p>';
+      const acts=new Map(batchActs(b.id).map(x=>[x.id,x]));
+      const amounts=new Map(preachAttendance.get(b.id).sessions.map(x=>[x.sessionId,x.expensePaise]));
+      let total=0,count=0;
       const rows=items.map(a=>{
-        const raw=rawById.get(a.id),att=a.attendance;
-        const turnout=att?.eligible>0&&!att.unknownEligibility&&att.eligible>(att.unmarked||0)?att.present+' / '+att.eligible:att&&att.present>0?att.present+' (total unavailable)':'Not recorded';
-        const place=raw?.location||'',note=raw?.schedule?.announcements||'', menu=raw?.prasadamMenu||'';
-        return '<tr><td>'+esc(fmtD(a.date))+'</td><td><strong>'+esc(raw?preachSessionTitle(raw,b):(a.title||'Class'))+'</strong>'+(note?'<br><small>'+esc(note)+'</small>':'')+(menu?'<br><small>Prasadam: '+esc(menu)+'</small>':'')+'</td><td>'+esc((raw?preachSessionSpeaker(raw):a.facilitator)||'')+(place?'<br><small>'+esc(place)+'</small>':'')+'</td><td>'+esc(turnout)+'</td></tr>';
+        const raw=acts.get(a.id),amount=amounts.get(a.id);
+        if(amount!=null){total+=amount;count++;}
+        const info=[raw?.schedule?.announcements,raw?.prasadamMenu,raw?.report].filter(Boolean);
+        const speaker=raw?preachSessionSpeaker(raw):a.facilitator;
+        return `<tr><td>${esc(fmtD(a.date))}<br>${esc(raw?.time||raw?.start||'')}</td><td><small>${esc(a.type)}</small><br><b>${esc(raw?preachSessionTitle(raw,b):a.title)}</b>${[...new Set(info)].map(t=>'<br>'+esc(t)).join('')}</td><td>${esc(speaker||'—')}<br>${esc(raw?.location||'')}</td><td>${attendanceLabel(a)}</td><td>${rupees(amount)}</td></tr>`;
       }).join('');
-      return '<table><thead><tr><th style="width:18%">Date</th><th style="width:38%">Class</th><th style="width:27%">Speaker / venue</th><th style="width:17%">Attendance</th></tr></thead><tbody>'+rows+'</tbody></table>';
+      return '<table><thead><tr><th style="width:17%">Date</th><th style="width:32%">Session</th><th style="width:20%">Speaker / venue</th><th>Attendance</th><th>Expense</th></tr></thead><tbody>'+rows+(count?'<tr><td colspan="4"><b>Recorded expenses</b></td><td><b>'+rupees(total)+'</b></td></tr>':'')+'</tbody></table>';
+    }
+    function devoteeSessions(b,items,people){
+      const state=preachAttendance.get(b.id),marks=new Map(state.sessions.map(x=>[x.sessionId,new Map(x.marks.map(m=>[m.devotee,m.status]))]));
+      const acts=new Map(batchActs(b.id).map(a=>[a.id,a]));
+      const signs={Present:'<b style="color:#177360">+</b>',Late:'L',Excused:'0',Absent:'<b style="color:#ac3547">−</b>'};
+      let html='';
+      for(let i=0;i<items.length;i+=7){
+        const group=items.slice(i,i+7);
+        html+='<table style="margin-top:9px"><thead><tr><th style="width:22%">Devotee</th>'+group.map(a=>'<th>'+esc(fmtD(a.date))+'<br>'+esc(acts.has(a.id)?preachSessionTitle(acts.get(a.id),b):a.title)+'</th>').join('')+'</tr></thead><tbody>'+people.map(p=>'<tr><td>'+esc(p.name)+'</td>'+group.map(a=>'<td>'+ (signs[marks.get(a.id)?.get(p.id)]||'')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+      }
+      return html&&people.length?'<section class="p-a4-sec"><h2>Attendance by devotee</h2><small>+ Present · L Late · 0 Excused · − Absent</small>'+html+'</section>':'';
     }
     function bacePreviousMonth(from){const d=new Date(from.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);return d.toISOString().slice(0,7);}
     function baceReportComparison(current,prior,label='Selected period'){
@@ -43485,12 +43567,12 @@ label {
     function baceTeamRoleRows(entity,batchTeam=false){
       if(!entity)return [];
       const people=list=>(Array.isArray(list)?list:[list]).filter(Boolean).map(x=>nameOf(x)).filter(x=>x&&x!=='Unassigned'&&!/^[a-f0-9]{24}$/i.test(x));
-      const pairs=batchTeam?[["In-charge",entity.incharge],["Coordinator",entity.coordinator],["Facilitators",getBatchFacilitators(entity.id)],["Volunteers",getBatchVolunteers(entity.id)]]:
+      const pairs=batchTeam?[["In-charge",entity.incharge],["Coordinator",entity.coordinator],["Secretary",entity.secretary],["Managers",entity.managers||entity.manager|| (DB.devotees||[]).filter(d=>d.roles?.includes("preaching_manager")&&d.status!=="Inactive")],["Facilitators",getBatchFacilitators(entity.id)],["Volunteers",getBatchVolunteers(entity.id)]]:
         [["Head",entity.head],["In-charge",entity.incharge],["Coordinator",entity.coordinator],["Assistants",entity.assistants]];
       return pairs.map(([k,v])=>[k,[...new Set(people(v))].join(', ')]).filter(([,v])=>v);
     }
     function baceTeamPanel(entity,batchTeam=false,title=''){
-      const roles=baceTeamRoleRows(entity,batchTeam);if(!roles.length)return '';
+      const roles=baceTeamRoleRows(entity,batchTeam);if(!roles.length)return batchTeam?'<section class="bace-report-team"><h2>Batch team</h2><small>No assignments recorded</small></section>':'';
       return '<section class="bace-report-team"><h2>'+baceReportIcon('people',16)+' '+esc(title||(batchTeam?'Batch team':'Department team'))+'</h2><dl>'+roles.map(([role,names])=>'<div><dt>'+esc(role)+'</dt><dd>'+esc(names)+'</dd></div>').join('')+'</dl></section>';
     }
     function baceReportDepartment(key){
@@ -43510,21 +43592,22 @@ label {
       if(!batch(bid)?.access?.report)return;
       const range=requestedRange||preachBatchDateRange(bid), periodLabel=formatPeriodBadge(range.from,range.to);
       const rep=computePreachReportRange(bid,range.from,range.to), stats=rep?.batch;
-      const heldActs=(stats?.activities||[]).filter(a=>String(a.type||'').toLowerCase()==='class');
+      const heldActs=(stats?.activities||[]).filter(a=>['Class','Event'].includes(a.type));
       const uniqueAttended=(rep?.students||[]).filter(s=>(s.present||0)>0).length;
+      if(!rep){prev.update('<p>Attendance unavailable. Please retry.</p>');return;}
       const todayIst=istTodayIso();
-      const upcoming=batchActs(bid).filter(a=>a.type==='Class'&&a.date>=todayIst&&a.date>=range.from&&a.date<=range.to&&!['Cancelled','Canceled','Missed','Completed','Held'].includes(a.status)&&!a.schedule?.noClass).sort((x,y)=>x.date.localeCompare(y.date));
+      const upcoming=batchActs(bid).filter(a=>['Class','Event'].includes(a.type)&&!heldActs.some(x=>x.id===a.id)&&a.date>=todayIst&&a.date>=range.from&&a.date<=range.to&&!['Cancelled','Canceled','Missed','Completed','Held'].includes(a.status)&&!a.schedule?.noClass).sort((x,y)=>x.date.localeCompare(y.date));
       const bodyHtml='<div class="p-a4-kpis">'
         +'<div class="p-a4-kpi"><small>Classes held</small><strong>'+esc(stats?String(stats.held):'Not recorded')+'</strong></div>'
-        +'<div class="p-a4-kpi"><small>Attendance rate</small><strong>'+esc(stats?.rate==null?'Unknown':stats.rate+'%')+'</strong></div>'
+        +'<div class="p-a4-kpi"><small>Class attendance</small><strong>'+esc(stats?.rate==null?'Unknown':stats.rate+'%')+'</strong></div>'
         +'<div class="p-a4-kpi"><small>Students attended</small><strong>'+esc(rep?String(uniqueAttended):'Not recorded')+'</strong></div>'
         +'</div>'
         +'<div class="p-a4-sec"><h2>'+baceReportIcon('trend',17)+' Attendance by class</h2>'+baceComparisonColumns(stats?.activities||[])+'</div>'
-        +'<div class="p-a4-sec"><h2>'+baceReportIcon('target',17)+' Attendance Breakdown</h2>'+preachBreakdownHtml(stats,true)+'</div>'
-        +'<div class="p-a4-sec"><h2>'+baceReportIcon('list',17)+' Class details</h2>'+bacePreachClassTable(b,heldActs)+'</div>'
-        +(upcoming.length?'<div class="p-a4-sec"><h2>Upcoming Classes</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Time</th></tr></thead><tbody>'+upcoming.map(a=>'<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(preachSessionTitle(a,b))+'</td><td>'+esc(preachSessionSpeaker(a)||'—')+'</td><td>'+esc(a.time||a.start||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
+        +'<div class="p-a4-sec"><h2>'+baceReportIcon('target',17)+' Attendance</h2>'+preachBreakdownHtml(stats,true)+'<small>Attendance includes late arrivals and excludes excused and missing marks.</small>'+'</div>'
+        +'<div class="p-a4-sec"><h2>'+baceReportIcon('list',17)+' Classes and programs</h2>'+bacePreachClassTable(b,heldActs)+'</div>'
+        +(upcoming.length?'<div class="p-a4-sec"><h2>Upcoming sessions</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Speaker</th><th>Time</th></tr></thead><tbody>'+upcoming.map(a=>'<tr><td>'+esc(fmtD(a.date))+'</td><td>'+esc(preachSessionTitle(a,b))+'</td><td>'+esc(preachSessionSpeaker(a)||'—')+'</td><td>'+esc(a.time||a.start||'—')+'</td></tr>').join('')+'</tbody></table></div>':'');
       const pm=bacePreviousMonth(range.from),prior=computePreachReport(bid,pm,pm)?.batch?.rate;
-      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Progress Report',scopeLine:b.name,periodLine:periodLabel,bodyHtml:baceTeamPanel(b,true)+bodyHtml+baceReportComparison(stats?.rate,prior)+baceBatchReportExtras(b,range)}));
+      prev.update(buildPreachingA4ReportHtml({pageTitle:b.name+'_Batch_Report',reportTitle:'Batch Progress',scopeLine:b.name,periodLine:periodLabel,bodyHtml:baceTeamPanel(b,true)+bodyHtml+(range.from.endsWith('-01')&&range.from.slice(0,7)===range.to.slice(0,7)&&new Date(range.to+'T00:00:00Z').getUTCDate()===new Date(Date.UTC(+range.from.slice(0,4),+range.from.slice(5,7),0)).getUTCDate()?baceReportComparison(stats?.rate,prior):'')+devoteeSessions(b,heldActs,preachAttendance.get(bid).members)}));
     }
     async function openStudentProgressPDF(bid,requestedRange=null){
       const b=batch(bid), token=batchToken();
@@ -43613,16 +43696,17 @@ label {
         +`</div>`
         +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">${segBar('Attendance Distribution',attDist)}${segBar('Japa Sadhana Distribution',japaDist)}</div>`;
 
-      const bodyHtml=kpiHtml+(rows.length?'<div class="p-a4-sec"><h2>Student details</h2>'
+      const bodyHtml=kpiHtml+(rows.length?'<div class="p-a4-sec"><h2>Devotee details</h2>'
         +'<table style="font-size:11.5px">'
-        +'<colgroup><col style="width:15%"><col style="width:11%"><col style="width:16%"><col style="width:10%"><col style="width:14%"><col style="width:34%"></colgroup>'
-        +'<thead><tr><th>Student &amp; Facilitator</th><th>Attendance</th><th>Sadhana</th><th>Calling</th><th>Follow-ups</th><th>Remarks &amp; Care Summary</th></tr></thead><tbody>'
+        +'<colgroup>'+[14,11,11,10,12,9,10,23].map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup>'
+        +'<thead><tr><th>Devotee &amp; facilitator</th><th>Status / joined</th><th>Last attended</th><th>Attendance</th><th>Sadhana</th><th>Calling</th><th>Follow-ups</th><th>Remarks &amp; Care Summary</th></tr></thead><tbody>'
         +rows.map((m,idx)=>{
           const d=dv(m.id)||m;
           const st=stuMap.get(m.id), r=st?.rate, s=preachMemberSadhana(bid,m);
           const facId=d.facilitator||d.mentor||m.facilitator||'';
           const facName=facId?nameOf(facId):'Unassigned';
-          const attCount=st?`${st.present} / ${st.eligible}`:'0 / 0';
+          const last=st?.sessions?.filter(a=>['Present','Late'].includes(a.status)).at(-1);
+          const attCount=r==null?'—':`${st.present} / ${st.present+st.absent}`;
           const attPct=r==null?'Not recorded':(Math.round(r*10)/10+'%');
           const attCol=r==null?'#64748b':r>=75?'#059669':r>=50?'#4f46e5':'#dc2626';
           const mNotes=notesByMember.get(m.id)||[];
@@ -43640,6 +43724,7 @@ label {
           const remSummary=summarizeComments(mNotes,mFus);
           return `<tr style="${idx%2?'background:#f8fafc':''}">`
             +`<td><b style="font-size:12px;color:#0f172a">${esc(m.name)}</b><div style="font-size:10px;color:#64748b;margin-top:2px">🤝 ${esc(facName)}</div></td>`
+             +`<td>${esc(m.status||'—')}<br>${m.joined?esc(fmtD(m.joined)):'—'}</td><td>${last?esc(fmtD(last.date))+'<br>'+esc(last.title):'—'}</td>`
             +`<td><b style="color:${attCol}">${esc(attPct)}</b><div style="font-size:10.5px;color:#475569">${esc(attCount)} cls</div></td>`
             +`<td><b>${esc(japa)}</b><div style="font-size:10.5px;color:#475569;margin-top:2px">📖 ${esc(formatReadingBook(s))}</div></td>`
             +`<td>${esc(posStr)}</td>`
@@ -43647,7 +43732,7 @@ label {
             +`<td style="font-size:11px;color:#1e293b;line-height:1.45;white-space:pre-line">${esc(remSummary)}</td>`
             +`</tr>`;
         }).join('')+'</tbody></table></div>':'<p>No members recorded.</p>');
-      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress Report',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml:baceTeamPanel(b,true)+bodyHtml}));
+      prev.update(buildPreachingA4ReportHtml({isLandscape:true,pageTitle:b.name+'_Student_Progress',reportTitle:'Student Progress',scopeLine:b.name,periodLine:(requestedRange||selected)?formatPeriodBadge(range.from,range.to):'All time till '+fmtD(todayIso),bodyHtml:baceTeamPanel(b,true)+bodyHtml}));
     }
     function callingReportSafeText(value) {
       return String(value || '')
@@ -43915,7 +44000,7 @@ label {
       if(!preachCombinedSel)preachCombinedSel={batchIds:new Set(batches.map(b=>b.id)),months:new Set([cur])};
       APP.modal='custom';
       APP.customModalHtml='<div class="modal bace-combined-modal" data-stop="1">'
-        +'<div class="modal-h"><div><div class="tiny" style="font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase">BACE Preaching</div><h3 style="margin:2px 0 0">Combined Reports</h3></div><button class="icon-btn" aria-label="Close" data-act="close-scrim">'+ic('x')+'</button></div>'
+        +'<div class="modal-h"><div><div class="tiny" style="font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase">BACE Preaching</div><h3 style="margin:2px 0 0">Combined Preaching Report</h3></div><button class="icon-btn" aria-label="Close" data-act="close-scrim">'+ic('x')+'</button></div>'
         +'<div class="modal-b">'
           +'<div class="bace-comb-lbl">Select Batches</div><div class="bace-comb-grid">'
           +batches.map(b=>'<label class="bace-comb-chk"><input type="checkbox" data-comb-batch="'+esc(b.id)+'" '+(preachCombinedSel.batchIds.has(b.id)?'checked':'')+'><span>'+esc(b.name)+'</span></label>').join('')
@@ -43935,35 +44020,48 @@ label {
       if(!token||!selBatches.length)return;
       await Promise.all(selBatches.map(b=>preachAttendance.get(b.id)?.ready?Promise.resolve():loadPreachAttendance(b.id,true)));
       if(batchToken()!==token||selBatches.some(b=>!batch(b.id)?.access?.report))return;
-      const summaryRows=[], detailSections=[];
-      for(const b of selBatches){
-        for(const ym of mList){
-          const mLabel=new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(ym+'-01T00:00:00Z'));
-          const rep=computePreachReport(b.id,ym,ym), stats=rep?.batch;
-          const uniqueAtt=(rep?.students||[]).filter(s=>(s.present||0)>0).length;
-          summaryRows.push('<tr><td><b>'+esc(b.name)+'</b></td><td>'+esc(mLabel)+'</td><td>'+esc(stats?String(stats.held):'Not recorded')+'</td><td>'+esc(stats?.rate==null?'Not recorded':stats.rate+'%')+'</td><td>'+esc(rep?String(uniqueAtt):'Not recorded')+'</td></tr>');
-          const heldActs=(stats?.activities||[]);
-          detailSections.push('<div class="p-page-break"></div>'
-            +'<div class="p-a4-sec"><h2>'+esc(b.name)+' · '+esc(mLabel)+'</h2>'
-            +'<div class="p-a4-kpis">'
-              +'<div class="p-a4-kpi"><small>Classes held</small><strong>'+esc(stats?String(stats.held):'Not recorded')+'</strong></div>'
-              +'<div class="p-a4-kpi"><small>Attendance rate</small><strong>'+esc(stats?.rate==null?'Not recorded':stats.rate+'%')+'</strong></div>'
-              +'<div class="p-a4-kpi"><small>Students attended</small><strong>'+esc(rep?String(uniqueAtt):'Not recorded')+'</strong></div>'
-            +'</div>'
-            +baceComparisonColumns(heldActs)
-            +'<div style="margin-top:10px">'+preachBreakdownHtml(stats,true)+'</div>'
-            +bacePreachClassTable(b,heldActs)
-            +baceReportComparison(stats?.rate,computePreachReport(b.id,bacePreviousMonth(ym),bacePreviousMonth(ym))?.batch?.rate,mLabel)
-            +'</div>');
-        }
+      if(selBatches.some(b=>!preachAttendance.get(b.id)?.ready||preachAttendance.get(b.id).failed))return toast('Attendance unavailable. Please retry.');
+      const totals=Array(8).fill(0),roundRows=[],chapters=[],people=new Set();
+      let count=0,spent=0,hasExpense=false;
+      const label=ym=>new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(ym+'-01T00:00:00Z'));
+      const cells=values=>values.map(n=>'<td>'+n+'</td>').join('');
+      for(const [i,b] of selBatches.entries()){
+        const state=preachAttendance.get(b.id),bins=Array(8).fill(0);
+        const amounts=new Map(state.sessions.map(x=>[x.sessionId,x.expensePaise]));
+        const reports=mList.map(m=>computePreachReport(b.id,m,m));
+        if(reports.some(r=>!r))return toast('Report unavailable. Please retry.');
+        const items=reports.flatMap(r=>r.batch.activities);
+        const indexes=reports.map(r=>new Map(r.students.map(x=>[x.id,x])));
+        const rows=state.members.map(p=>{
+          const n=preachMemberSadhana(b.id,p).rounds;
+          people.add(p.id);bins[n==null?6:n===0?0:n<4?1:n<8?2:n<12?3:n<16?4:5]++;bins[7]++;
+          const entries=indexes.map(index=>index.get(p.id)).filter(Boolean);
+          const add=k=>entries.reduce((t,x)=>t+x[k],0);
+          const present=add('present'),marked=present+add('absent');
+          const actions=(DB.followups||[]).filter(x=>x.batch===b.id&&x.subject===p.id&&mList.includes(String(x.last||x.createdAt||x.due||'').slice(0,7)));
+          return `<tr><td>${esc(p.name)}</td><td>${marked?present+' / '+marked:'—'}</td><td>${n??'—'}</td><td>${actions.map(x=>esc([x.status,x.notes||x.note,x.next].filter(Boolean).join(' · '))).join('<br>')||'—'}</td></tr>`;
+        });
+        bins.forEach((v,k)=>totals[k]+=v);
+        roundRows.push('<tr><td>'+esc(b.name)+'</td>'+cells(bins)+'</tr>');
+        count+=items.length;
+        for(const a of items)if(amounts.get(a.id)!=null){spent+=amounts.get(a.id);hasExpense=true;}
+        const color=['#453368','#167667','#a76029','#345a93'][i%4];
+        const months=reports.map((r,j)=>{
+          const rate=r.batch.rate;
+          return '<tr><td>'+label(mList[j])+'</td><td>'+r.batch.held+'</td><td>'+r.batch.activities.filter(x=>x.type==='Event').length+'</td><td style="background:linear-gradient(90deg,#e3f1eb '+(rate||0)+'%,transparent 0)">'+(rate==null?'—':rate+'%')+'</td></tr>';
+        }).join('');
+        const classes=items.filter(a=>a.attendance?.rate!=null);
+        const graph=classes.length>4?preachAttendanceLineSvg(classes,true):classes.length>1?baceComparisonColumns(classes):classes.length?preachBreakdownHtml(classes[0].attendance,true):'';
+        const planned=batchActs(b.id).filter(a=>mList.includes(a.date?.slice(0,7))&&['Class','Event'].includes(a.type)&&!a.schedule?.noClass&&!items.some(x=>x.id===a.id));
+        chapters.push(`<section class="p-a4-sec p-page-break"><h2 style="color:${color};border-left:5px solid ${color};padding-left:10px;font-size:23px">${esc(b.name)}</h2>${baceTeamPanel(b,true)}<table><thead><tr><th>Month</th><th>Classes</th><th>Events</th><th>Class attendance</th></tr></thead><tbody>${months}</tbody></table>${graph?'<h3>Attendance by class</h3>'+graph:''}${items.length?'<h3>Sessions held</h3>'+bacePreachClassTable(b,items):''}${planned.length?'<h3>Schedule and cancellations</h3>'+planned.map(a=>'<p>'+esc([fmtD(a.date),preachSessionTitle(a,b),preachSessionSpeaker(a),a.location,a.status||'Scheduled'].filter(Boolean).join(' · '))+'</p>').join(''):''}${rows.length?'<h3>Devotee progress</h3><table><thead><tr><th>Devotee</th><th>Class attendance</th><th>Rounds</th><th>Follow-ups</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>':''}${devoteeSessions(b,items,state.members)}</section>`);
       }
-      const bodyHtml=selBatches.map(b=>baceTeamPanel(b,true,b.name+' team')).join('')+'<div class="p-a4-sec"><h2>Summary</h2><table><thead><tr><th>Batch</th><th>Month</th><th>Classes</th><th>Attendance</th><th>Attended</th></tr></thead><tbody>'+summaryRows.join('')+'</tbody></table></div>'+detailSections.join('');
+      const bodyHtml=`<div class="p-a4-kpis"><div class="p-a4-kpi"><small>Devotees</small><strong>${people.size}</strong></div><div class="p-a4-kpi"><small>Sessions held</small><strong>${count}</strong></div><div class="p-a4-kpi"><small>Recorded expenses</small><strong>${hasExpense?rupees(spent):'—'}</strong></div></div><section class="p-a4-sec"><h2>Daily rounds per devotee</h2><table><thead><tr><th style="width:24%">Batch</th><th>0</th><th>1–3</th><th>4–7</th><th>8–11</th><th>12–15</th><th>16+</th><th>No data</th><th>Total</th></tr></thead><tbody>${roundRows.join('')}<tr style="font-weight:bold;background:#fbefd4"><td>Total</td>${cells(totals)}</tr></tbody></table></section>`+chapters.join('');
       APP.modal='';APP.customModalHtml='';render();
-      openReportPreview(buildPreachingA4ReportHtml({pageTitle:'Combined_Batch_Report',reportTitle:'Combined Batch Report',scopeLine:selBatches.map(b=>b.name).join(' · '),periodLine:mList.map(ym=>new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(ym+'-01T00:00:00Z'))).join(', '),bodyHtml}),'Combined Batch Report');
+      openReportPreview(buildPreachingA4ReportHtml({pageTitle:'Combined_Preaching_Report',reportTitle:'Combined Preaching Report',scopeLine:selBatches.map(b=>b.name).join(' · '),periodLine:mList.map(ym=>new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(ym+'-01T00:00:00Z'))).join(', '),bodyHtml}),'Combined Preaching Report');
     }
     const preachMarkColors=[
       ['On time','onTime','#18806a'],['Late','late','#dc9b32'],['Absent','absent','#c74a67'],
-      ['Excused','excused','#6a55b0'],['Unmarked','unmarked','#78869b']
+      ['Excused','excused','#6a55b0']
     ];
     function preachBars(points){
       if(!points.length)return '<p class="p-report-note">No class attendance recorded.</p>';
@@ -43994,9 +44092,9 @@ label {
         const stuRowsHtml=data.students.map(x=>{
           const pctVal=x.rate==null?0:Math.max(0,Math.min(100,x.rate));
           const bar='<span class="p-report-minibar"><i><b style="width:'+pctVal+'%"></b></i><strong>'+esc(preachRate(x))+'</strong></span>';
-          return '<tr><td data-l="Student"><strong>'+esc(x.name)+'</strong></td><td data-l="Attended / eligible">'+esc(x.present+' / '+x.eligible)+'</td><td data-l="Absent">'+esc(String(x.absent))+'</td><td data-l="Excused">'+esc(String(x.excused))+'</td><td data-l="Unmarked">'+esc(String(x.unmarked))+'</td><td data-l="Attendance %">'+bar+'</td></tr>';
+          return '<tr><td data-l="Student"><strong>'+esc(x.name)+'</strong></td><td data-l="Attended / recorded">'+esc(x.present+' / '+(x.present+x.absent))+'</td><td data-l="Absent">'+esc(String(x.absent))+'</td><td data-l="Excused">'+esc(String(x.excused))+'</td><td data-l="Attendance %">'+bar+'</td></tr>';
         }).join('');
-        const stuTable='<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Attended / eligible</th><th>Absent</th><th>Excused</th><th>Unmarked</th><th>Attendance %</th></tr></thead><tbody>'+stuRowsHtml+'</tbody></table></div>';
+        const stuTable='<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Attended / recorded</th><th>Absent</th><th>Excused</th><th>Attendance %</th></tr></thead><tbody>'+stuRowsHtml+'</tbody></table></div>';
         const stuCards='<section class="p-report-card"><h3>Student-by-student session breakdown</h3><div class="p-report-stu-grid">'+data.students.map(x=>{
           const dots=(x.sessions||[]).length?x.sessions.map(s=>'<span class="p-report-dot" data-st="'+esc(s.status)+'" title="'+esc(s.title)+'">'+esc(fmtD(s.date).slice(0,-3))+' · '+esc(s.status==='Present'?'P':s.status==='Late'?'L':s.status==='Absent'?'A':s.status==='Excused'?'E':'–')+'</span>').join(''):'<span class="p-report-note" style="margin:0">No sessions in period</span>';
           return '<div class="p-report-stu-card"><div class="p-report-stu-head"><strong>'+esc(x.name)+'</strong><span class="p-report-cpill '+(x.rate==null?'':x.rate>=75?'is-high':x.rate>=50?'is-mid':'is-low')+'">'+esc(preachRate(x))+'</span></div><div class="p-report-stu-dots">'+dots+'</div></div>';
@@ -44018,7 +44116,7 @@ label {
         const ratePill=r=>{const cls=r==null?'is-na':r>=75?'is-high':r>=50?'is-mid':'is-low';return '<span class="p-report-rate-pill '+cls+'">'+esc(r==null?'–':r+'%')+'</span>';};
         const actRowsHtml=x.activities.map(a=>'<tr><td data-l="Date">'+esc(fmtD(a.date))+'</td>'+(x.perBatch?'<td data-l="Batch">'+esc(a.batchName)+'</td>':'')+
           '<td data-l="Topic / program"><strong>'+esc(a.title||'Class')+'</strong></td><td data-l="Type"><span class="p-report-pill">'+esc(a.type||'Class')+'</span></td>'+
-          '<td data-l="Speaker / lead">'+esc(a.facilitator||'–')+'</td><td data-l="Turnout">'+esc(a.turnout==null?'–':a.attendance?a.turnout+' / '+a.attendance.eligible:String(a.turnout))+'</td>'+
+          '<td data-l="Speaker / lead">'+esc(a.facilitator||'–')+'</td><td data-l="Turnout">'+esc(attendanceLabel(a))+'</td>'+
           '<td data-l="Rate %">'+ratePill(a.attendance?a.attendance.rate:null)+'</td></tr>').join('');
         const actTable='<div class="tbl-wrap"><table class="tbl"><thead><tr>'+actHeaders.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+actRowsHtml+'</tbody></table></div>';
       const chartsHtml=!forPrint
@@ -44028,7 +44126,7 @@ label {
               {label:'Late',value:x.late||0,color:'#F59E0B',valKey:'late'},
               {label:'Excused',value:x.excused||0,color:'#6366F1',valKey:'excused'},
               {label:'Absent',value:x.absent||0,color:'#EF4444',valKey:'absent'},
-              {label:'Unmarked',value:x.unmarked||0,color:'#94A3B8',valKey:'unmarked'}
+
             ],{size:170,innerRadius:48})+'</div></div>'+
             (x.perBatch?.length
               ?'<div class="dev-dash-card"><div class="dev-dash-card-header"><div><div class="dev-dash-card-title"><span>🏆</span> Batch comparison</div><div class="dev-dash-card-sub">'+x.perBatch.length+' batches selected</div></div></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center">'+preachBars(x.perBatch.map(b=>[b.name,b]))+'</div></div>'
@@ -44036,7 +44134,7 @@ label {
                 {label:'Regular',sub:'≥75%',count:(data.students||[]).filter(s=>s.rate!=null&&s.rate>=75).length,color:'#10B981',valKey:'high'},
                 {label:'Moderate',sub:'50–74%',count:(data.students||[]).filter(s=>s.rate!=null&&s.rate>=50&&s.rate<75).length,color:'#3B82F6',valKey:'mid'},
                 {label:'Low',sub:'<50%',count:(data.students||[]).filter(s=>s.rate!=null&&s.rate<50).length,color:'#F59E0B',valKey:'low'},
-                {label:'Unmarked',sub:'no marks',count:(data.students||[]).filter(s=>s.rate==null).length,color:'#EF4444',valKey:'critical'}
+
               ],{filterKey:'preach'})+'</div></div>')+
           '</div>'+
           '<section class="p-report-card"><h3>📊 Attendance by class</h3>'+preachBars(x.activities.filter(a=>a.attendance).map(a=>[fmtD(a.date),a.attendance]))+'</section>'
@@ -44055,7 +44153,7 @@ label {
       const combined=state.id===PREACH_COMBINED&&combinedOptions.length>0;
       const pickedIds=Array.isArray(state.combinedIds)?state.combinedIds:combinedOptions.map(b=>b.id);
       const activeCombined=combinedOptions.filter(b=>pickedIds.includes(b.id));
-      const selected=combined?{id:PREACH_COMBINED,name:'Combined Batch Report'}:options.find(x=>x.id===state.id);
+      const selected=combined?{id:PREACH_COMBINED,name:'Combined Preaching Report'}:options.find(x=>x.id===state.id);
       const glyph=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
       const back=glyph('<path d="m14 18-6-6 6-6"/>');
       const people=glyph('<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m4 9v-2a4 4 0 0 0-3-4"/>');
@@ -44074,7 +44172,7 @@ label {
           return group.length?'<section class="p-report-level"><h2>Level '+n+'</h2><div class="p-report-level-batches">'+group.map(b=>
             '<button type="button" class="p-report-batch-btn" data-act="new-preach-open" data-id="'+esc(b.id)+'">'+esc(b.name)+'</button>').join('')+'</div></section>':'';
         }).join('');
-        const combinedButton=combinedOptions.length?'<div class="p-report-combined-footer"><button type="button" class="p-report-pdf" data-act="new-preach-combined">'+chart+'Combined Batch Report</button></div>':'';
+        const combinedButton=combinedOptions.length?'<div class="p-report-combined-footer"><button type="button" class="p-report-pdf" data-act="new-preach-combined">'+chart+'Combined Preaching Report</button></div>':'';
         return heading+'<div class="p-report-levels">'+levels+'</div>'+combinedButton+'</section>';
       }
       const ids=combined?activeCombined.map(b=>b.id):[selected.id];
@@ -50672,6 +50770,7 @@ label {
         case 'open-calling-report-pdf':stop();void openCallingReportPDF(t.dataset.b,t.dataset.ref);break;
         case 'preach-att-retry':stop();loadPreachAttendance(id,true);render();break;
         case 'preach-att-present':stop();stagePreachAttendance(t,t.getAttribute('aria-pressed')==='true'?'':'Present');break;
+        case 'save-expense':stop();void saveExpense(t);break;
         case 'preach-att-save':stop();void savePreachAttendance(t.dataset.b,t.dataset.ref);break;
         case 'preach-att-discard':stop();{const s=preachAttendance.get(id);if(s){s.draft.clear();s.outdated=false;loadPreachAttendance(id,true);render();}break;}
         case 'open-today-class':stop();{
