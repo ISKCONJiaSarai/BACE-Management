@@ -21,7 +21,7 @@ test('Devotee Analysis export paints the same dashboard icon lineup, then create
  let rendered=0;
  const sandbox={window:{},document:{createElement:tag=>{assert.equal(tag,'canvas');return canvas;}},Image:class{set src(_) {this.onload();}}, BACE_PRABHUPADA_SRC:'',APP:{},DB:{sadhana:[]},currentDirectoryRows:()=>[{id:'example',name:'Example',sadhana:{rounds:16}}],canViewInDirectory:()=>true,isHiddenFromDirectory:()=>false,classifyDevoteeLocation:()=>'BACE Residents',getDevoteeRealAttendance:()=>({overall:90}),devoteeRoles:()=>[],classifyDevoteeDemographics:()=>'IIT Delhi',activeDepts:()=>[],drawUnifiedPosterHeader(){},drawCanvasRoundRect(){},useSafePosterText:ctx=>ctx,render:()=>rendered++,Path2D:class{constructor(p){this.path=p;}}};
  vm.createContext(sandbox);
- vm.runInContext(iconCode+get('    async function captureDevoteeStatsScreenshot','    async function shareDevoteeStatsPages')+'; globalThis.icons=BACE_REPORT_ICONS;',sandbox);
+ vm.runInContext(iconCode+get('    function reportCanvasSwatch','    function drawStatsCanvasHeader')+get('    async function captureDevoteeStatsScreenshot','    async function shareDevoteeStatsPages')+'; globalThis.icons=BACE_REPORT_ICONS;',sandbox);
  const native=sandbox.drawBaceReportIcon;
  sandbox.drawBaceReportIcon=(c,k,...args)=>{used.push(k);native(c,k,...args);};
  await sandbox.captureDevoteeStatsScreenshot();
