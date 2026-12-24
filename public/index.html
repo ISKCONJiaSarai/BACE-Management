@@ -35126,6 +35126,9 @@ label {
       const deptIcon = isDeity ? '🛕' : '🧹';
       const todayStr = iso(TODAY);
       const tomorrowStr = iso(dayOff(1));
+      const thirdDate = isDeity ? iso(dayOff(2)) : '';
+      // The extra day is morning-only; dressing and evening services stay out.
+      const thirdServiceIds = new Set(['d1','d2','d3','d4','d5','d6']);
       const services = allottedDailyServices(roster, [todayStr, tomorrowStr]);
 
       // ── Modern High-DPI Dimensions (Light Mode, Mobile-Readable, Symmetrical) ──
@@ -35133,8 +35136,9 @@ label {
       const col0W = 270; // Service column
       const col1W = 295; // Today's Service report column
       const col2W = 295; // Tomorrow's Service schedule column
-      const tableW = col0W + col1W + col2W; // 860px
-      const totalW = tableW + (pad * 2);    // 900px
+      const col3W = isDeity ? 295 : 0;
+      const tableW = col0W + col1W + col2W + col3W;
+      const totalW = tableW + (pad * 2);
 
       const headerH = 152;      // Temple brand + date badges
       const tableHeaderH = 62;  // Column titles
@@ -35166,21 +35170,29 @@ label {
 
       // Header Date Strip (Two symmetrical sub-cards)
       const dateStripY = cardY + 94;
-      const datePillW = (tableW - 48 - 18) / 2;
+      const datePillW = isDeity ? col1W - 24 : (tableW - 48 - 18) / 2;
+      const todayStripX = isDeity ? cardX + col0W + 12 : cardX + 24;
       // Today date pill
-      drawCanvasRoundRect(ctx, cardX + 24, dateStripY, datePillW, 42, 9, '#ECFDF5', '#6EE7B7', 1.3);
+      drawCanvasRoundRect(ctx, todayStripX, dateStripY, datePillW, 42, 9, '#ECFDF5', '#6EE7B7', 1.3);
       ctx.font = 'bold 18px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
       ctx.fillStyle = '#047857';
       ctx.textAlign = 'left';
-      ctx.fillText(`📅 Today: ${fullDayName(todayStr)}, ${fmtD(todayStr)}`, cardX + 38, dateStripY + 21);
+      ctx.fillText(`📅 Today: ${fullDayName(todayStr)}, ${fmtD(todayStr)}`, todayStripX + 14, dateStripY + 21, datePillW - 28);
 
       // Tomorrow date pill
-      const tmStripX = cardX + 24 + datePillW + 18;
+      const tmStripX = isDeity ? cardX + col0W + col1W + 12 : cardX + 24 + datePillW + 18;
       drawCanvasRoundRect(ctx, tmStripX, dateStripY, datePillW, 42, 9, '#FFFBEB', '#FCD34D', 1.3);
       ctx.font = 'bold 18px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Segoe UI Emoji", sans-serif';
       ctx.fillStyle = '#B45309';
       ctx.textAlign = 'left';
-      ctx.fillText(`🌅 Tomorrow: ${fullDayName(tomorrowStr)}, ${fmtD(tomorrowStr)}`, tmStripX + 14, dateStripY + 21);
+      ctx.fillText(`🌅 Tomorrow: ${fullDayName(tomorrowStr)}, ${fmtD(tomorrowStr)}`, tmStripX + 14, dateStripY + 21, datePillW - 28);
+      if (isDeity) {
+        const thirdStripX = cardX + col0W + col1W + col2W + 12;
+        drawCanvasRoundRect(ctx, thirdStripX, dateStripY, datePillW, 42, 9, '#EFF6FF', '#93C5FD', 1.3);
+        ctx.fillStyle = '#1D4ED8';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${fullDayName(thirdDate)}, ${fmtD(thirdDate)}`, thirdStripX + datePillW / 2, dateStripY + 21, datePillW - 28);
+      }
 
       // 4. Table Header Row
       const tblY = cardY + headerH;
@@ -35217,12 +35229,21 @@ label {
       ctx.fillStyle = '#B45309';
       ctx.fillText("TOMORROW'S SCHEDULE", cardX + col0W + col1W + (col2W / 2), tblY + (tableHeaderH / 2));
 
+      if (isDeity) {
+        ctx.fillStyle = '#1D4ED8';
+        ctx.fillText('MORNING SEVA', cardX + col0W + col1W + col2W + col3W / 2, tblY + tableHeaderH / 2);
+      }
+
       // Vertical subtle column dividers
       ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(cardX + col0W, tblY); ctx.lineTo(cardX + col0W, tblY + tableH);
       ctx.moveTo(cardX + col0W + col1W, tblY); ctx.lineTo(cardX + col0W + col1W, tblY + tableH);
+      if (isDeity) {
+        ctx.moveTo(cardX + col0W + col1W + col2W, tblY);
+        ctx.lineTo(cardX + col0W + col1W + col2W, tblY + tableH);
+      }
       ctx.stroke();
 
       // 5. Draw Service Rows
@@ -35432,6 +35453,20 @@ label {
           ctx.fillText(parts[1].trim(), tmPillX + (tmPillW / 2), tmPillY + (tmPillH / 2) + 15, tmPillW - 18);
         } else {
           drawPillWrapped(tmHasDev ? tmDevs : tomorrowSlot.status === 'not-scheduled' ? 'Not scheduled' : 'Unassigned', tmPillX, tmPillY, tmPillW, tmPillH, 22);
+        }
+
+        // Third date: assignments only, through Morning Bhoga Offering inclusive.
+        if (isDeity && thirdServiceIds.has(s.id)) {
+          const thirdSlot = getRosterSlot(roster, thirdDate, s.id);
+          const names = sevaInfoNames(thirdSlot.devotees).trim();
+          const assigned = hasAllottedSeva(thirdSlot);
+          const x = cardX + col0W + col1W + col2W + 12;
+          const w = col3W - 24;
+          drawCanvasRoundRect(ctx, x, tmPillY, w, tmPillH, 10,
+            assigned ? '#EFF6FF' : '#F8FAFC', assigned ? '#93C5FD' : '#E2E8F0', 1.3);
+          ctx.fillStyle = assigned ? '#1E3A8A' : '#64748B';
+          drawPillWrapped(assigned ? names : thirdSlot.status === 'not-scheduled' ? 'Not scheduled' : 'Unassigned',
+            x, tmPillY, w, tmPillH, 22);
         }
       });
 
@@ -49164,7 +49199,7 @@ label {
             <span>📋</span>
             <span style="text-align:left">
               <div style="font-weight:700">Day Chart</div>
-              <div class="tiny" style="opacity:.85">Today + Tomorrow service chart</div>
+              <div class="tiny" style="opacity:.85">${deptKey === 'deity' ? 'Today + Tomorrow + next morning' : 'Today + Tomorrow service chart'}</div>
             </span>
           </button>
           <button type="button" class="btn" data-act="share-chart-pick" data-kind="week" style="justify-content:flex-start;padding:12px 14px;gap:10px;font-size:14px">
