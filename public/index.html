@@ -22497,6 +22497,14 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
             url = location.protocol + '//' + location.hostname + ':5000' + input;
           }
         }
+        if(typeof input==='string' && input.startsWith('/api/')){
+          const token=localStorage.getItem('bace_token');
+          if(token){
+            const headers=new Headers(init?.headers||{});
+            if(!headers.has('Authorization'))headers.set('Authorization','Bearer '+token);
+            init={...init,headers};
+          }
+        }
         return origFetch.call(this, url, init);
       };
     })();
@@ -22576,6 +22584,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       const u = (typeof APP !== 'undefined' && APP && APP.user) || {};
       const em = (u.email || '').toLowerCase().trim();
       if (isSuryaEmail(em)) return true;
+      if(u.signInMethod==='email')return false;
       const d = (typeof dv === 'function' && u.devotee) ? dv(u.devotee) : null;
       if (d && isSuryaEmail(d.email)) return true;
       const nm = ((d && d.name) || u.name || '').toLowerCase().trim();
@@ -25931,6 +25940,54 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
       }
     }
 
+    function openEmailSignIn(){
+      const form=document.getElementById('baceEmailForm');
+      form.hidden=false;document.getElementById('baceEmailToggle').hidden=true;
+      form.elements.email.focus();
+    }
+    function emailLoginBack(){
+      const f=document.getElementById('baceEmailForm');
+      f.elements.email.readOnly=false; f.elements.password.required=false; f.elements.password.value='';
+      f.querySelector('[data-email-password]').hidden=true; f.querySelector('[data-email-next]').hidden=false;
+      f.querySelector('[data-email-status]').textContent='';f.elements.email.focus();
+    }
+    function emailLoginNext(form){
+      if(!form.elements.email.reportValidity())return;
+      form.elements.email.readOnly=true;form.elements.password.required=true;form.querySelector('[data-email-next]').hidden=true;
+      form.querySelector('[data-email-password]').hidden=false;form.elements.password.focus();
+    }
+    function applyEmailSession(u){
+      const previous=APP.user?.devotee;
+      if(u.approvalStatus!=='approved'){DB.devotees=[];DB.users=[];}
+      if(previous&&previous!==u.devotee)DB.devotees=DB.devotees.filter(d=>String(d.id)!==String(previous)||d.status!=='Pending Approval');
+      if(u.devoteeDetails && u.devotee){
+        const d=normalizeDevotee({...u.devoteeDetails,id:u.devotee,dob:u.devoteeDetails.dob?String(u.devoteeDetails.dob).slice(0,10):''});
+        const old=DB.devotees.find(x=>String(x.id)===String(u.devotee));
+        if(old)Object.assign(old,d); else DB.devotees.push(d);
+      }
+      APP.user={id:u.id,devotee:u.devotee||null,role:u.role||'devotee',email:u.email,name:u.name||'',avatar:u.avatar||'',approvalStatus:u.approvalStatus,profileCompleted:!!u.profileCompleted,signInMethod:'email'};
+      localStorage.setItem('bace_user',JSON.stringify(APP.user));
+      APP.nav.open=getSavedNavOpen();
+    }
+    async function submitEmailLogin(form,mode){
+      const status=form.querySelector('[data-email-status]');
+      if(!form.elements.email.reportValidity()||!form.elements.password.reportValidity())return;
+      if(mode==='register'&&!confirm('Create your BACE account with this password and submit for approval?'))return;
+      const buttons=Array.from(form.querySelectorAll('button'));buttons.forEach(b=>b.disabled=true);
+      status.textContent=mode==='register'?'Creating your account…':'Signing in…';
+      try{
+        const res=await fetch('/api/auth/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:form.elements.email.value,password:form.elements.password.value,mode})});
+        const data=await res.json();
+        if(!res.ok||!data.success)throw new Error(data.message||'Could not sign in.');
+        localStorage.setItem('bace_token',data.token);
+        form.elements.password.value='';
+        applyEmailSession(data.user);
+        if(APP.user.approvalStatus==='approved'){void syncDevoteesFromServer(true);void loadDepartmentsFromBackend(true);go('#/');}
+        else render();
+      }catch(e){status.textContent=e.message||'Try again.';}
+      finally{buttons.forEach(b=>b.disabled=false);}
+    }
+
     function viewLogin() {
       return `<div class="login">
   <div class="login-art">
@@ -25976,13 +26033,27 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
           </div>
           <div style="font-family:var(--f-script);font-size:22px;color:var(--saffron);margin-bottom:2px;font-weight:600">Devotee Community Sanctuary</div>
           <h2>Hare Krishna 🙏</h2>
-          <p class="card-sub">Welcome to the ISKCON BACE Portal. Sign in with your Google account to access your seva and community records.</p>
+          <p class="card-sub">Welcome to the ISKCON BACE Portal. Sign in to access your seva and community records.</p>
         </div>
 
         <div class="login-oauth-box">
           <div class="login-oauth-label">Authorized Devotee Login</div>
           <div id="googleBtn" class="google-btn-wrapper"></div>
           <div id="googleLoginStatus" class="login-status"></div>
+          <button id="baceEmailToggle" type="button" class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="openEmailSignIn()">Continue with email</button>
+          <style>#baceEmailForm [hidden],#baceEmailForm[hidden],#baceEmailToggle[hidden]{display:none!important}</style>
+          <form id="baceEmailForm" hidden style="margin-top:10px;text-align:left" onsubmit="event.preventDefault();if(this.querySelector('[data-email-password]').hidden)emailLoginNext(this);else submitEmailLogin(this,'login')">
+            <div class="field"><label for="baceEmailInput">Email address</label><input id="baceEmailInput" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="Your email"></div>
+            <button type="submit" class="btn pri" data-email-next style="width:100%;justify-content:center">Next</button>
+            <div data-email-password hidden>
+              <div class="field"><label for="bacePasswordInput">BACE password</label><input id="bacePasswordInput" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" placeholder="At least 10 characters"></div>
+              <p class="tiny" style="margin:4px 0 10px">For non-Gmail users. Create a separate BACE password, not your email password.</p>
+              <button type="submit" class="btn pri" style="width:100%;justify-content:center">Sign in</button>
+              <button type="button" class="btn" style="width:100%;justify-content:center;margin-top:6px" onclick="submitEmailLogin(this.form,'register')">Create account &amp; request approval</button>
+              <button type="button" class="btn ghost sm" onclick="emailLoginBack()">Change email</button>
+            </div>
+            <div data-email-status class="login-status" role="status" aria-live="polite"></div>
+          </form>
         </div>
 
         <div class="login-trust">
@@ -26016,7 +26087,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     /* ---------------- devotee onboarding & approval views ---------------- */
     function viewCompleteProfile() {
       const u = APP.user || {};
-      const d = DB.devotees.find(x => x.id === u.devotee || (x.email && x.email.toLowerCase() === (u.email || '').toLowerCase())) || {};
+      const d = DB.devotees.find(x => x.id === u.devotee || (u.signInMethod!=='email' && x.email && x.email.toLowerCase() === (u.email || '').toLowerCase())) || {};
       const defName = d.name || u.name || '';
       const defPhone = d.phone || '';
       const defDob = d.dob ? String(d.dob).slice(0, 10) : '';
@@ -26163,7 +26234,7 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
     function viewPendingApproval() {
       const u = APP.user || {};
       const d = (u.devotee && (dv(u.devotee) || DB.devotees.find(x => x.id === u.devotee || x.customId === u.devotee || x._id === u.devotee)))
-        || DB.devotees.find(x => x.email && u.email && x.email.toLowerCase().trim() === u.email.toLowerCase().trim())
+        || (u.signInMethod!=='email' && DB.devotees.find(x => x.email && u.email && x.email.toLowerCase().trim() === u.email.toLowerCase().trim()))
         || {};
       return `<div class="login" style="grid-template-columns:1fr;min-height:100vh;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:30px 16px">
     <div style="max-width:520px;width:100%;background:var(--paper-card);border:1px solid var(--line);border-radius:24px;padding:36px 24px;box-shadow:var(--sh-3);text-align:center;position:relative;box-sizing:border-box">
@@ -26268,6 +26339,10 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         }
         if (!res.ok || !data.success) throw new Error(data.error || data.message || 'Failed to submit profile');
 
+        if(APP.user.signInMethod==='email'){
+          applyEmailSession({...data.user,signInMethod:'email'});
+          APP._editingPendingProfile=false;toast('Profile submitted for approval! 🙏','✅');render();return;
+        }
         let d = DB.devotees.find(x => (APP.user.devotee && (x.id === APP.user.devotee || x.customId === APP.user.devotee || x._id === APP.user.devotee)) || (x.email && x.email.toLowerCase() === (APP.user.email || '').toLowerCase()));
         if (d) {
           Object.assign(d, data.user.devoteeDetails || {});
@@ -26305,6 +26380,12 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || 'Failed to check status');
 
+        if(APP.user.signInMethod==='email'){
+          applyEmailSession(data.user);
+          if(APP.user.approvalStatus==='approved'){void syncDevoteesFromServer(true);void loadDepartmentsFromBackend(true);go('#/');toast('Your account has been approved!');}
+          else {render();toast('Approval status checked.');}
+          return;
+        }
         APP.user.approvalStatus = data.user.approvalStatus;
         APP.user.role = data.user.role;
         APP.user.profileCompleted = !!data.user.profileCompleted;
@@ -26351,22 +26432,22 @@ input:is([type="date"],[type="month"],[type="datetime-local"],[type="time"],[dat
               const targetId = String(item.devotee.customId || item.devotee._id || item.devotee.id || '');
               const devEmail = (item.email || item.devotee.email || '').toLowerCase().trim();
               if (targetId) pendingServerIds.add(targetId);
-              if (devEmail) pendingServerEmails.add(devEmail);
-              let d = DB.devotees.find(x => (targetId && (String(x.id) === targetId || String(x.customId) === targetId)) || (devEmail && x.email && x.email.toLowerCase().trim() === devEmail));
+              if (devEmail && !item.emailRegistration) pendingServerEmails.add(devEmail);
+              let d = DB.devotees.find(x => (targetId && (String(x.id) === targetId || String(x.customId) === targetId)) || (!item.emailRegistration && devEmail && x.email && x.email.toLowerCase().trim() === devEmail));
               if (!d) {
                 d = normalizeDevotee({
                   ...item.devotee,
                   id: targetId || ('d_' + Date.now()),
                   status: 'Pending Approval'
                 });
-                d._approvalMatches = item.similarMatches || [];
+                d._approvalMatches = item.similarMatches || []; d._emailApplication=!!item.emailRegistration;
                 DB.devotees.unshift(d);
                 addedAny = true;
               } else {
                 if (d.name !== item.devotee.name || (d.initiatedName || '') !== (item.devotee.initiatedName || '') || JSON.stringify(d._approvalMatches || []) !== JSON.stringify(item.similarMatches || [])) addedAny = true;
                 Object.assign(d, normalizeDevotee({ ...d, ...item.devotee }));
                 if (targetId) d.id = targetId;
-                d._approvalMatches = item.similarMatches || [];
+                d._approvalMatches = item.similarMatches || []; d._emailApplication=!!item.emailRegistration;
                 if (d.status !== 'Pending Approval') {
                   d.status = 'Pending Approval';
                   addedAny = true;
@@ -46323,7 +46404,7 @@ label {
                  <div style="font-size:16px;font-weight:700;color:var(--ink)">${esc(d.name)}</div>
                  ${d.initiatedName ? `<div class="tiny" style="margin-top:2px">Initiated Name: ${esc(d.initiatedName)}</div>` : ''}
                  <div class="tiny" style="color:var(--ink-2);margin-top:2px">${esc(d.email || 'No email')} · ${esc(d.phone || 'No phone')}</div>
-                 <div style="margin-top:5px">${badge('Pending Approval', 'amber')} ${d.org ? badge(d.org, 'saffron') : ''}</div>
+                 <div style="margin-top:5px">${badge('Pending Approval', 'amber')} ${d._emailApplication||String(d.id).startsWith('d_email_')?badge('Email sign-in · verify identity','indigo'):''} ${d.org ? badge(d.org, 'saffron') : ''}</div>
                </div>
              </div>
              <div class="list" style="border:1px solid var(--line);border-radius:10px;font-size:12.5px;margin-bottom:12px">
@@ -49696,11 +49777,17 @@ label {
       const prevListScroll = prevList ? prevList.scrollTop : 0;
       const prevTabsScroll = Array.from(document.querySelectorAll('.tabs')).map(el => el.scrollLeft);
 
+      // Email accounts use server approval only; never infer approval from an email match.
+      if(APP.user.signInMethod==='email' && APP.user.approvalStatus!=='approved'){
+        app.innerHTML=APP.user.approvalStatus==='rejected'?viewRejectedApproval():
+          (APP._editingPendingProfile||!APP.user.profileCompleted||APP.user.approvalStatus==='pending_profile'?viewCompleteProfile():viewPendingApproval());
+        return;
+      }
       // Gating for unapproved devotees:
-      const curDevotee = (APP.user.devotee && dv(APP.user.devotee)) || DB.devotees.find(x => x.email && APP.user.email && x.email.trim().toLowerCase() === APP.user.email.trim().toLowerCase());
+      const curDevotee = (APP.user.devotee && dv(APP.user.devotee)) || (APP.user.signInMethod==='email'?null:DB.devotees.find(x => x.email && APP.user.email && x.email.trim().toLowerCase() === APP.user.email.trim().toLowerCase()));
       const isMasterOrLeader = APP.user.role === 'admin' || ( APP.user.role === 'counsellor' || DIRECTOR_ROLES.includes(APP.user.role) ) || APP.user.role === 'area_leader' || isBaceAdminEmail(APP.user.email) || isSuryaEmail(APP.user.email) || isCounsellorEmail(APP.user.email);
 
-      if (!isMasterOrLeader) {
+      if (!isMasterOrLeader && APP.user.signInMethod!=='email') {
         if (!curDevotee) {
           if (APP.user.approvalStatus !== 'approved') {
             APP.user.approvalStatus = 'pending_profile';
@@ -50086,6 +50173,8 @@ label {
       const linkChoice = linkSel ? String(linkSel.value || '').trim() : '';
       if (linkSel && !linkChoice) { toast('Choose whether to link the existing profile or approve as new.'); return; }
       const linkToDevoteeId = linkChoice === 'new' ? '' : linkChoice;
+      const emailApplication=!!d?._emailApplication||String(id).startsWith('d_email_');
+      if(emailApplication && !confirm('Have you personally verified this devotee and confirmed that they control the email address?'))return;
       const selectedBatch = document.querySelector(`[data-approve-batch="${id}"]`)?.value || '';
       const field = key => document.querySelector(`[data-approve-${key}="${id}"]`)?.value || '';
       const role = field('role');
@@ -50111,7 +50200,8 @@ label {
               deptDuty: dept ? field('dept-duty') : undefined,
               leadBatch: leadBatch || undefined,
               batchDuty: leadBatch ? field('batch-duty') : undefined,
-              exactName: d?.name || undefined
+              exactName: d?.name || undefined,
+              identityVerified: emailApplication ? true : undefined
             })
           });
           resData = await res.json();
@@ -55874,7 +55964,9 @@ label {
       const savedUser = localStorage.getItem('bace_user');
       if (savedUser) {
         const u = JSON.parse(savedUser);
-        if (u && u.id && u.role) {
+        if(u?.signInMethod==='email' && u.id && u.role){
+          APP.user={...u,approvalStatus:u.approvalStatus==='approved'?'pending_approval':u.approvalStatus};APP.nav.open=getSavedNavOpen();
+        } else if (u && u.id && u.role) {
           const email = (u.email || '').toLowerCase().trim();
           const isBace = isBaceAdminEmail(email);
           const isSurya = isSuryaEmail(email) || (u.name && u.name.toLowerCase().trim() === 'surya narayana das');
@@ -55989,12 +56081,16 @@ label {
           cache:'no-store', signal:AbortSignal.timeout(8000), headers: { 'Authorization': 'Bearer ' + token }
         });
         if (!res.ok || token!==localStorage.getItem('bace_token')) {
+          if(APP.user?.signInMethod==='email' && token===localStorage.getItem('bace_token') && [401,403].includes(res.status)){
+            localStorage.removeItem('bace_token');localStorage.removeItem('bace_user');APP.user=null;render();
+          }
           // Do not clear local session on network glitch or reload; user remains logged in unless explicitly signing out!
           return;
         }
         const data = await res.json();
         if (data.success && data.user && token===localStorage.getItem('bace_token')) {
           const u = data.user;
+          if(u.signInMethod==='email'){const changed=JSON.stringify(APP.user)!==JSON.stringify({...APP.user,devotee:u.devotee,approvalStatus:u.approvalStatus,profileCompleted:u.profileCompleted,role:u.role});applyEmailSession(u);if(changed)render();return;}
           const email = (u.email || '').toLowerCase().trim();
           const isBace = isBaceAdminEmail(email);
           const isSurya = isSuryaEmail(email) || (u.name && u.name.toLowerCase().trim() === 'surya narayana das');
@@ -56145,6 +56241,7 @@ label {
     const baceRoute=()=> (APP.route||"#/").split("?")[0];
     const batchScreen=()=> /^#\/(preaching|batches|batch|batch-attendance|preaching-reports|admin)\b/.test(baceRoute());
     function refreshBaceRoute(){
+      if(APP.user?.signInMethod==='email'&&APP.user.approvalStatus!=='approved')return;
       const route=baceRoute();
       if(route==='#/'||/^#\/(followups?|batch|reports)\b/.test(route))void fetchFollowupsFromBackend();
       if(batchScreen()||route==='#/devotees'||route==='#/')void loadBatchesFromBackend().then(()=>{
@@ -56163,8 +56260,8 @@ label {
         const hydrate=async()=>{
           const route=baceRoute();
           const session=verifyUserSessionFromServer();
-          if(!APP.user)await session;
-          if(!APP.user)return;
+          if(!APP.user||APP.user.signInMethod==='email')await session;
+          if(!APP.user||APP.user.signInMethod==='email'&&APP.user.approvalStatus!=='approved')return;
           const batches=loadBatchesFromBackend(true);
           const directory=syncDevoteesFromServer(true);
           const programmes=loadSharedProgrammes(true);
@@ -56190,7 +56287,7 @@ label {
       if(splash){splash.setAttribute('aria-hidden','true');splash.classList.add('is-leaving');setTimeout(()=>splash.remove(),150);}
       if(!APP.user)return;
       setTimeout(()=>{
-        if(!APP.user)return;
+        if(!APP.user||APP.user.signInMethod==='email'&&APP.user.approvalStatus!=='approved')return;
         void loadNotificationsFromBackend();
         if(baceRoute()!=='#/admin')void loadUsersFromServer();
         if(!/^#\/(mgmt|dept|depts|attendance|att|morning)\b/.test(baceRoute()))void loadMorningAttendanceFromBackend();

@@ -1,6 +1,7 @@
 const { DIRECTOR_ROLES, getDirector } = require('../config/directorRoles');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { approvedEmailUser,reservedEmail }=require('./emailLogin');
 
 function getAdminEmails() {
   return (process.env.ADMIN_EMAILS || '')
@@ -26,7 +27,7 @@ const protect = async (req, res, next) => {
     const jwtSecret = process.env.JWT_SECRET || 'bace_jwt_secret_dev_2026';
     const decoded = jwt.verify(token, jwtSecret);
 
-    const user = await User.findById(decoded.id).populate('devotee');
+    const user = req.baceVerified?.token===token?req.baceVerified.user:await User.findById(decoded.id).populate('devotee');
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -34,9 +35,22 @@ const protect = async (req, res, next) => {
       });
     }
 
+    if(decoded.signInMethod==='email'){
+      if(!process.env.JWT_SECRET||!user.emailRegistration||user.active===false||reservedEmail(user.email))return res.sendStatus(401);
+      const pendingEndpoint=req.baseUrl==='/api/auth'&&((req.method==='GET'&&req.path==='/me')||(req.method==='POST'&&req.path==='/complete-profile'));
+      if(!approvedEmailUser(user)){
+        if(user.emailApprovedAt||!pendingEndpoint)return res.sendStatus(403);
+        user.role='devotee';user.roles=[];
+        if(user.devotee?.customId!=='d_email_'+String(user._id)){user.devotee=null;user.profileCompleted=false;}
+        if(!user.profileCompleted)user.approvalStatus='pending_profile';
+        else if(user.approvalStatus!=='rejected')user.approvalStatus='pending_approval';
+      }
+      req.authMethod='email';
+    }
     const director = getDirector(user.email);
     if (director && user.googleId && user.active !== false && user.approvalStatus === 'approved') user.role = director.role;
     else if (DIRECTOR_ROLES.includes(user.role)) user.role = 'devotee';
+    req.baceVerified={token,user};
     req.user = user;
     req.devotee = user.devotee;
     next();

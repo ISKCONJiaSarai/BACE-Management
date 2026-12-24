@@ -25,10 +25,14 @@ const UserSchema = new mongoose.Schema({
   },
   password: {
     type: String,
+    select: false,
     required: function() {
-      return !this.googleId;
+      return !this.googleId && !this.emailRegistration;
     }
   },
+  emailRegistration: { type: Boolean, default: false },
+  bacePasswordHash: { type: String, select: false },
+  emailApprovedAt: { type: Date, default: null },
   devotee: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Devotee'
@@ -87,7 +91,8 @@ const UserSchema = new mongoose.Schema({
     type: Date
   }
 }, {
-  timestamps: true
+  timestamps: true,
+  toJSON: { transform(_doc, ret) { delete ret.password; delete ret.bacePasswordHash; return ret; } }
 });
 
 module.exports = mongoose.model('User', UserSchema);

@@ -11,6 +11,41 @@ const { getDirectoryDuplicateMap, isLegacyMorningCopy } = require('./directoryVi
 const { protect, requireAdminOrAreaLeader, getAdminEmails } = require('../middleware/auth');
 
 const { requireApproved } = require('../middleware/preachingAccess');
+const {normalizeEmail,validEmail,validPassword,reservedEmail,protectedRole,hashPassword,verifyPassword,rateAllowed,approvedEmailUser}=require('../middleware/emailLogin');
+const crypto=require('node:crypto');
+function emailSession(user,dev){
+  return {id:String(user._id),username:user.username,email:user.email,name:dev?.name||'',role:user.role,avatar:user.avatar||'',
+    approvalStatus:user.approvalStatus,profileCompleted:!!user.profileCompleted,isApproved:approvedEmailUser({...user.toObject(),devotee:dev}),
+    devotee:dev?(dev.customId||String(dev._id)):null,devoteeDetails:dev||null,signInMethod:'email'};
+}
+router.post('/email', async(req,res)=>{
+  const email=normalizeEmail(req.body?.email), password=req.body?.password, mode=req.body?.mode;
+  const fail=()=>res.status(401).json({success:false,message:'Unable to sign in. Check your email and BACE password, or contact the administrator.'});
+  try{
+    if(!process.env.JWT_SECRET)return res.sendStatus(503);
+    if(!validEmail(email)||!validPassword(password)||!['register','login'].includes(mode))return res.status(400).json({success:false,message:'Enter a valid email and a BACE password of at least 10 characters.'});
+    if(!await rateAllowed(req,email))return res.status(429).json({success:false,message:'Too many attempts. Try again in 15 minutes.'});
+    if(reservedEmail(email))return fail();
+    if(mode==='register' && /@(?:gmail|googlemail)\.com$/.test(email))return res.status(400).json({success:false,message:'For Gmail, please use Continue with Google. Email registration is for non-Gmail devotees.'});
+    let user=await User.findOne({email}).select('+bacePasswordHash').populate('devotee');
+    if(mode==='register'){
+      if(user)return res.status(409).json({success:false,message:'An account already exists or this email is unavailable. Sign in using your existing method or contact the administrator.'});
+      const passwordHash=await hashPassword(password);
+      try{
+        user=await User.create({email,username:'email_'+crypto.randomBytes(16).toString('hex'),emailRegistration:true,bacePasswordHash:passwordHash,role:'devotee',approvalStatus:'pending_profile',profileCompleted:false});
+      }catch(e){if(e.code===11000)return res.status(409).json({success:false,message:'An account already exists or this email is unavailable.'});throw e;}
+    }else{
+      const ok=await verifyPassword(password,user?.bacePasswordHash);
+      if(!ok||!user?.emailRegistration||user.active===false||protectedRole(user.role))return fail();
+    }
+    if(user.emailApprovedAt&&!approvedEmailUser(user))return fail();
+    if(!user.emailApprovedAt){user.role='devotee';if(user.devotee?.customId!=='d_email_'+String(user._id)){user.devotee=null;user.profileCompleted=false;}user.approvalStatus=user.approvalStatus==='rejected'?'rejected':(user.profileCompleted?'pending_approval':'pending_profile');}
+    const token=jwt.sign({id:user._id,role:user.role,email:user.email,signInMethod:'email'},process.env.JWT_SECRET,{expiresIn:'7d'});
+    await User.updateOne({_id:user._id},{$set:{lastLogin:new Date()}});
+    res.json({success:true,token,user:emailSession(user,user.devotee)});
+  }catch(e){console.error('BACE email authentication failed:',e.name);res.status(503).json({success:false,message:'Sign-in is temporarily unavailable.'});}
+});
+
 
 const tourAccount = (req, res, next) => req.user.profileCompleted ? next() : res.sendStatus(403);
 router.get('/demo', ...requireApproved, tourAccount, (req, res) => res.json({ seen: !!req.user.baceTourSeenAt }));
@@ -108,6 +143,10 @@ router.post('/google', async (req, res) => {
       $or: [{ googleId }, { email: normalizedEmail }]
     }).populate('devotee');
 
+    // Email registration is intentionally separate until an administrator approves it.
+    if (user?.emailRegistration && (!approvedEmailUser(user) || payload.email_verified !== true)) {
+      return res.status(403).json({success:false,message:'Use your BACE email and password; approval is required.'});
+    }
     let devoteeDoc = null;
     let isEmailInDb = false;
 
@@ -129,7 +168,7 @@ router.post('/google', async (req, res) => {
       }).sort({ createdAt: 1 });
 
       // Prefer real (non-d_g_) record if multiple exist
-      let realDevotee = devoteesWithEmail.find(d => !d.customId?.startsWith('d_g_')) || devoteesWithEmail[0];
+      let realDevotee = user?.emailRegistration ? user.devotee : devoteesWithEmail.find(d => !d.customId?.startsWith('d_g_')&&!(d.customId?.startsWith('d_email_')&&d.status==='Pending Approval')) || devoteesWithEmail.find(d=>!(d.customId?.startsWith('d_email_')&&d.status==='Pending Approval')) || (user?.emailApprovedAt ? user.devotee : null);
 
       if (realDevotee) {
         devoteeDoc = realDevotee;
@@ -331,6 +370,11 @@ router.get('/me', protect, async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
+    if(req.authMethod==='email'){
+      const dev=req.user.devotee?._id ? await Devotee.findById(req.user.devotee._id).select('+initiatedName') : null;
+      user.approvalStatus=req.user.approvalStatus;user.profileCompleted=req.user.profileCompleted;user.role=req.user.role;
+      return res.json({success:true,user:emailSession(user,dev)});
+    }
     const isBace = isBaceAdminEmail(user.email) || (user.role === 'admin' && !getCounsellorInfo(user.email));
     const isSurya = isSuryaEmail(user.email);
     const counsellorInfo = getCounsellorInfo(user.email);
@@ -472,6 +516,11 @@ router.get('/me', protect, async (req, res) => {
 router.post('/complete-profile', protect, async (req, res) => {
   try {
     const user = req.user;
+    if(req.authMethod==='email' && !user.emailApprovedAt){
+      const required=['name','phone','dob','gender','residence','address','emergency','highestEducation','presentStudiesOrJob','skills'];
+      if(required.some(k=>typeof req.body?.[k]!=='string'||!req.body[k].trim())||!Number.isFinite(Date.parse(req.body.dob)))
+        return res.status(400).json({success:false,message:'Complete all mandatory profile details before submitting.'});
+    }
     if (isBaceAdminEmail(user.email) || (user.role === 'admin' && !getCounsellorInfo(user.email))) {
       return res.json({
         success: true,
@@ -492,10 +541,14 @@ router.post('/complete-profile', protect, async (req, res) => {
       });
     }
 
-    let devoteeDoc = await Devotee.findById(user.devotee).select("+initiatedName");
+    let devoteeDoc = await Devotee.findById(user.devotee?._id || user.devotee).select("+initiatedName");
+    if(req.authMethod==='email' && !user.emailApprovedAt){
+      const applicationId='d_email_'+String(user._id);
+      if(devoteeDoc?.customId!==applicationId)devoteeDoc=await Devotee.findOne({customId:applicationId,status:'Pending Approval'}).select('+initiatedName');
+    }
 
     if (!devoteeDoc) {
-      const customId = `d_${Date.now()}`;
+      const customId = user.emailRegistration ? 'd_email_'+String(user._id) : `d_${Date.now()}`;
       devoteeDoc = new Devotee({
         customId,
         email: user.email,
@@ -578,7 +631,7 @@ router.post('/complete-profile', protect, async (req, res) => {
     user.profileCompleted = true;
 
     // If user is not yet approved, set approval status to pending_approval
-    if (user.approvalStatus !== 'approved') {
+    if (user.approvalStatus !== 'approved' || (user.emailRegistration && !user.emailApprovedAt)) {
       user.approvalStatus = 'pending_approval';
       devoteeDoc.status = 'Pending Approval';
     }
@@ -758,11 +811,11 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
     const existingDevotees = rawExistingDevotees.filter(ex => !dupCopies.has(String(ex._id)));
 
     const attachMatches = (applicant, currentDevId) => {
-      if (!applicant.name && !applicant.initiatedName) return { suggestedMatch: null, similarMatches: [] };
+      if (!applicant.name && !applicant.initiatedName && !applicant.email) return { suggestedMatch: null, similarMatches: [] };
       const scored = [];
       for (const ex of existingDevotees) {
         if (currentDevId && String(ex._id) === String(currentDevId)) continue;
-        const score = scoreProfileNames(applicant, ex);
+        const score = applicant.email && normalizeEmail(applicant.email)===normalizeEmail(ex.email) ? 1 : scoreProfileNames(applicant, ex);
         if (score >= 0.45) {
           scored.push({
             id: ex.customId || String(ex._id),
@@ -785,15 +838,16 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
     const seenDevoteeIds = new Set(pendingUsers.map(u => u.devotee?._id?.toString()).filter(Boolean));
     const seenEmails = new Set(pendingUsers.map(u => (u.email || u.devotee?.email || '').toLowerCase().trim()).filter(Boolean));
 
-    const results = pendingUsers.map(u => {
+    const results = pendingUsers.filter(u=>!u.emailRegistration||u.approvalStatus==='pending_approval').map(u => {
       const devName = u.devotee?.name || u.username;
-      const matches = attachMatches({name:devName, initiatedName:u.devotee?.initiatedName}, u.devotee?._id);
+      const matches = attachMatches({name:devName, initiatedName:u.devotee?.initiatedName,email:u.email}, u.devotee?._id);
       return {
         userId: u._id,
         username: u.username,
         email: u.email,
         avatar: u.avatar,
         approvalStatus: u.approvalStatus,
+        emailRegistration: !!u.emailRegistration,
         createdAt: u.createdAt,
         devotee: u.devotee,
         ...matches
@@ -837,7 +891,7 @@ router.get('/pending-approvals', protect, requireAdminOrAreaLeader, async (req, 
 router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (req, res) => {
   try {
     const targetId = req.params.id;
-    const { batch, dept, role, deptDuty, leadBatch, batchDuty, linkToDevoteeId, exactName } = req.body || {};
+    const { batch, dept, role, deptDuty, leadBatch, batchDuty, linkToDevoteeId, exactName, identityVerified } = req.body || {};
 
     // Find pending devotee by _id or customId
     let devotee = await Devotee.findOne({
@@ -863,6 +917,23 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       return res.status(404).json({ success: false, message: 'Devotee / User not found' });
     }
 
+    if(devotee?.customId?.startsWith('d_email_')&&!user?.emailRegistration)return res.sendStatus(409);
+    if(user?.emailRegistration){
+      if(identityVerified!==true)return res.status(400).json({success:false,message:'Confirm that you have verified this devotee and their email before approving.'});
+      if(req.user.active===false||req.user.approvalStatus!=='approved'||!req.user.profileCompleted)return res.sendStatus(403);
+      if(devotee?.customId!=='d_email_'+String(user._id)||user.approvalStatus!=='pending_approval'||!user.profileCompleted||user.active===false||!devotee||String(devotee._id)!==String(user.devotee)||devotee.status!=='Pending Approval'||reservedEmail(user.email))
+        return res.status(409).json({success:false,message:'Only a submitted email application can be approved.'});
+      const matches=await Devotee.find({email: {$regex:new RegExp('^'+escapeRegex(user.email)+'$','i')},_id:{$ne:devotee._id},status:{$ne:'Pending Approval'}});
+      if(matches.length && !matches.some(d=>[String(d._id),d.customId].includes(linkToDevoteeId)))
+        return res.status(409).json({success:false,message:'An existing profile has this email. Link the correct record before approval.'});
+      if(linkToDevoteeId && linkToDevoteeId!=='new'){
+        const target=await Devotee.findOne({$or:[...(mongoose.Types.ObjectId.isValid(linkToDevoteeId)?[{_id:linkToDevoteeId}]:[]),{customId:linkToDevoteeId}]});
+        if(!target||reservedEmail(target.email)||protectedRole(target.role)||(target.roles||[]).some(protectedRole)||/surya narayana das|ashray krishna|sarojmukha madhav/i.test(target.name||'')||/area leader|co-director|assistant director|counsellor|administrator/i.test(target.appointment||''))
+          return res.status(409).json({success:false,message:'This profile requires Google sign-in or further administrator review.'});
+        if(target.email && normalizeEmail(target.email)!==normalizeEmail(user.email))
+          return res.status(409).json({success:false,message:'The selected profile has a different email. Verify and update its email before linking.'});
+      }
+    }
     const newRoles = ['dept_head', 'preaching_coord', 'preaching_manager'];
     if (role && !newRoles.includes(role)) return res.status(400).json({success:false,message:'Choose a listed approval role.'});
     if (role && (!user || user.approvalStatus !== 'pending_approval' || user.active === false || user.role !== 'devotee')) {
@@ -921,7 +992,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         if (existingTarget.status === 'Pending Approval' || existingTarget.status === 'Inactive') {
           return res.status(409).json({ success: false, message: 'Select an active, confirmed existing devotee profile.' });
         }
-        const alreadyLinked = await User.findOne({ devotee: existingTarget._id, approvalStatus: 'approved' });
+        const alreadyLinked = await User.findOne(user?.emailRegistration ? {devotee:existingTarget._id,_id:{$ne:user._id}} : { devotee: existingTarget._id, approvalStatus: 'approved' });
         if (alreadyLinked && String(alreadyLinked._id) !== String(user?._id || '')) {
           return res.status(409).json({ success: false, message: 'This profile already has an approved account. Ask the devotee to use that account.' });
         }
@@ -929,7 +1000,8 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
         if (!existingTarget.initiatedName && pendingDoc?.initiatedName) existingTarget.initiatedName = pendingDoc.initiatedName;
         existingTarget.status = 'Active';
 
-        if (pendingDoc) {
+        if(pendingDoc && user?.emailRegistration){ if(!existingTarget.email)existingTarget.email=user.email; mergedFromId=pendingDoc.customId||String(pendingDoc._id); }
+        if (pendingDoc && !user?.emailRegistration) {
           if (pendingDoc.email) existingTarget.email = pendingDoc.email;
           if (pendingDoc.phone) existingTarget.phone = pendingDoc.phone;
           if (pendingDoc.gender) existingTarget.gender = pendingDoc.gender;
@@ -1023,7 +1095,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
     if (user) {
       if (devotee) {
         user.devotee = devotee._id;
-        if (devotee.name) user.username = devotee.name;
+        if (devotee.name && !user.emailRegistration) user.username = devotee.name;
       } else if (user.username) {
         user.username = ensurePrSuffix(user.username);
       }
@@ -1031,6 +1103,7 @@ router.post('/approve-devotee/:id', protect, requireAdminOrAreaLeader, async (re
       user.profileCompleted = true;
       user.approvedBy = req.user._id;
       user.approvedAt = new Date();
+      if(user.emailRegistration)user.emailApprovedAt=new Date();
       if (role) {
         user.role = role;
       } else if (devotee && user.role === 'devotee') {

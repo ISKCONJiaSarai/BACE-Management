@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const source=fs.readFileSync('routes/authRoutes.js','utf8');
 const start=source.indexOf("router.post('/approve-devotee"), end=source.indexOf('/**',start);
 const bid='a'.repeat(24),oid='b'.repeat(24),pendingId='c'.repeat(24),existingId='d'.repeat(24);
-function fixture(){
+function fixture(emailMode=false){
  const writes=[];let handler;
  const batches=[{_id:bid,customId:'b5',name:'Arjun Sabha',level:2,status:'Active'},{_id:oid,customId:'b1',name:'Gita for Life',level:1,status:'Active'}];
  const department={_id:'e'.repeat(24),customId:'dp8',status:'Active'};
@@ -13,12 +13,13 @@ function fixture(){
  const pending={_id:pendingId,customId:'pending',name:'Applicant',email:'fixture@example.invalid',status:'Pending Approval',save:async()=>writes.push('profile')};
  const existing={_id:existingId,customId:'existing',name:'Existing',batch:oid,level:1,status:'Active',history:[{type:'Status'}],save:async()=>writes.push('profile')};
  const user={_id:'f'.repeat(24),username:'Old',role:'devotee',devotee:pendingId,approvalStatus:'pending_approval',save:async()=>writes.push('user')};
+ if(emailMode){user.emailRegistration=true;user.profileCompleted=true;user.email='fixture@example.invalid';pending.customId='d_email_'+user._id;existing.email=user.email;existing.sadhana={rounds:16};pending.sadhana={rounds:2};existing.phone='old-number';pending.phone='new-number';}
  const cmp=(row,q)=>q.$or.some(filter=>Object.entries(filter).every(([k,v])=>row[k]===v));
- const sb={require:()=>({findOne:async()=>department,updateOne:updateOne(department)}),router:{post(...args){handler=args.at(-1)}},protect(){},requireAdminOrAreaLeader(){},mongoose:{Types:{ObjectId:{isValid:x=>/^[a-f0-9]{24}$/i.test(x)}}},
+ const sb={normalizeEmail:v=>String(v||'').trim().toLowerCase(),reservedEmail:()=>false,protectedRole:()=>false,escapeRegex:v=>v,require:()=>({findOne:async()=>department,updateOne:updateOne(department)}),router:{post(...args){handler=args.at(-1)}},protect(){},requireAdminOrAreaLeader(){},mongoose:{Types:{ObjectId:{isValid:x=>/^[a-f0-9]{24}$/i.test(x)}}},
    Batch:{findOne:async q=>batches.find(x=>cmp(x,q)),findById:async id=>batches.find(x=>x._id===id),updateOne:async(q,u)=>updateOne(batches.find(x=>x._id===q._id))(q,u)},
-   Devotee:{findOne:q=>({select:async()=>[pending,existing].find(x=>cmp(x,q))}),deleteOne:async()=>writes.push('pending removed')},User:{findOne:async q=>q.approvalStatus ? (existing.account || null) : user}};
+   Devotee:{find:async()=>emailMode?[existing]:[],findOne:q=>({select:async()=>[pending,existing].find(x=>cmp(x,q)),then:resolve=>resolve([pending,existing].find(x=>cmp(x,q)))}),deleteOne:async()=>writes.push('pending removed')},User:{findOne:async q=>q.approvalStatus || q._id?.$ne ? (existing.account || null) : user}};
  vm.runInNewContext(source.slice(start,end),sb);
- return {pending,existing,user,writes,batches,department,run:async body=>{const out={};await handler({params:{id:'pending'},user:{_id:'admin'},body},{status(s){out.code=s;return this},json(o){out.body=o;return this}});return out}};
+ return {pending,existing,user,writes,batches,department,run:async body=>{const out={};await handler({params:{id:pending.customId},user:{_id:'admin',approvalStatus:'approved',profileCompleted:true},body},{status(s){out.code=s;return this},sendStatus(s){out.code=s;return this},json(o){out.body=o;return this}});return out}};
 }
 test('approval persists chosen canonical batch, level and membership history',async()=>{const f=fixture(),r=await f.run({batch:bid});assert.equal(r.body.success,true);assert.equal(f.pending.batch,bid);assert.equal(f.pending.level,2);assert.equal(f.pending.history[0].to,'Arjun Sabha');assert.equal(f.user.devotee,pendingId);assert.deepEqual(f.writes,['profile','user']);});
 test('linked approval keeps older history and assigns selected batch before removing pending profile',async()=>{const f=fixture(),r=await f.run({batch:'b5',linkToDevoteeId:'existing'});assert.equal(r.body.success,true);assert.equal(f.existing.batch,bid);assert.equal(f.existing.history[1].from,'Gita for Life');assert.equal(f.user.devotee,existingId);assert.deepEqual(f.writes,['profile','user','pending removed']);});
@@ -92,4 +93,20 @@ test('a suggested match requires an explicit approval choice before any request'
  vm.runInNewContext(full.slice(begin,finish),sb);
  await sb.approveDevoteeAction('pending');
  assert.equal(calls,0); assert.match(alert,/Choose whether to link/);
+});
+
+test('email approval requires identity verification and explicit link to canonical account, preserving existing records',async()=>{
+ const f=fixture(true);
+ assert.equal((await f.run({linkToDevoteeId:'existing'})).code,400);
+ assert.equal((await f.run({identityVerified:true})).code,409);
+ assert.equal(f.user.approvalStatus,'pending_approval');
+ assert.deepEqual(f.writes,[]);
+ const r=await f.run({identityVerified:true,linkToDevoteeId:'existing'});
+ assert.equal(r.body.success,true);
+ assert.equal(f.user.devotee,existingId);
+ assert.equal(f.user.approvalStatus,'approved');
+ assert(f.user.emailApprovedAt);
+ assert.equal(f.existing.phone,'old-number');
+ assert.equal(f.existing.sadhana.rounds,16);
+ assert.deepEqual(f.writes,['profile','user','pending removed']);
 });

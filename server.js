@@ -92,6 +92,18 @@ app.use('/api', async (req, res, next) => {
     next(error);
   }
 });
+// Operational data is only available to approved sessions. Keep public login
+// and the separately authenticated reminder cron outside this gate.
+app.use('/api',(req,res,next)=>{
+  const path=req.path.toLowerCase().replace(/\/+$/,'');
+  if((req.method==='GET'&&['/auth/config','/auth/me','/notifications/reminder-cron'].includes(path))||
+     (req.method==='POST'&&['/auth/google','/auth/email','/auth/complete-profile'].includes(path)))return next();
+  if(!process.env.JWT_SECRET)return res.sendStatus(503);
+  return require('./middleware/auth').protect(req,res,()=>{
+    if(req.user.active===false||req.user.approvalStatus!=='approved'||!req.user.profileCompleted)return res.sendStatus(403);
+    next();
+  });
+});
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/devotees', require('./routes/devoteeRoutes'));
 app.use('/api/attendance', require('./routes/attendanceRoutes'));

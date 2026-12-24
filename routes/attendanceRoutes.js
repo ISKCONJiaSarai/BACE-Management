@@ -180,6 +180,7 @@ router.post('/morning-sync', async (req, res) => {
 
     // 1. Fetch all registered devotees from MongoDB
     const allDevs = await Devotee.find({
+      $nor:[{customId:/^d_email_/,status:'Pending Approval'}],
       appointment: { $nin: ['BACE Administrator', 'System Administrator'] },
       name: { $ne: 'ISKCON BACE Admin' }
     }).select('+initiatedName +nameAliases');

@@ -6,6 +6,7 @@ const STATUS_RANK = { Present: 4, Late: 3, Excused: 2, Absent: 1 };
 async function mergeSumitProfiles() {
   try {
     const candidates = await Devotee.find({
+      $nor: [{customId:/^d_email_/,status:'Pending Approval'}],
       name: { $regex: /^\s*(?:hg\s+)?sumit(?:\s+kothe)?(?:\s+(?:pr\.?|prabhu|ji|das))?\s*$/i }
     }).sort({ createdAt: 1 });
 

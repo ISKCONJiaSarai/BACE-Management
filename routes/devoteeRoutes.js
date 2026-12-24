@@ -311,11 +311,12 @@ router.post('/', ...requireApproved, requireAdminOrAreaLeader, async (req, res) 
     if (resolvedData.customId) {
       const existingWithCustomId = await Devotee.findOne({ customId: resolvedData.customId });
       if (existingWithCustomId) {
+        if(existingWithCustomId.customId?.startsWith('d_email_')&&existingWithCustomId.status==='Pending Approval')return res.sendStatus(409);
         const updated = await Devotee.findByIdAndUpdate(existingWithCustomId._id, resolvedData, { new: true, runValidators: true });
         if (updated.email) {
           const userEmail = updated.email.toLowerCase().trim();
           await User.updateMany(
-            { $or: [{ devotee: updated._id }, { email: userEmail }] },
+            { $or: [{ devotee: updated._id }, { email: userEmail }], emailRegistration:{$ne:true} },
             { $set: { devotee: updated._id, approvalStatus: 'approved', profileCompleted: true } }
           );
         }
@@ -327,7 +328,7 @@ router.post('/', ...requireApproved, requireAdminOrAreaLeader, async (req, res) 
     if (devotee.email) {
       const userEmail = devotee.email.toLowerCase().trim();
       await User.updateMany(
-        { $or: [{ devotee: devotee._id }, { email: userEmail }] },
+        { $or: [{ devotee: devotee._id }, { email: userEmail }], emailRegistration:{$ne:true} },
         { $set: { devotee: devotee._id, approvalStatus: 'approved', profileCompleted: true } }
       );
       await Devotee.deleteMany({
@@ -351,6 +352,7 @@ router.put('/:id', ...requireApproved, async (req, res) => {
     let existing = await Devotee.findOne(query);
 
     if (!existing || isAdminDevotee(existing)) return res.sendStatus(404);
+    if(existing.customId?.startsWith('d_email_')&&existing.status==='Pending Approval')return res.status(409).json({success:false,message:'Review this email application under Approvals.'});
     const wants = Object.keys(req.body||{});
     const privileged = rights(req.user,req.devotee).manage || req.user.role==='area_leader';
     if (!privileged) {
@@ -410,9 +412,15 @@ router.put('/:id', ...requireApproved, async (req, res) => {
       userUpdate.profileCompleted = true;
 
       await User.updateMany(
-        { $or: [{ devotee: devotee._id }, { email: devoteeEmail }] },
+        { $or: [{ devotee: devotee._id }, { email: devoteeEmail }], emailRegistration:{$ne:true} },
         { $set: userUpdate }
       );
+
+      // Password accounts retain their reviewed canonical ID and approval status.
+      if(Object.keys(userUpdate).some(k=>k==='role'||k==='roles')){
+        const rolePatch={};if(userUpdate.role)rolePatch.role=userUpdate.role;if(userUpdate.roles)rolePatch.roles=userUpdate.roles;
+        await User.updateMany({devotee:devotee._id,emailRegistration:true,emailApprovedAt:{$ne:null}},{$set:rolePatch});
+      }
 
       // Clean up any stray dummy devotee records that were created for this email during previous login attempts
       await Devotee.deleteMany({
@@ -522,6 +530,7 @@ router.post('/:id/assign-role', ...requireApproved, requireAdminOrAreaLeader, as
     if (!devotee || isAdminDevotee(devotee)) {
       return res.status(404).json({ success: false, message: 'Devotee not found' });
     }
+    if(devotee.customId?.startsWith('d_email_')&&devotee.status==='Pending Approval')return res.sendStatus(409);
     if (getDirector(devotee.email) || includesDirectorRole(req.body)) return res.status(403).json({ success: false, message: "Director roles are managed separately." });
     const { role, roles } = req.body;
     const roleTitles = {
@@ -561,9 +570,11 @@ router.post('/:id/assign-role', ...requireApproved, requireAdminOrAreaLeader, as
       userUpdateSet.profileCompleted = true;
     }
     await User.updateMany(
-      { $or: [{ devotee: devotee._id }, ...(devotee.email ? [{ email: devotee.email.toLowerCase().trim() }] : [])] },
+      { $or: [{ devotee: devotee._id }, ...(devotee.email ? [{ email: devotee.email.toLowerCase().trim() }] : [])], emailRegistration:{$ne:true} },
       { $set: userUpdateSet }
     );
+
+    await User.updateMany({devotee:devotee._id,emailRegistration:true,emailApprovedAt:{$ne:null}},{$set:{role:primaryRole,roles:selectedRoles}});
 
     res.json({
       success: true,
