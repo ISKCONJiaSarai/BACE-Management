@@ -38,6 +38,15 @@ test('department daily popup supports saved past toilet and devotional assignmen
  ctx.openEditRosterSlotModal('cleaning',prior(2),clean,'single-day');
  ctx.openEditRosterSlotModal('denied',sunday,w,'single-day');
  assert.equal(APP.customModalHtml,'');
+ APP.deityRoster.slots[prior(2)]={d1:mk('Tomorrow A & Tomorrow B')};
+ ctx.openEditRosterSlotModal('deity',prior(2),'d1','single-day');
+ assert.match(APP.customModalHtml,/tomorrow-slot-save/);
+ assert.match(APP.customModalHtml,/Tomorrow A/);
+ assert.match(APP.customModalHtml,new RegExp(prior(2)));
+ assert.doesNotMatch(APP.customModalHtml,/today-slot-tick/);
+ APP.customModalHtml='';
+ ctx.openEditRosterSlotModal('deity',prior(3),'d1','single-day');
+ assert.equal(APP.customModalHtml,'');
 });
 test('server scopes writes to the correct department and only changes one saved date and service',async()=>{
  const source=fs.readFileSync('routes/rosterRoutes.js','utf8');
@@ -90,5 +99,44 @@ test('server scopes writes to the correct department and only changes one saved 
    const d=await send('deity','deity',{...b,serviceId:dt,devotees:'A & B',status:'partial',devOutcomes:[{orig:'A',status:'done',sub:''},{orig:'B',status:'missed',sub:'C'}]});
    assert.equal(d.status,200); assert.equal((await d.json()).slot.devOutcomes[1].sub,'C');
    assert.equal(records.deity.dressingSchedule[0].devotees,'A & B');
+   const weekly=copy(records.deity.weeklySlots);
+   const future={dateStr:prior(2),serviceId:'d1',devotees:'Date A & Date B',time:'04:30 AM',status:'pending',devOutcomes:[]};
+   for (const [who,status] of [[null,401],['viewer',403],['cleaning',403],['pending',403]])assert.equal((await send('deity',who,future)).status,status);
+   assert.equal((await send('deity','deity',{...future,dateStr:prior(3)})).status,400);
+   assert.equal((await send('deity','deity',{...future,status:'done'})).status,400);
+   assert.equal((await send('deity','deity',{...future,devOutcomes:[{orig:'A',status:'done',sub:''}]})).status,400);
+   const savedFuture=await send('deity','deity',future);
+   assert.equal(savedFuture.status,200);
+   const savedSlot=(await savedFuture.json()).slot;
+   assert.equal(savedSlot.devotees,future.devotees);
+   assert.equal(savedSlot.status,'pending');
+   assert.equal(savedSlot.isDailyOverride,true);
+   assert.equal(savedSlot.markedExplicitly,false);
+   assert.deepEqual(records.deity.weeklySlots,weekly);
+   assert.equal(records.deity.slots[sunday].d1.devotees,'Original Hall');
+   assert.equal((await send('deity','leader',{...future,dateStr:prior(1)})).status,200);
+   assert.deepEqual(records.deity.weeklySlots,weekly);
  } finally {await new Promise(ok=>svr.close(ok));}
+});
+
+test('a date-specific Deity assignment survives the weekly template and is attributed to the correct devotee when marked',()=>{
+ const html=fs.readFileSync('public/index.html','utf8');
+ const future=prior(2), weekly={ [C.dayKey(future)]:{d1:{devotees:'Weekly Person',time:'04:30 AM'}} };
+ const roster={services:[{id:'d1',name:'Temple Hall Cleaning',time:'04:30 AM'}],weeklySlots:copy(weekly),slots:{[future]:{d1:{...mk('Date Person'),markedExplicitly:false}}}};
+ const APP={deityRoster:roster};
+ const ctx=vm.createContext({APP,DB:{devotees:[]},TODAY:today,iso:x=>x,BaceCleaningRoster:C,canEditRoster:()=>true,initDepartmentRosters(){},isDeitySingingService:()=>false,canonicalDevoteeKey:x=>x.toLowerCase()});
+ const select=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+ vm.runInContext(select('    function getDayKey(','    function saveStoredRoster(')+select('    function datedRosterServices(','    /* =========================================================================',)+select('    function sevaSlotOutcomes(','    function openMissedSubstituteModal('),ctx);
+ assert.equal(ctx.getRosterSlot(roster,future,'d1').devotees,'Date Person');
+ assert.deepEqual(roster.weeklySlots,weekly);
+ assert.equal(ctx.getDepartmentDevoteeStats('deity','weekly',[future]).length,0);
+ ctx.TODAY=future;
+ roster.slots[future].d1.status='done';
+ const stats=ctx.getDepartmentDevoteeStats('deity','weekly',[future]);
+ assert.equal(stats.length,1);
+ assert.equal(stats[0].name,'Date Person');
+ assert.equal(stats[0].assigned,1);
+ assert.equal(stats[0].completed,1);
+ assert.equal(stats[0].rate,100);
+ assert.deepEqual(roster.weeklySlots,weekly);
 });

@@ -210,12 +210,14 @@ router.patch('/:deptKey/daily', async (req, res) => {
     }
     const {dateStr,serviceId,devotees,time,status,devOutcomes}=req.body || {};
     const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    const deityThrough=new Date(Date.parse(today+'T00:00:00Z')+2*86400000).toISOString().slice(0,10);
+    const upcoming=deptKey==='deity' && dateStr>today && dateStr<=deityThrough;
     const parsed=typeof dateStr==='string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && Date.parse(dateStr+'T00:00:00Z');
     if (parsed===false || !Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10)!==dateStr ||
-        dateStr>today || typeof serviceId!=='string' || !/^[a-zA-Z0-9_:-]{1,120}$/.test(serviceId) ||
+        (dateStr>today && (!upcoming || status!=='pending' || !Array.isArray(devOutcomes) || devOutcomes.length)) || typeof serviceId!=='string' || !/^[a-zA-Z0-9_:-]{1,120}$/.test(serviceId) ||
         !['pending','done','missed','partial'].includes(status) || typeof devotees!=='string' || devotees.length>600 ||
         (time!==undefined && (typeof time!=='string' || time.length>30))) {
-      return res.status(400).json({success:false,message:'Choose a valid current or past daily seva and status.'});
+      return res.status(400).json({success:false,message:'Choose a valid daily seva date and status. Future Deity assignments may be edited up to two days ahead, without marking completion.'});
     }
     if (!Array.isArray(devOutcomes) || devOutcomes.length>2 || devOutcomes.some(o=>!o || typeof o.orig!=='string' ||
       !o.orig.trim() || o.orig.length>160 || !['pending','done','missed'].includes(o.status) || typeof o.sub!=='string' ||
@@ -233,7 +235,7 @@ router.patch('/:deptKey/daily', async (req, res) => {
       : (dressing ? !!planned?.devotees || (!!planned && !!saved?.devotees) : doc.services?.some(s=>s.id===serviceId) || /^d[1-8]$/.test(serviceId));
     if (!eligible) return res.status(400).json({success:false,message:'This seva is not scheduled for that date.'});
     const slot={...saved,devotees:devotees.trim(),time:deptKey==='cleaning'?(toilet?'':cleaning.time):(time??saved?.time??''),
-      status,isDailyOverride:true,markedExplicitly:true};
+      status,isDailyOverride:true,markedExplicitly:!upcoming};
     if (devOutcomes.length) slot.devOutcomes=devOutcomes.map(({orig,status,sub})=>({orig:orig.trim(),status,sub:sub.trim()}));
     else delete slot.devOutcomes;
     const field='slots.'+dateStr+'.'+serviceId;

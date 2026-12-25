@@ -36608,9 +36608,14 @@ label {
         new Date(date + 'T00:00:00Z').toISOString().slice(0,10) === date;
     }
 
+    function canEditUpcomingDeitySeva(deptKey, dateStr) {
+      return deptKey === 'deity' && validRosterDate(dateStr) && dateStr > iso(TODAY) && dateStr <= iso(dayOff(2));
+    }
+
     async function saveDailySeva(edit, next, message) {
       if (!edit || !canEditRoster(edit.deptKey) || !validRosterDate(edit.dateStr) ||
-          edit.dateStr > iso(TODAY) || APP.dailySevaSaving) return;
+          (edit.dateStr > iso(TODAY) && (!canEditUpcomingDeitySeva(edit.deptKey,edit.dateStr) ||
+            next.status !== 'pending' || (next.devOutcomes || []).length)) || APP.dailySevaSaving) return;
       const {deptKey,dateStr,sId}=edit;
       const token=localStorage.getItem('bace_token');
       APP.dailySevaSaving=true;
@@ -36619,7 +36624,7 @@ label {
         const res=await fetch('/api/rosters/'+deptKey+'/daily',{
           method:'PATCH', headers:{'Content-Type':'application/json', Authorization:'Bearer '+token},
           body:JSON.stringify({dateStr,serviceId:sId,devotees:next.devotees,time:next.time,status:next.status,
-            devOutcomes:next.devOutcomes || [],isDailyOverride:true,markedExplicitly:true})
+            devOutcomes:next.devOutcomes || [],isDailyOverride:true,markedExplicitly:edit.dateStr <= iso(TODAY)})
         });
         const data=await res.json();
         if(localStorage.getItem('bace_token')!==token)return;
@@ -36629,6 +36634,7 @@ label {
         saveStoredRoster(deptKey,roster,true);
         if(APP.editingSlot===edit || (edit.cover && APP.dressingCover===edit.cover)){APP.modal='';APP.customModalHtml='';APP.editingSlot=null;APP.dressingCover=null;}
         toast(message,'✅');render();
+        if(typeof loadNotificationsFromBackend==='function')void loadNotificationsFromBackend();
       } catch(err) {
         if(localStorage.getItem('bace_token')===token)toast(err.message||'Could not save seva. Please try again.','⚠️');
       } finally { APP.dailySevaSaving=false;rosterWrites--; }
@@ -36653,7 +36659,8 @@ label {
       const isToday = dateStr === iso(TODAY);
       const isTomorrow = dateStr === iso(dayOff(1));
       const canMarkDay = !isWeeklyChart && dateStr <= iso(TODAY);
-      if ((dated && isWeeklyChart) || (!isWeeklyChart && !canMarkDay && !isTomorrow)) return;
+      const canEditUpcoming = !isWeeklyChart && (isTomorrow || canEditUpcomingDeitySeva(deptKey,dateStr));
+      if ((dated && isWeeklyChart) || (!isWeeklyChart && !canMarkDay && !canEditUpcoming)) return;
       const dayK = getDayKey(dateStr);
 
       if (service.weeklyOnly && (!isWeeklyChart || dayK !== 'Sun')) return;
@@ -36851,14 +36858,14 @@ label {
       }
 
       // TOMORROW'S CHART: Simple pre-filled devotee name editor (2 boxes for Temple Hall Cleaning)
-      if (isTomorrow && !isWeeklyChart) {
+      if (canEditUpcoming) {
         const [dev1, dev2] = splitTwo(origDev);
         const modalHtml = `
       <div class="modal" data-stop="1" style="max-width:420px;width:94%">
         <div class="modal-h">
           <div>
             <h3 style="margin:0;font-size:15.5px">${esc(service.name)}</h3>
-            <div class="tiny" style="color:var(--ink-3);margin-top:2px">Tomorrow</div>
+            <div class="tiny" style="color:var(--ink-3);margin-top:2px">${isTomorrow ? "Tomorrow" : esc(fmtD(dateStr))}</div>
           </div>
           <button class="icon-btn" data-act="close-scrim">${ic('x')}</button>
         </div>
@@ -38206,8 +38213,8 @@ label {
     ` : viewMode === 'single-day' ? (() => {
           /* ===================== SINGLE DAY VIEW ===================== */
           const sdDate = singleDayStr;
-          const canEditDay = canEdit && validRosterDate(sdDate) && sdDate <= tomorrowStr;
-          const canEditRow = s => canEditDay && (sdDate <= todayStr || !isDatedExtra(s.id));
+          const canEditDay = canEdit && validRosterDate(sdDate) && (sdDate <= tomorrowStr || canEditUpcomingDeitySeva(deptKey,sdDate));
+          const canEditRow = s => canEditDay && (sdDate <= todayStr || !isDatedExtra(s.id) || canEditUpcomingDeitySeva(deptKey,sdDate));
           const activeFilter = (APP.singleDayFilter && APP.singleDayFilter[deptKey]) || 'all';
           const activeSort = (APP.singleDaySort && APP.singleDaySort[deptKey]) || 'time-asc';
           const sdSlots = allottedDailyServices(roster, [sdDate]).map(s => ({
@@ -54128,6 +54135,12 @@ label {
           const inp1 = document.getElementById('tomorrow-dev-input');
           const inp2 = document.getElementById('tomorrow-dev-input-2');
           const val = [inp1 ? inp1.value.trim() : '', inp2 ? inp2.value.trim() : ''].filter(Boolean).join(' & ');
+          if (deptKey === 'deity') {
+            if (!canEditUpcomingDeitySeva(deptKey,dateStr)) break;
+            void saveDailySeva(APP.editingSlot,{devotees:val,time:APP.editingSlot.time,status:'pending',devOutcomes:[]},'Schedule updated for '+fmtD(dateStr));
+            break;
+          }
+          if (dateStr !== iso(dayOff(1))) break;
           initDepartmentRosters();
           const roster = deptKey === 'deity' ? APP.deityRoster : APP.cleaningRoster;
           const slot = getRosterSlot(roster, dateStr, sId);
